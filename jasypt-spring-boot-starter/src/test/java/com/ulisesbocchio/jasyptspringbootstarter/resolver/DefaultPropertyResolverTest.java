@@ -1,6 +1,6 @@
 package com.ulisesbocchio.jasyptspringbootstarter.resolver;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 import java.io.IOException;
 import java.net.URI;
@@ -11,7 +11,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.web.client.RestTemplateBuilder;
+import org.springframework.boot.restclient.RestTemplateBuilder;
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -70,11 +70,6 @@ class DefaultPropertyResolverTest {
         @Override
         default boolean hasError(ClientHttpResponse response) throws IOException {
             return false; // Don't handle errors by default
-        }
-
-        @Override
-        default void handleError(ClientHttpResponse response) throws IOException {
-            // Do nothing by default
         }
 
         @Override

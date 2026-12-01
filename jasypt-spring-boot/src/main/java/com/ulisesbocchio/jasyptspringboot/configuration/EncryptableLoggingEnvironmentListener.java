@@ -3,7 +3,7 @@ package com.ulisesbocchio.jasyptspringboot.configuration;
 import com.ulisesbocchio.jasyptspringboot.environment.EnvironmentInitializer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.SpringApplication;
-import org.springframework.boot.env.EnvironmentPostProcessor;
+import org.springframework.boot.EnvironmentPostProcessor;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.env.ConfigurableEnvironment;
@@ -14,7 +14,7 @@ import static com.ulisesbocchio.jasyptspringboot.environment.EnvironmentInitiali
 import static com.ulisesbocchio.jasyptspringboot.environment.EnvironmentInitializer.JASYPT_INITIALIZER_SOURCE_NAME;
 
 /**
- * Needs to run after {@link org.springframework.boot.context.config.ConfigDataEnvironmentPostProcessor} and {@link org.springframework.cloud.bootstrap.BootstrapConfigFileApplicationListener}
+ * Needs to run after {@link org.springframework.boot.context.config.ConfigDataEnvironmentPostProcessor} and the Spring Cloud bootstrap config file listener
  * This listener detects the custom environment created by {@link EnvironmentInitializer} and re-initializes the logging environment property sources
  * which would have been populated without the encryptable wrapper.
  * The {@link EnableEncryptablePropertiesBeanFactoryPostProcessor} then effectively re-initializes the logging {@link org.springframework.boot.logging.LoggingSystem}

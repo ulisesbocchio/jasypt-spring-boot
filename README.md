@@ -1,7 +1,7 @@
 # jasypt-spring-boot
-**[Jasypt](http://www.jasypt.org)** integration for Spring Boot 4.2+
+**[Jasypt](http://www.jasypt.org)** integration for Spring Boot 4.0.x
 
-**Requirements:** Java 17+ and Spring Boot 4.2+
+**Requirements:** Java 17+ and Spring Boot 4.0.x
 
 [![Build Status](https://app.travis-ci.com/ulisesbocchio/jasypt-spring-boot.svg?branch=master)](https://app.travis-ci.com/ulisesbocchio/jasypt-spring-boot)
 [![Gitter](https://badges.gitter.im/Join%20Chat.svg)](https://gitter.im/ulisesbocchio/jasypt-spring-boot?utm_source=badge&utm_medium=badge&utm_campaign=pr-badge)

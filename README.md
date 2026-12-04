@@ -1,7 +1,7 @@
 # jasypt-spring-boot
-**[Jasypt](http://www.jasypt.org)** integration for Spring Boot 3.5+
+**[Jasypt](http://www.jasypt.org)** integration for Spring Boot 4.0.x
 
-**Requirements:** Java 17+ and Spring Boot 3.5+
+**Requirements:** Java 17+ and Spring Boot 4.0.x
 
 [![Build Status](https://app.travis-ci.com/ulisesbocchio/jasypt-spring-boot.svg?branch=master)](https://app.travis-ci.com/ulisesbocchio/jasypt-spring-boot)
 [![Gitter](https://badges.gitter.im/Join%20Chat.svg)](https://gitter.im/ulisesbocchio/jasypt-spring-boot?utm_source=badge&utm_medium=badge&utm_campaign=pr-badge)
@@ -36,7 +36,7 @@ Use one of the following 3 methods (briefly explained above):
     <dependency>
             <groupId>com.github.ulisesbocchio</groupId>
             <artifactId>jasypt-spring-boot-starter</artifactId>
-            <version>4.0.4</version>
+            <version>5.0.0</version>
     </dependency>
 	```
 2. IF you don't use `@SpringBootApplication` or `@EnableAutoConfiguration` Auto Configuration annotations then add this dependency to your project:
@@ -45,7 +45,7 @@ Use one of the following 3 methods (briefly explained above):
     <dependency>
             <groupId>com.github.ulisesbocchio</groupId>
             <artifactId>jasypt-spring-boot</artifactId>
-            <version>4.0.4</version>
+            <version>5.0.0</version>
     </dependency>
 	```
 
@@ -66,7 +66,7 @@ Use one of the following 3 methods (briefly explained above):
     <dependency>
             <groupId>com.github.ulisesbocchio</groupId>
             <artifactId>jasypt-spring-boot</artifactId>
-            <version>4.0.4</version>
+            <version>5.0.0</version>
     </dependency>
 	```
 	And then add as many `@EncryptablePropertySource` annotations as you want in your Configuration files. Just like you do with Spring's `@PropertySource` annotation. For instance:
@@ -422,7 +422,7 @@ To use the plugin, just add the following to your pom.xml:
     <plugin>
       <groupId>com.github.ulisesbocchio</groupId>
       <artifactId>jasypt-maven-plugin</artifactId>
-      <version>4.0.4</version>
+      <version>5.0.0</version>
     </plugin>
   </plugins>
 </build>

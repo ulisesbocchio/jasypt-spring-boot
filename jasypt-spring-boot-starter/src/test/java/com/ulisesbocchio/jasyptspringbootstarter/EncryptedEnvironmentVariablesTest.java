@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 public class EncryptedEnvironmentVariablesTest {
 
     // "mypassword" encrypted with the password and algorithm in the test application.properties
-    private static final String ENCRYPTED = "ENC(pCRvr+EmDC1DjSjRisfBpPOHWBEBLMiDtcO9KIhZeKOcfYkn2wdPz4TwdE1zlxTl)";
+    private static final String ENCRYPTED = "ENC(qvPsoLVQhVKC+bA6ba7CRmxEZz403lmIzL3nEHuUOxiPziQJDN3r1ugv/lu5JUCB)";
 
     @SystemStub
     private final EnvironmentVariables environmentVariables = new EnvironmentVariables(

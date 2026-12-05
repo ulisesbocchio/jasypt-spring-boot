@@ -22,7 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 public class EncryptableEnvironmentSystemEnvironmentTest {
 
     // "mypassword" encrypted with the password "passphrase" and the default algorithm
-    private static final String ENCRYPTED = "ENC(pCRvr+EmDC1DjSjRisfBpPOHWBEBLMiDtcO9KIhZeKOcfYkn2wdPz4TwdE1zlxTl)";
+    private static final String ENCRYPTED = "ENC(qvPsoLVQhVKC+bA6ba7CRmxEZz403lmIzL3nEHuUOxiPziQJDN3r1ugv/lu5JUCB)";
 
     @Test
     public void encryptedEnvironmentVariableIsDecryptedForRelaxedLookupsAndPlaceholders() throws Exception {

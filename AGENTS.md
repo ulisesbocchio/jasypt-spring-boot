@@ -26,8 +26,8 @@ This repository provides transparent decryption of Spring property sources, star
 ## Coupled repositories and CI
 Both repositories are integral to library validation. Library unit tests alone are not sufficient evidence that application integrations work.
 
-- Library CI (`.github/workflows/maven.yml`) checks out the same-named samples branch when it exists, otherwise samples `master`. It packages/tests the library, installs the built artifacts, then runs the samples' full `mvn test` reactor with `jasypt.spring.boot.version` explicitly set to that library build.
-- Samples CI (`../jasypt-spring-boot-samples/.github/workflows/test.yml`) normally tests the release selected by its parent POM. On a non-master branch with a matching library branch, it builds/tests and installs that branch, then tests the samples with its version override.
+- Library CI (`.github/workflows/maven.yml`) checks out the same-named samples branch when it exists, otherwise samples `master`. It runs library `verify` including the plugin fixtures, installs with `-DskipTests -Dinvoker.skip=true` to avoid repeating tests, then runs the samples against that exact build.
+- Samples CI (`../jasypt-spring-boot-samples/.github/workflows/test.yml`) builds library `master` for samples `master`. Other branches build a matching library branch if present, otherwise use the release in the parent POM. Selected library commits and versions are logged. Library unit tests remain enabled there, but Invoker fixtures are skipped because library CI owns that coverage.
 - Both workflows use Java 17, 21, and 25 on Zulu and Temurin. Matching branch names allow coordinated implementation and integration-regression changes to be tested together.
 - For changes affecting application behavior, validate the locally built library against the samples and extend the relevant integration test. Do not replace meaningful integration coverage with mocks or remove external dependencies just to make a build pass.
 - Keep application integration tests in the samples distinct from the Maven plugin's Invoker fixtures in `jasypt-maven-plugin/src/it`; both supply coverage, but run in different Maven phases.
@@ -62,7 +62,8 @@ mvn -B -ntp verify
 ```
 
 - Use focused tests while iterating, then validate all affected modules. Tests use JUnit 5 and AssertJ; follow nearby conventions.
-- `verify` runs the plugin's Maven Invoker fixtures in addition to unit tests. `test` and `package` do not provide that coverage. Normal CI currently builds with `package`.
+- `verify` runs the plugin's Maven Invoker fixtures in addition to unit tests. `test` and `package` do not provide that coverage. `install` also runs them; `-DskipTests` alone does not skip Invoker. Library CI runs them explicitly through `verify` on every matrix leg.
+- Invoker keeps an isolated `target/local-repo`, cached separately from `~/.m2/repository`. Never cache this build's installed `com.github.ulisesbocchio` artifacts or fixture workspaces. Nested Maven invocations have a 180-second timeout; investigate rate limits/timeouts rather than deleting fixtures or silently retrying.
 - To exercise a paired samples checkout against this exact library:
 
 ```sh

@@ -28,6 +28,19 @@
           "description": "disable bootstrap of jasypt-spring-boot for spring-cloud environemnts."
         }
       ]
+    },
+    {
+      "name": "jasypt.encryptor.reset-logging-system",
+      "values": [
+        {
+          "value": true,
+          "description": "reset and re-initialize the logging system so encrypted properties in the logging configuration are decrypted. Logging customizations made before the application context is refreshed are discarded."
+        },
+        {
+          "value": false,
+          "description": "leave the logging system as Spring Boot initialized it. Encrypted properties in the logging configuration are not decrypted."
+        }
+      ]
     }
   ]
 }

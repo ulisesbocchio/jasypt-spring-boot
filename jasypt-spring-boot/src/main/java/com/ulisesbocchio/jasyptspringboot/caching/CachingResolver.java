@@ -19,6 +19,8 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 @Slf4j
 public class CachingResolver {
+    private static final ThreadLocal<Integer> RESOLUTION_DEPTH = ThreadLocal.withInitial(() -> 0);
+
     private final EncryptablePropertyResolver resolver;
     private final EncryptablePropertyFilter filter;
     /**
@@ -72,7 +74,23 @@ public class CachingResolver {
         //originalValue must be String here
         if (filter.shouldInclude(delegate, name)) {
             String originStringValue = (String) originalValue;
-            String resolved = resolver.resolvePropertyValue(originStringValue);
+            int depth = RESOLUTION_DEPTH.get();
+            String resolved;
+            RESOLUTION_DEPTH.set(depth + 1);
+            try {
+                resolved = resolver.resolvePropertyValue(originStringValue);
+            } finally {
+                if (depth == 0) {
+                    RESOLUTION_DEPTH.remove();
+                } else {
+                    RESOLUTION_DEPTH.set(depth);
+                }
+            }
+            if (depth > 0) {
+                // Read while another property is being resolved on this thread. The resolver leaves
+                // placeholders alone in that case, so the result may be incomplete and is not cached.
+                return resolved;
+            }
             CachedValue newCachedValue = new CachedValue(originStringValue, resolved);
             //If the mapping relationship in the cache changes during
             // the calculation process, then ignore it directly.

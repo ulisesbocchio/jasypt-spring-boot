@@ -9,6 +9,7 @@ import com.ulisesbocchio.jasyptspringboot.exception.DecryptionException;
 import org.jasypt.encryption.StringEncryptor;
 import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 import org.springframework.core.env.Environment;
+import org.springframework.util.PlaceholderResolutionException;
 
 import java.util.Optional;
 
@@ -57,7 +58,11 @@ public class DefaultPropertyResolver implements EncryptablePropertyResolver {
                 .map(resolvedValue -> {
                     try {
                         String unwrappedProperty = detector.unwrapEncryptedValue(resolvedValue.trim());
-                        String resolvedProperty = environment.resolvePlaceholders(unwrappedProperty);
+                        if (isResolving.get() && unwrappedProperty.contains("${")) {
+                            // Read again while one of its own placeholders is being resolved: leave it for the outer call.
+                            return value;
+                        }
+                        String resolvedProperty = resolvePlaceholders(unwrappedProperty);
                         return encryptor.decrypt(resolvedProperty);
                     } catch (EncryptionOperationNotPossibleException e) {
                         throw new DecryptionException("Unable to decrypt property: " + value + " resolved to: " + resolvedValue + ". Decryption of Properties failed,  make sure encryption/decryption " +
@@ -80,6 +85,9 @@ public class DefaultPropertyResolver implements EncryptablePropertyResolver {
         try {
             isResolving.set(true);
             return environment.resolvePlaceholders(value);
+        } catch (PlaceholderResolutionException e) {
+            // Not ours to report: Spring raises the same error when the property itself is read.
+            return value;
         } finally {
             isResolving.remove();
         }

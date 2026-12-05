@@ -1,7 +1,7 @@
 # jasypt-spring-boot
-**[Jasypt](http://www.jasypt.org)** integration for Spring Boot 4.0.x
+**[Jasypt](http://www.jasypt.org)** integration for Spring Boot 4
 
-**Requirements:** Java 17+ and Spring Boot 4.0.x
+**Requirements:** Java 17+ and Spring Boot 4.0 or later. Version 5.x is built and tested against Spring Boot 4.2. For Spring Boot 3.5 use version 4.0.x of this library.
 
 [![Java CI](https://github.com/ulisesbocchio/jasypt-spring-boot/actions/workflows/maven.yml/badge.svg?branch=master)](https://github.com/ulisesbocchio/jasypt-spring-boot/actions/workflows/maven.yml?query=branch%3Amaster)
 [![Gitter](https://badges.gitter.im/Join%20Chat.svg)](https://gitter.im/ulisesbocchio/jasypt-spring-boot?utm_source=badge&utm_medium=badge&utm_campaign=pr-badge)

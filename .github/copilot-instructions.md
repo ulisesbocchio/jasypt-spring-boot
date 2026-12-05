@@ -3,7 +3,7 @@
 This repo is a multi-module Maven build.
 
 - Java: 17 (code should compile on Java 17).
-- Frameworks: Spring Boot 3.5.x, Spring Cloud 2023.0.x, Jasypt 1.9.3.
+- Frameworks: Spring Boot 4.2.x (minimum supported: 4.0), Spring Cloud 2026.0.x, Jasypt 1.9.3.
 - Prefer BOM-managed dependency versions from the parent `pom.xml`; avoid adding new dependencies unless necessary.
 - Preserve module boundaries (`jasypt-spring-boot`, `jasypt-spring-boot-starter`, `jasypt-maven-plugin`); don’t move code across modules unless required.
 - Keep public API stable: prefer additive changes, avoid breaking signatures/behavior without tests and docs updates.

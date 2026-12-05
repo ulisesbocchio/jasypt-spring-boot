@@ -13,6 +13,7 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.env.*;
 
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -36,7 +37,15 @@ public class EncryptablePropertySourceConverter {
             "org.springframework.boot.context.properties.source.ConfigurationPropertySourcesPropertySource",
             "org.springframework.test.context.support.DynamicValuesPropertySource"
     );
+    /**
+     * Property sources that other libraries look for by type, on top of {@link CompositePropertySource}. Spring
+     * Cloud Kubernetes, for one, reaches the config map behind a {@code BootstrapPropertySource} to detect changes.
+     */
+    private static final List<String> NESTED_PROPERTY_SOURCE_CLASSES = Arrays.asList(
+            "org.springframework.cloud.bootstrap.config.BootstrapPropertySource"
+    );
     private final InterceptionMode interceptionMode;
+    private final List<Class<?>> nestedPropertySourceClasses;
     private final List<Class<PropertySource<?>>> skipPropertySourceClasses;
     private final EncryptablePropertyResolver propertyResolver;
     private final EncryptablePropertyFilter propertyFilter;
@@ -54,6 +63,16 @@ public class EncryptablePropertySourceConverter {
         this.skipPropertySourceClasses = Stream.concat(skipPropertySourceClasses.stream(), defaultSkipPropertySourceClasses().stream()).collect(toList());
         this.propertyResolver = propertyResolver;
         this.propertyFilter = propertyFilter;
+        this.nestedPropertySourceClasses = nestedPropertySourceClasses();
+    }
+
+    static List<Class<?>> nestedPropertySourceClasses() {
+        ClassLoader classLoader = EncryptablePropertySourceConverter.class.getClassLoader();
+        return NESTED_PROPERTY_SOURCE_CLASSES.stream()
+                // spring-cloud-context is optional
+                .filter(className -> org.springframework.util.ClassUtils.isPresent(className, classLoader))
+                .map(className -> org.springframework.util.ClassUtils.resolveClassName(className, classLoader))
+                .collect(toList());
     }
 
     static List<Class<PropertySource<?>>> defaultSkipPropertySourceClasses() {
@@ -97,6 +116,48 @@ public class EncryptablePropertySourceConverter {
     }
 
     /**
+     * Wraps the property sources that are not wrapped yet: the ones that were added to the environment, or that
+     * replaced a wrapped one, since the last conversion. Cheap enough to call often when there is nothing to do.
+     *
+     * @param propSources a {@link org.springframework.core.env.MutablePropertySources} object
+     * @return whether any property source was wrapped
+     */
+    public boolean convertNewPropertySources(MutablePropertySources propSources) {
+        List<PropertySource<?>> newSources = null;
+        for (PropertySource<?> propertySource : propSources) {
+            if (!(propertySource instanceof EncryptablePropertySource) && !isSkipped(propertySource)) {
+                if (newSources == null) {
+                    newSources = new ArrayList<>();
+                }
+                newSources.add(propertySource);
+            }
+        }
+        if (newSources == null) {
+            return false;
+        }
+        boolean converted = false;
+        // Events arrive on several threads at once: one of them wraps a new source, the others find it done
+        synchronized (propSources) {
+            for (PropertySource<?> propertySource : newSources) {
+                if (propSources.get(propertySource.getName()) == propertySource) {
+                    propSources.replace(propertySource.getName(), makeEncryptable(propertySource));
+                    converted = true;
+                }
+            }
+        }
+        return converted;
+    }
+
+    private boolean isSkipped(PropertySource<?> propertySource) {
+        for (Class<PropertySource<?>> skipClass : skipPropertySourceClasses) {
+            if (skipClass.equals(propertySource.getClass())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * <p>makeEncryptable.</p>
      *
      * @param propertySource a {@link org.springframework.core.env.PropertySource} object
@@ -105,7 +166,7 @@ public class EncryptablePropertySourceConverter {
      */
     @SuppressWarnings("unchecked")
     public <T> PropertySource<T> makeEncryptable(PropertySource<T> propertySource) {
-        if (propertySource instanceof EncryptablePropertySource || skipPropertySourceClasses.stream().anyMatch(skipClass -> skipClass.equals(propertySource.getClass()))) {
+        if (propertySource instanceof EncryptablePropertySource || isSkipped(propertySource)) {
             if (!(propertySource instanceof EncryptablePropertySource)) {
                 log.info("Skipping PropertySource {} [{}", propertySource.getName(), propertySource.getClass());
             }
@@ -159,7 +220,9 @@ public class EncryptablePropertySourceConverter {
         if (CommandLinePropertySource.class.isAssignableFrom(propertySource.getClass())
                 // Other PropertySource classes like org.springframework.boot.env.OriginTrackedMapPropertySource
                 // are final classes as well
-                || Modifier.isFinal(propertySource.getClass().getModifiers())) {
+                || Modifier.isFinal(propertySource.getClass().getModifiers())
+                // A proxy would answer their getDelegate() with the proxied source instead of the nested one
+                || isNestedPropertySource(propertySource)) {
             return instantiatePropertySource(propertySource);
         }
         ProxyFactory proxyFactory = new ProxyFactory();
@@ -180,12 +243,20 @@ public class EncryptablePropertySourceConverter {
             encryptablePropertySource = (PropertySource<T>) new EncryptableSystemEnvironmentPropertySourceWrapper((SystemEnvironmentPropertySource) propertySource, propertyResolver, propertyFilter);
         } else if (propertySource instanceof MapPropertySource) {
             encryptablePropertySource = (PropertySource<T>) new EncryptableMapPropertySourceWrapper((MapPropertySource) propertySource, propertyResolver, propertyFilter);
+        } else if (propertySource instanceof CompositePropertySource || isNestedPropertySource(propertySource)) {
+            // Keeps the original sources reachable for libraries that look for them by type
+            encryptablePropertySource = (PropertySource<T>) new EncryptableCompositePropertySourceWrapper((EnumerablePropertySource<?>) propertySource, propertyResolver, propertyFilter);
         } else if (propertySource instanceof EnumerablePropertySource) {
             encryptablePropertySource = new EncryptableEnumerablePropertySourceWrapper<>((EnumerablePropertySource) propertySource, propertyResolver, propertyFilter);
         } else {
             encryptablePropertySource = new EncryptablePropertySourceWrapper<>(propertySource, propertyResolver, propertyFilter);
         }
         return encryptablePropertySource;
+    }
+
+    private boolean isNestedPropertySource(PropertySource<?> propertySource) {
+        return propertySource instanceof EnumerablePropertySource
+                && nestedPropertySourceClasses.stream().anyMatch(nestedClass -> nestedClass.isInstance(propertySource));
     }
 
     @SuppressWarnings("unchecked")

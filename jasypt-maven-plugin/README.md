@@ -62,10 +62,14 @@ not have to exist.
 | `jasypt.encryptor.algorithm` | Encryption algorithm | `PBEWITHHMACSHA512ANDAES_256` |
 | `jasypt.encryptor.key-obtention-iterations` | Key obtention iterations | `1000` |
 | `jasypt.encryptor.pool-size` | Encryptor pool size | `1` |
-| `jasypt.encryptor.provider-name` | Security provider name | `SunJCE` |
+| `jasypt.encryptor.provider-name` | Security provider name | none (the JVM picks the provider) |
+| `jasypt.encryptor.provider-class-name` | Security provider class, see [Using Another Security Provider](#using-another-security-provider-bouncy-castle) | none |
 | `jasypt.encryptor.salt-generator-classname` | Salt generator class | `org.jasypt.salt.RandomSaltGenerator` |
 | `jasypt.encryptor.iv-generator-classname` | IV generator class | `org.jasypt.iv.RandomIvGenerator` |
 | `jasypt.encryptor.string-output-type` | Output encoding | `base64` |
+
+The defaults are those of jasypt-spring-boot 5.0.0, the same as in 3.x and 4.x. All properties are listed in the
+[Configuration properties reference](../README.md#configuration-properties-reference) of the main README.
 
 ### Asymmetric Encryption Properties
 
@@ -108,37 +112,18 @@ not written at all.
 
 #### Values that contain `)`
 
-A placeholder ends at the suffix (`)`) that follows its prefix. When a line has one `)` after `DEC(`, up to the next
-placeholder on that line, there is nothing to decide. When it has more, the value or the text after it contains a `)`,
-and the line is read like this:
-
-- A placeholder in quotes ends at the `)` that is followed by the closing quote, whatever comes after the quote.
-- Any other placeholder ends at the last `)` of the line if only blanks follow it, or at the last `)` before a `#`
-  comment (a `#` that follows a blank) if only blanks are between the two.
-
-```properties
-password=DEC(aaa)bbb)
-```
+A placeholder ends at the first suffix (`)`) after its prefix, wherever it is on the line. What follows it, such as a
+closing quote, a comment or more text, is kept as it is:
 
 ```yaml
-password: "DEC(aaa)bbb)"   # the secret is aaa)bbb in both files
+password: "DEC(aaa)"   # rotate (monthly)
 ```
 
-Every other line with more than one `)` makes the goal fail with `cannot tell where the value of 'password' on line 2
-ends` and leaves the file untouched. The plugin does not guess, because encrypting up to the first `)` would leave the
-rest of a secret in the file in plain text. That covers:
+becomes `password: "ENC(...)"   # rotate (monthly)`.
 
-- text after the placeholder, as in `DEC(aaa)bbb) and more` or `[DEC(a)b), DEC(c)d)]`
-- a `#` directly after an unquoted placeholder, `DEC(aaa)bbb)#comment`, which is not a comment
-- a placeholder that spans lines and is followed by another `)` on its last line
-- outside `.yml` and `.yaml` files, an unquoted placeholder followed by a comment that ends in `)`, as in
-  `DEC(aaa) # rotate (monthly)`: the `#` could be part of the value. In a YAML file it is a comment and the line is fine.
-
-Placeholders with a single `)` are not affected: several on one line (`[DEC(a), DEC(b)]`), followed by other text, or
-spanning lines. `decrypt`, `reencrypt` and `upgrade` read encrypted values, which cannot contain a `)`.
-
-For a value the rule does not cover, put the placeholder in quotes or at the end of its line, or choose a prefix and
-suffix that cannot appear in your values, for example:
+A value that itself contains the suffix is therefore **not supported** with the default placeholders:
+`password=DEC(aaa)bbb)` is encrypted as the value `aaa`, and `bbb)` stays in the file in plain text. For such a value
+choose a prefix and suffix that cannot appear in your values, for example:
 
 ```bash
 mvn jasypt:encrypt -Djasypt.encryptor.password="mypassword" \
@@ -209,10 +194,6 @@ Every `ENC(...)` value is decrypted with the old configuration and encrypted aga
 placeholders that are still in the file are encrypted with the new configuration as well. The file is only written if
 all values could be decrypted.
 
-**Warning**: with wrong old settings the goal nearly always fails and leaves the file alone, but it can also succeed and
-replace a secret with unreadable text. Keep the file under version control and check the result, see
-[Troubleshooting](#a-wrong-password-does-not-always-fail-decrypt-prints-garbage-reencrypt-and-upgrade-write-it).
-
 ### upgrade
 
 Upgrades encrypted properties from an older version's default configuration to the current defaults.
@@ -223,10 +204,6 @@ mvn jasypt:upgrade -Djasypt.encryptor.password="mypassword"
 
 **Parameters:**
 - `jasypt.plugin.old.major-version` - Version to upgrade from (default: `2`)
-
-**Warning**: with a wrong password the goal nearly always fails and leaves the file alone, but it can also succeed and
-replace a secret with unreadable text. Keep the file under version control and check the result, see
-[Troubleshooting](#a-wrong-password-does-not-always-fail-decrypt-prints-garbage-reencrypt-and-upgrade-write-it).
 
 ### load
 
@@ -244,21 +221,6 @@ mvn jasypt:load flyway:migrate -Djasypt.encryptor.password="mypassword"
 ```bash
 mvn jasypt:load flyway:migrate -Djasypt.encryptor.password="mypassword" -Djasypt.plugin.keyPrefix="db."
 ```
-
-## What the Goals Print
-
-Plain values are printed only where that is the purpose of the goal: `decrypt` prints the decrypted file and
-`decrypt-value` prints the decrypted value. `encrypt-value` prints the encrypted value only, and the other goals print
-no values.
-
-With `mvn -X` the goals say which value they convert, by key and line, never the value itself:
-
-```
-[DEBUG] Converting the value of 'database.password' on line 4
-```
-
-Maven's own `-X` output is outside the plugin's control: it lists the parameters each goal was called with, which
-includes `jasypt.plugin.value` and `jasypt.plugin.old.password`. Do not keep `-X` logs of those goals.
 
 ## File Path Configuration
 
@@ -311,7 +273,6 @@ Using PEM format keys:
 
 ```bash
 mvn jasypt:encrypt-value \
-  -Dspring.config.location="file:src/main/resources/application.yml" \
   -Djasypt.encryptor.public-key-format="PEM" \
   -Djasypt.encryptor.public-key-location="file:src/main/resources/publickey.pem" \
   -Djasypt.plugin.value="valueToEncrypt"
@@ -348,6 +309,19 @@ mvn jasypt:encrypt-value \
 Use the same provider and algorithm settings in your application. They can also be put in `application.properties`, where
 both the plugin and the application read them.
 
+## Logging and sensitive values
+
+The current development version does not echo input values in the plugin's conversion logs. DEBUG messages identify a
+simple property key and line number when available, otherwise only the line. `encrypt-value` prints its encrypted result
+without echoing the input. `decrypt` and `decrypt-value` intentionally print plaintext as their result; protect that output.
+
+This is a contract for the plugin's own messages, not a guarantee that Maven, other plugins, the shell or process listings
+hide command-line properties. Verbose Maven diagnostics can expose arguments supplied with `-D`, including credentials.
+Do not use real secrets in debug reproductions or assume this logging cleanup makes command-line arguments private.
+
+Placeholder boundaries are unchanged: the first suffix still ends a placeholder. For plaintext containing `)`, use
+non-colliding custom delimiters as documented above.
+
 ## Troubleshooting
 
 ### `Error Decrypting: could not decrypt '...'`
@@ -356,29 +330,6 @@ The value was encrypted with different settings than the ones the goal is runnin
 settings, including the ones in your `application.properties` and in the active profile. `decrypt` tries every
 `ENC(...)` value in the file, so one value that was encrypted with another password makes the goal fail. Values encrypted
 with the defaults of jasypt-spring-boot 2.x can be converted with `jasypt:upgrade`.
-
-### A wrong password does not always fail: `decrypt` prints garbage, `reencrypt` and `upgrade` write it
-The default algorithm, `PBEWITHHMACSHA512ANDAES_256`, is AES in CBC mode with padding and has no integrity check. With a
-wrong password or wrong settings a value nearly always fails with the error above, but about one value in 256 decrypts
-without an error to unreadable text. The same holds for the old `PBEWithMD5AndDES` default that `upgrade` reads. The
-plugin cannot tell that text from a real secret, so:
-
-- `decrypt` and `decrypt-value` print the unreadable text instead of failing. The file is not changed.
-- `reencrypt` and `upgrade` encrypt the unreadable text with the new settings and **write it to the file in place of
-  the secret**. The goal reports success and the original value cannot be recovered from the file.
-
-A goal writes the file only when every `ENC(...)` value in it decrypted, so a file whose values were all encrypted with
-another password is very unlikely to be rewritten. The realistic case is a file with one stray value: encrypted with a
-different password than the rest, pasted from another environment, or already converted. To be safe:
-
-- Run `reencrypt` and `upgrade` on files that are under version control, and look at the diff: every `ENC(...)` value
-  should have changed, and nothing else.
-- Run `mvn jasypt:decrypt` with the new settings afterwards and read the values.
-- Run `mvn jasypt:decrypt` with the old settings first. If it fails or shows unreadable text, the old settings are not
-  the right ones for that file.
-
-AES-GCM (`jasypt.encryptor.gcm-secret-key-string`, `-location` or `-password`, see the main README) checks integrity,
-so a wrong key always fails there.
 
 ### `No plugin found for prefix '.plugin.path=file'` or `Unknown lifecycle phase ".plugin.path=..."` on Windows
 PowerShell splits arguments such as `-Djasypt.plugin.path=file:...` at the first dot. Quote the whole argument, or run
@@ -450,11 +401,28 @@ run the goals of the freshly built plugin with a real Maven against small projec
 application whose own test reads the file the plugin encrypted. The integration tests need the Maven that runs the build
 and can be skipped with `-Dinvoker.skip=true`.
 
+`mvn install -DskipTests` still runs the Invoker tests: they are separate from Surefire unit tests. For an artifact-only
+installation after validation, use `mvn install -DskipTests -Dinvoker.skip=true`. Library CI runs the full `verify`
+coverage before that installation; samples CI does not repeat the plugin fixtures while preparing its library dependency.
+
+The fixture builds use the isolated `target/local-repo`, with the outer Maven repository as a file-based dependency
+source. CI caches the isolated dependency repository, excluding this build's own artifacts. Each nested Maven invocation
+has a 180-second timeout. If a fixture fails while downloading dependencies with HTTP 429, that is Maven Central rate
+limiting, not a reason to remove the fixture's assertions.
+
+Library CI uses `mvn verify -Dinvoker.offline=true`. This leaves the outer dependency resolution and Invoker preparation
+online but runs child Maven builds offline using the isolated repository and its cached file-based fallback. The fixture
+suite tests local plugin behavior, not repository availability. When adding a fixture-only dependency, prepare it through
+the Invoker configuration so a cold isolated test repository also works.
+
 ## Requirements
 
-- Java 17 or higher
-- Maven 3.6 or higher
-- Spring Boot 3.5.0 or higher (for the underlying jasypt-spring-boot dependency)
+- Java 17 or higher to run Maven (the plugin is tested on Java 17, 21 and 25)
+- Maven 3.9 (the plugin is built against Maven 3.9.6 and tested with Maven 3.9; older versions are not tested)
+- The plugin runs on its own class path, with jasypt-spring-boot 5.0.0 and Spring Boot 4.2.0; `encrypt-value` and
+  `decrypt-value` also run in a directory without a project. The application that reads the encrypted values needs
+  jasypt-spring-boot with the same encryption settings; for version 5.0.0 of the library that means Spring Boot 4.0 or
+  higher.
 
 ## License
 

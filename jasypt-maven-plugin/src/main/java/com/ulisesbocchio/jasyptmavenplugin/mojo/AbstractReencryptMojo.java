@@ -1,7 +1,6 @@
 package com.ulisesbocchio.jasyptmavenplugin.mojo;
 
 import com.ulisesbocchio.jasyptmavenplugin.encrypt.EncryptionService;
-import com.ulisesbocchio.jasyptmavenplugin.encrypt.FileFormat;
 import com.ulisesbocchio.jasyptspringboot.configuration.StringEncryptorBuilder;
 import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
 import lombok.extern.slf4j.Slf4j;
@@ -28,7 +27,7 @@ public abstract class AbstractReencryptMojo extends AbstractTextFileJasyptMojo {
             // Encrypted values go straight from the old encryptor to the new one. Writing them out as decrypted
             // placeholders in between would make a value that contains the suffix ambiguous.
             String reencryptedContents = newService.reencrypt(contents, getOldEncryptionService(), encryptPrefix, encryptSuffix);
-            String encryptedContents = newService.encrypt(reencryptedContents, encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix, FileFormat.of(path.toString()));
+            String encryptedContents = newService.encrypt(reencryptedContents, encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix);
             if (!writeFileIfChanged(path, contents, encryptedContents)) {
                 log.warn("Re-encrypting file:{} not changed!", path);
             }

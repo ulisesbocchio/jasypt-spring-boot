@@ -1,13 +1,21 @@
 package com.ulisesbocchio.jasyptspringboot.resolver;
 
+import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyFilter;
+import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyResolver;
 import com.ulisesbocchio.jasyptspringboot.detector.DefaultPropertyDetector;
 import com.ulisesbocchio.jasyptspringboot.exception.DecryptionException;
+import com.ulisesbocchio.jasyptspringboot.wrapper.EncryptableMapPropertySourceWrapper;
 import org.jasypt.encryption.StringEncryptor;
 import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
 import org.springframework.core.env.Environment;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.StandardEnvironment;
 import org.springframework.mock.env.MockEnvironment;
 
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -165,6 +173,71 @@ class DefaultPropertyResolverTest {
 
         assertThatThrownBy(() -> resolver.resolvePropertyValue("${stored}")).isInstanceOf(IllegalStateException.class);
         assertThat(resolver.resolvePropertyValue("${stored}")).isEqualTo("secret");
+    }
+
+    // #397: which values the environment never returns
+
+    @Test
+    void propertyIsOverriddenWhenAnEarlierSourceHasIt() {
+        StandardEnvironment environment = new StandardEnvironment();
+        MapPropertySource profile = new MapPropertySource("profile", Map.of("shared", "ENC(enc:profile)"));
+        MapPropertySource base = new MapPropertySource("base", Map.of("shared", "ENC(other)", "only-here", "ENC(other)"));
+        environment.getPropertySources().addLast(profile);
+        environment.getPropertySources().addLast(base);
+        DefaultPropertyResolver resolver = resolver(environment);
+
+        assertThat(resolver.isOverridden(base, "shared")).isTrue();
+        assertThat(resolver.isOverridden(base, "only-here")).isFalse();
+        assertThat(resolver.isOverridden(profile, "shared")).isFalse();
+    }
+
+    @Test
+    void wrappedSourcesAreAskedWithoutDecrypting() {
+        StandardEnvironment environment = new StandardEnvironment();
+        MapPropertySource profile = new MapPropertySource("profile", Map.of("shared", "ENC(not decryptable either)"));
+        MapPropertySource base = new MapPropertySource("base", Map.of("shared", "ENC(other)"));
+        DefaultPropertyResolver resolver = resolver(environment);
+        EncryptablePropertyFilter filter = (source, name) -> true;
+        environment.getPropertySources().addLast(new EncryptableMapPropertySourceWrapper(profile, resolver, filter));
+        environment.getPropertySources().addLast(new EncryptableMapPropertySourceWrapper(base, resolver, filter));
+
+        assertThat(resolver.isOverridden(base, "shared")).isTrue();
+        assertThat(resolver.isOverridden(environment.getPropertySources().get("base"), "shared")).isTrue();
+    }
+
+    @Test
+    void propertyOfASourceOutsideTheEnvironmentIsNotOverridden() {
+        StandardEnvironment environment = new StandardEnvironment();
+        environment.getPropertySources().addFirst(new MapPropertySource("profile", Map.of("shared", "value")));
+        MapPropertySource detached = new MapPropertySource("detached", Map.of("shared", "ENC(other)"));
+
+        assertThat(resolver(environment).isOverridden(detached, "shared")).isFalse();
+        assertThat(resolver(mock(Environment.class)).isOverridden(detached, "shared")).isFalse();
+    }
+
+    @Test
+    void theViewSpringBootAttachesOverAllSourcesDoesNotCount() {
+        StandardEnvironment environment = new StandardEnvironment();
+        MapPropertySource base = new MapPropertySource("base", Map.of("only-here", "ENC(other)"));
+        environment.getPropertySources().addLast(base);
+        ConfigurationPropertySources.attach(environment);
+
+        assertThat(environment.getPropertySources().iterator().next().getName()).isEqualTo("configurationProperties");
+        assertThat(resolver(environment).isOverridden(base, "only-here")).isFalse();
+    }
+
+    @Test
+    void customResolverGetsTheAnswerOfTheEnvironment() {
+        StandardEnvironment environment = new StandardEnvironment();
+        MapPropertySource base = new MapPropertySource("base", Map.of("shared", "ENC(other)", "only-here", "ENC(other)"));
+        environment.getPropertySources().addLast(new MapPropertySource("profile", Map.of("shared", "value")));
+        environment.getPropertySources().addLast(base);
+        DefaultListableBeanFactory beanFactory = new DefaultListableBeanFactory();
+        beanFactory.registerSingleton("customResolver", (EncryptablePropertyResolver) value -> value);
+        DefaultLazyPropertyResolver resolver = new DefaultLazyPropertyResolver(new DefaultPropertyDetector(), ENCRYPTOR, "customResolver", true, beanFactory, environment);
+
+        assertThat(resolver.isOverridden(base, "shared")).isTrue();
+        assertThat(resolver.isOverridden(base, "only-here")).isFalse();
     }
 
     @Test

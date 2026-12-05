@@ -109,111 +109,106 @@ class EncryptionServiceTest {
     }
 
     /**
-     * https://github.com/ulisesbocchio/jasypt-spring-boot/issues/324
+     * What version 4.0.4 wrote for these lines. A value ends at the first suffix, so quotes, comments and other text
+     * after the placeholder stay as they are, also when they contain the suffix.
      */
     @ParameterizedTest
     @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
-            "password=DEC(aaa)bbb)        | aaa)bbb",
-            "password=DEC(a)b)c)          | a)b)c",
-            "password=DEC())              | )",
-            "password=DEC(f(x) = (y))     | f(x) = (y)",
-            "password: DEC(aaa)bbb)       | aaa)bbb",
-            "`password: DEC(aaa)bbb)   `  | aaa)bbb",
-            "password: \"DEC(aaa)bbb)\"   | aaa)bbb",
-            "password: 'DEC(aaa)bbb)'     | aaa)bbb",
-            "password: DEC(aaa)bbb) # why | aaa)bbb",
+            "i: \"DEC(aaa)\" # note (x)                | i: \"ENC(azE6YWFh)\" # note (x)",
+            "j: DEC(aaa) (see docs)                    | j: ENC(azE6YWFh) (see docs)",
+            "k: \"DEC(aaa)\"                           | k: \"ENC(azE6YWFh)\"",
+            "k: \"DEC(aaa)\" # note                    | k: \"ENC(azE6YWFh)\" # note",
+            "k: \"DEC(aaa)\"   # the (first) note      | k: \"ENC(azE6YWFh)\"   # the (first) note",
+            "k: 'DEC(aaa)' # note (x)                  | k: 'ENC(azE6YWFh)' # note (x)",
+            "k: DEC(aaa) # note (x)                    | k: ENC(azE6YWFh) # note (x)",
+            "k=DEC(aaa) and (two) more                 | k=ENC(azE6YWFh) and (two) more",
+            "k: [DEC(aaa), (other)]                    | k: [ENC(azE6YWFh), (other)]",
+            "k: {\"a\": \"DEC(aaa)\", \"b\": \"(x)\"}     | k: {\"a\": \"ENC(azE6YWFh)\", \"b\": \"(x)\"}",
     })
-    void valueMayContainTheSuffixWhenThePlaceholderClosesItsLine(String line, String expectedValue) {
-        String encrypted = encrypt("first=1\n" + line + "\nlast=(9)\n");
+    void valueEndsAtTheFirstSuffixWhateverFollows(String line, String expected) {
+        assertThat(encryptor.encrypt("aaa")).isEqualTo("azE6YWFh");
 
-        assertThat(TestEncryptors.encryptedValues(encrypted)).containsExactly(encryptor.encrypt(expectedValue));
-        assertThat(encrypted).doesNotContain("DEC(").startsWith("first=1\n").endsWith("\nlast=(9)\n");
-        assertThat(decrypt(encrypted)).isEqualTo("first=1\n" + line + "\nlast=(9)\n");
+        assertThat(encrypt("first=1\n" + line + "\nlast=(9)\n")).isEqualTo("first=1\n" + expected + "\nlast=(9)\n");
+        assertThat(encrypt(line)).isEqualTo(expected);
+        assertThat(encrypt(line + "\r\nnext=DEC(aaa)\r\n")).isEqualTo(expected + "\r\nnext=ENC(azE6YWFh)\r\n");
+        assertThat(decrypt(expected + "\n")).isEqualTo(line + "\n");
     }
 
+    /**
+     * A value that contains the suffix is not supported: it is cut at the first suffix and the rest stays in the
+     * file as it was. Open as https://github.com/ulisesbocchio/jasypt-spring-boot/issues/324; the way around it is a
+     * prefix and suffix that do not occur in the value.
+     */
     @Test
-    void valueMayContainTheSuffixOnTheLastLineWithoutLineBreak() {
-        assertThat(encrypt("password=DEC(aaa)bbb)")).isEqualTo("password=" + enc("aaa)bbb"));
+    void aValueThatContainsTheSuffixIsCutAtTheFirstSuffix() {
+        assertThat(encrypt("password=DEC(aaa)bbb)\n")).isEqualTo("password=" + enc("aaa") + "bbb)\n");
+        assertThat(encrypt("password: \"DEC(aaa)bbb)\" # note\n")).isEqualTo("password: \"" + enc("aaa") + "bbb)\" # note\n");
+        assertThat(encrypt("list: [DEC(a)b), other]\n")).isEqualTo("list: [" + enc("a") + "b), other]\n");
+        assertThat(service.encrypt("a=<<x>>y>>\n", "{{", "}}", "<<", ">>")).isEqualTo("a={{" + encryptor.encrypt("x") + "}}y>>\n");
+
+        assertThat(service.encrypt("password=DEC[[aaa)bbb]]\n", "ENC(", ")", "DEC[[", "]]")).isEqualTo("password=" + enc("aaa)bbb") + "\n");
     }
 
-    @Test
-    void valueMayContainTheSuffixWithWindowsLineEndings() {
-        assertThat(encrypt("a=DEC(aaa)bbb)\r\nb=DEC(c)\r\n")).isEqualTo("a=" + enc("aaa)bbb") + "\r\nb=" + enc("c") + "\r\n");
+    /**
+     * The whole of 4.0.4's placeholder handling, copied from its EncryptionService, as the reference for what
+     * <code>encrypt</code> and <code>decrypt</code> have to produce.
+     */
+    private String asVersion404(String text, String sourcePrefix, String sourceSuffix, String targetPrefix, String targetSuffix,
+                                java.util.function.Function<String, String> mutator) {
+        String regExSpecialCharsRE = "<([{\\^-=$!|]})?*+.>".replaceAll(".", "\\\\$0");
+        java.util.regex.Pattern reCharsREP = java.util.regex.Pattern.compile("[" + regExSpecialCharsRE + "]");
+        String regex = reCharsREP.matcher(sourcePrefix).replaceAll("\\\\$0") + "(.*?)" + reCharsREP.matcher(sourceSuffix).replaceAll("\\\\$0");
+        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile(regex, java.util.regex.Pattern.DOTALL).matcher(text);
+        StringBuffer result = new StringBuffer();
+        while (matcher.find()) {
+            String replacement = targetPrefix + mutator.apply(matcher.group(1)) + targetSuffix;
+            matcher.appendReplacement(result, "");
+            result.append(replacement);
+        }
+        matcher.appendTail(result);
+        return result.toString();
     }
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
-            "password: \"DEC(aaa)bbb)\" # why                               | aaa)bbb",
-            "password: 'DEC(aaa)bbb)' # why                                 | aaa)bbb",
-            "password: \"DEC(aaa)bbb)\"#why                                 | aaa)bbb",
-            "password: \"DEC(aaa)bbb)\"   # the secret is aaa)bbb in both   | aaa)bbb",
-            "password: \"DEC(aaa)bbb)\" # rotate (monthly)                  | aaa)bbb",
-            "password: DEC(aaa)bbb)   # the secret is aaa)bbb in both files | aaa)bbb",
-            "password: DEC(aaa)bbb)\t# why                                  | aaa)bbb",
-            "{\"user\": \"demo\", \"password\": \"DEC(aaa)bbb)\"},            | aaa)bbb",
-            "password: DEC(pass #1)x)                                       | pass #1)x",
-            "password: DEC(aaa)bbb) # was DEC(old)                          | aaa)bbb",
+            "ENC(    | )  | DEC(    | )",
+            "CIPHER{ | }  | PLAIN[  | ]",
+            "{{      | }} | <<      | >>",
+            "ENC('   | ') | DEC('   | ')",
     })
-    void valueMayContainTheSuffixWhenQuotesOrACommentShowWhereItEnds(String line, String expectedValue) {
-        String encrypted = encrypt("first=1\n" + line + "\nlast=(9)\n");
-
-        assertThat(TestEncryptors.encryptedValues(encrypted)).first().isEqualTo(encryptor.encrypt(expectedValue));
-        assertThat(encrypted).isEqualTo("first=1\n"
-                + line.replace("DEC(" + expectedValue + ")", enc(expectedValue)).replace("DEC(old)", enc("old")) + "\nlast=(9)\n");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {
-            "password=DEC(one) and (two) more",
-            "password: [DEC(a)b), other]",
-            "password: [DEC(a)b), DEC(c)d)]",
-            "password=DEC(aaa)bbb)#why",
-            "password=DEC(aaa)bbb), next",
-            "password=DEC(a DEC(b) c)",
-            "password: \"DEC(a)\"b)\"",
-            "password: \"DEC(aaa)bbb) and more\"",
-            "password=DEC(aaa)bbb) # why (not)",
-            "password=DEC(aaa) # why (not)",
-            "password=DEC(line one\n  line two) and (more)",
-    })
-    void refusesToGuessWhereAValueEnds(String line) {
-        String input = "first=1\n" + line + "\nlast=(9)\n";
-
-        assertThatThrownBy(() -> encrypt(input))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageStartingWith("cannot tell where the value of 'password' on line 2 ends: ')' occurs more than once after 'DEC('")
-                .hasMessageContaining("jasypt.plugin.decrypt.suffix")
-                .hasMessageNotContaining("aaa").hasMessageNotContaining("bbb").hasMessageNotContaining("two");
+    void encryptWritesWhatVersion404Wrote(String encryptPrefix, String encryptSuffix, String decryptPrefix, String decryptSuffix) {
+        String[] values = {"aaa", "", "aaa" + decryptSuffix + "bbb", "f(x) = (y)", "it's", "two words", "line one\n  line two", "$1 \\ ${x}"};
+        String[] before = {"k: ", "k=", "k: \"", "k: '", "k: [", "k = x "};
+        String[] after = {"", "\"", "'", " # note (x)", "\" # note (x)", "\"   # the secret is in both files)", " (see docs)", "]", ", other]",
+                decryptSuffix, " " + decryptSuffix + " ", "#" + decryptSuffix, " and " + decryptPrefix + "more" + decryptSuffix, " and " + encryptPrefix + "x" + encryptSuffix};
+        StringBuilder all = new StringBuilder();
+        int cases = 0;
+        for (String value : values) {
+            for (String head : before) {
+                for (String tail : after) {
+                    String line = head + decryptPrefix + value + decryptSuffix + tail;
+                    for (String text : new String[]{line, "first=1\n" + line + "\nlast=(9)\n", line + "\r\n" + line + "\r\n"}) {
+                        String encrypted = service.encrypt(text, encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix);
+                        assertThat(encrypted).as(text)
+                                .isEqualTo(asVersion404(text, decryptPrefix, decryptSuffix, encryptPrefix, encryptSuffix, encryptor::encrypt));
+                        cases++;
+                    }
+                    all.append(line).append('\n');
+                }
+            }
+        }
+        String file = all.toString();
+        String encrypted = service.encrypt(file, encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix);
+        assertThat(encrypted).isEqualTo(asVersion404(file, decryptPrefix, decryptSuffix, encryptPrefix, encryptSuffix, encryptor::encrypt));
+        assertThat(cases).isEqualTo(values.length * before.length * after.length * 3);
     }
 
     @Test
-    void inYamlAHashAfterABlankIsAlwaysAComment() {
-        assertThat(service.encrypt("password: DEC(secret) # rotate (monthly)\n", "ENC(", ")", "DEC(", ")", FileFormat.YAML))
-                .isEqualTo("password: " + enc("secret") + " # rotate (monthly)\n");
-        assertThat(service.encrypt("password: DEC(aaa)bbb) # rotate (monthly)\n", "ENC(", ")", "DEC(", ")", FileFormat.YAML))
-                .isEqualTo("password: " + enc("aaa)bbb") + " # rotate (monthly)\n");
-        assertThat(service.encrypt("tokens: [DEC(a), DEC(b)] # (two)\n", "ENC(", ")", "DEC(", ")", FileFormat.YAML))
-                .isEqualTo("tokens: [" + enc("a") + ", " + enc("b") + "] # (two)\n");
-        assertThatThrownBy(() -> service.encrypt("password: DEC(aaa)bbb) more # why\n", "ENC(", ")", "DEC(", ")", FileFormat.YAML))
-                .isInstanceOf(IllegalStateException.class);
-    }
+    void decryptWritesWhatVersion404Wrote() {
+        String file = "a=" + enc("one") + "\nb: \"" + enc("aaa)bbb") + "\" # note (x)\nc: [" + enc("x") + ", " + enc("") + "] (see docs)\nd=DEC(pending)\n";
 
-    @Test
-    void aSingleSuffixNeverNeedsGuessing() {
-        assertThat(encrypt("a=DEC(one) and more\n")).isEqualTo("a=" + enc("one") + " and more\n");
-        assertThat(encrypt("a=DEC(one)#why\n")).isEqualTo("a=" + enc("one") + "#why\n");
-        assertThat(encrypt("a=DEC(one) # why\n")).isEqualTo("a=" + enc("one") + " # why\n");
-        assertThat(encrypt("list: [DEC(a), other]\n")).isEqualTo("list: [" + enc("a") + ", other]\n");
-        assertThat(encrypt("<password>DEC(one)</password>\n")).isEqualTo("<password>" + enc("one") + "</password>\n");
-    }
-
-    @Test
-    void fileFormatGoesByTheFileName() {
-        assertThat(FileFormat.of("src/main/resources/application.yml")).isEqualTo(FileFormat.YAML);
-        assertThat(FileFormat.of("config/Secrets.YAML")).isEqualTo(FileFormat.YAML);
-        assertThat(FileFormat.of("src/main/resources/application.properties")).isEqualTo(FileFormat.OTHER);
-        assertThat(FileFormat.of("notes.txt")).isEqualTo(FileFormat.OTHER);
-        assertThat(FileFormat.of(null)).isEqualTo(FileFormat.OTHER);
+        assertThat(decrypt(file)).isEqualTo(asVersion404(file, "ENC(", ")", "DEC(", ")", encryptor::decrypt))
+                .isEqualTo("a=DEC(one)\nb: \"DEC(aaa)bbb)\" # note (x)\nc: [DEC(x), DEC()] (see docs)\nd=DEC(pending)\n");
     }
 
     @Test
@@ -224,14 +219,6 @@ class EncryptionServiceTest {
 
         assertThat(encrypted).isEqualTo("a=CIPHER{" + encryptor.encrypt("top secret") + "}\nb=DEC(untouched)\nc=${x}.*\n");
         assertThat(service.decrypt(encrypted, "CIPHER{", "}", "PLAIN[", "]")).isEqualTo(input);
-    }
-
-    @Test
-    void customSuffixMayAppearInAValueThatClosesItsLine() {
-        assertThat(service.encrypt("a=<<x>>y>>\n", "{{", "}}", "<<", ">>"))
-                .isEqualTo("a={{" + encryptor.encrypt("x>>y") + "}}\n");
-        assertThat(service.encrypt("a=DEC('it's')\n", "ENC('", "')", "DEC('", "')"))
-                .isEqualTo("a=ENC('" + encryptor.encrypt("it's") + "')\n");
     }
 
     @Test
@@ -282,7 +269,7 @@ class EncryptionServiceTest {
     @Test
     void worksWithARealEncryptor() {
         EncryptionService real = new EncryptionService(TestEncryptors.withPassword("test-password"));
-        String input = "password=DEC(aaa)bbb)\nother: DEC(s3cret)\n";
+        String input = "password=DEC(aaa-bbb)\nother: DEC(s3cret)\n";
 
         String encrypted = real.encrypt(input, "ENC(", ")", "DEC(", ")");
 

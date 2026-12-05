@@ -17,8 +17,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * The goals run here with DEBUG on (see <code>simplelogger.properties</code>), as with <code>mvn -X</code>. A plain or
  * decrypted value may only appear where printing it is the purpose of the goal: the output of <code>decrypt</code>
- * and <code>decrypt-value</code>. It must never appear in a debug message, and never at all for the goals that
- * do not print values.
+ * and <code>decrypt-value</code>. It must never appear in the plugin's debug messages or conversion logs.
+ * These unit tests invoke the mojos directly; Maven's own diagnostics can expose command-line parameters.
  */
 class SecretsNotLoggedTest extends MojoTestSupport {
 
@@ -62,12 +62,15 @@ class SecretsNotLoggedTest extends MojoTestSupport {
     @Test
     void encryptLogsWhereAValueIsButNotTheValue() throws Exception {
         Path file = file("application.yml", "user: demo\n"
-                + "password: \"DEC(" + SECRET + ")\"\n"
-                + "other=DEC(" + SECRET_WITH_SUFFIX + ")\n"
-                + "tokens: [DEC(first-token), DEC(second-token)]\n"
-                + "- DEC(list-item)\n");
+                + "password: \"DEC[[" + SECRET + "]]\"\n"
+                + "other=DEC[[" + SECRET_WITH_SUFFIX + "]]\n"
+                + "tokens: [DEC[[first-token]], DEC[[second-token]]]\n"
+                + "- DEC[[list-item]]\n");
 
-        String log = execute(set(new EncryptMojo(), "path", location(file)));
+        EncryptMojo mojo = set(new EncryptMojo(), "path", location(file));
+        set(mojo, "decryptPrefix", "DEC[[");
+        set(mojo, "decryptSuffix", "]]");
+        String log = execute(mojo);
 
         assertThat(conversions(log)).containsExactly(
                 "Converting the value of 'password' on line 2",
@@ -93,6 +96,17 @@ class SecretsNotLoggedTest extends MojoTestSupport {
     }
 
     @Test
+    void arbitraryTextBeforeAPlaceholderIsNotLoggedAsAKey() throws Exception {
+        Path file = file("notes.txt", "sensitive prefix: DEC(" + SECRET + ")\n");
+
+        String log = execute(set(new EncryptMojo(), "path", location(file)));
+
+        assertThat(conversions(log)).containsExactly("Converting a value on line 1");
+        assertThat(log).doesNotContain("sensitive prefix", SECRET);
+        assertThat(TestEncryptors.encryptedValues(contents(file))).extracting(encryptor::decrypt).containsExactly(SECRET);
+    }
+
+    @Test
     void decryptPrintsTheValuesButDoesNotLogThemAtDebug() throws Exception {
         Path file = file("application.properties", "password=ENC(" + encryptor.encrypt(SECRET) + ")\n");
 
@@ -106,15 +120,17 @@ class SecretsNotLoggedTest extends MojoTestSupport {
     @Test
     void reencryptDoesNotLogTheValues() throws Exception {
         StringEncryptor oldEncryptor = TestEncryptors.withPassword(OLD_PASSWORD);
-        Path file = file("application.properties", "password=ENC(" + oldEncryptor.encrypt(SECRET) + ")\npending=DEC(" + SECRET_WITH_SUFFIX + ")\n");
+        Path file = file("application.properties", "password=ENC(" + oldEncryptor.encrypt(SECRET) + ")\n"
+                + "other=ENC(" + oldEncryptor.encrypt(SECRET_WITH_SUFFIX) + ")\npending=DEC(" + SECRET + ")\n");
 
         String log = execute(set(set(new ReencryptMojo(), "path", location(file)), "oldPassword", OLD_PASSWORD));
 
         assertThat(conversions(log)).containsExactly(
                 "Converting the value of 'password' on line 1",
-                "Converting the value of 'pending' on line 2");
+                "Converting the value of 'other' on line 2",
+                "Converting the value of 'pending' on line 3");
         assertThat(log).doesNotContain(SECRET, SECRET_WITH_SUFFIX);
-        assertThat(TestEncryptors.encryptedValues(contents(file))).extracting(encryptor::decrypt).containsExactly(SECRET, SECRET_WITH_SUFFIX);
+        assertThat(TestEncryptors.encryptedValues(contents(file))).extracting(encryptor::decrypt).containsExactly(SECRET, SECRET_WITH_SUFFIX, SECRET);
     }
 
     @Test

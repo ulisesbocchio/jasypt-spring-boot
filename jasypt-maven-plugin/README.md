@@ -60,7 +60,7 @@ not have to exist.
 |----------|-------------|---------|
 | `jasypt.encryptor.password` | Encryption password | Required |
 | `jasypt.encryptor.algorithm` | Encryption algorithm | `PBEWITHHMACSHA512ANDAES_256` |
-| `jasypt.encryptor.key-obtention-iterations` | Key obtention iterations | `1000` |
+| `jasypt.encryptor.key-obtention-iterations` | Key obtention iterations | `210000` for HMAC-SHA512 algorithms, `600000` otherwise (`1000` before 5.0) |
 | `jasypt.encryptor.pool-size` | Encryptor pool size | `1` |
 | `jasypt.encryptor.provider-name` | Security provider name | `SunJCE` |
 | `jasypt.encryptor.salt-generator-classname` | Salt generator class | `org.jasypt.salt.RandomSaltGenerator` |
@@ -195,14 +195,18 @@ all values could be decrypted.
 
 ### upgrade
 
-Upgrades encrypted properties from an older version's default configuration to the current defaults.
+Upgrades encrypted properties from an older version's default configuration to the current defaults: the values are
+decrypted with the defaults of the version given and encrypted again with the current ones.
 
 ```bash
 mvn jasypt:upgrade -Djasypt.encryptor.password="mypassword"
 ```
 
 **Parameters:**
-- `jasypt.plugin.old.major-version` - Version to upgrade from (default: `2`)
+- `jasypt.plugin.old.major-version` - Version to upgrade from: `4` or `3` (the default is `4`) for values encrypted
+  with the key derivation defaults of versions before 5.0, `2` for values encrypted with the 2.x defaults
+
+See [Re-encrypt existing values](../README.md#re-encrypt-existing-values) for what the goal can and cannot convert.
 
 ### load
 

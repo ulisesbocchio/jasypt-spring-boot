@@ -2,9 +2,11 @@ package com.ulisesbocchio.jasyptspringboot.caching;
 
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyFilter;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyResolver;
+import com.ulisesbocchio.jasyptspringboot.exception.DecryptionException;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
+import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 import org.springframework.core.env.PropertySource;
 
 import java.util.Objects;
@@ -66,7 +68,9 @@ public class CachingResolver {
         }
 
         CachedValue cachedValue = cache.get(name);
-        if (cachedValue != null && Objects.equals(originalValue, cachedValue.originValue)) {
+        if (cachedValue != null && Objects.equals(originalValue, cachedValue.originValue)
+                // A value left encrypted is only good for as long as another source overrides the property.
+                && (!cachedValue.undecryptable || resolver.isOverridden(delegate, name))) {
             // If the original property has not changed, it is safe to return the cached result.
             return cachedValue.resolvedValue;
         }
@@ -76,9 +80,18 @@ public class CachingResolver {
             String originStringValue = (String) originalValue;
             int depth = RESOLUTION_DEPTH.get();
             String resolved;
+            boolean undecryptable = false;
             RESOLUTION_DEPTH.set(depth + 1);
             try {
                 resolved = resolver.resolvePropertyValue(originStringValue);
+            } catch (DecryptionException | EncryptionOperationNotPossibleException e) {
+                if (!resolver.isOverridden(delegate, name)) {
+                    throw e;
+                }
+                // The environment never returns this value, so reading the source directly must not fail on it.
+                log.debug("Property '{}' of property source '{}' cannot be decrypted and is left as is: a property source of higher precedence overrides it", name, delegate.getName());
+                resolved = originStringValue;
+                undecryptable = true;
             } finally {
                 if (depth == 0) {
                     RESOLUTION_DEPTH.remove();
@@ -91,7 +104,7 @@ public class CachingResolver {
                 // placeholders alone in that case, so the result may be incomplete and is not cached.
                 return resolved;
             }
-            CachedValue newCachedValue = new CachedValue(originStringValue, resolved);
+            CachedValue newCachedValue = new CachedValue(originStringValue, resolved, undecryptable);
             //If the mapping relationship in the cache changes during
             // the calculation process, then ignore it directly.
             if (cachedValue == null) {
@@ -117,6 +130,7 @@ public class CachingResolver {
     static class CachedValue {
         private final String originValue;
         private final String resolvedValue;
+        private final boolean undecryptable;
     }
 }
 

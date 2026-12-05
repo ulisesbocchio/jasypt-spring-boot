@@ -521,7 +521,7 @@ from a config server the properties need to be refreshed when they changed. For 
 public static final List<String> EVENT_CLASS_NAMES = Arrays.asList(
             "org.springframework.cloud.context.scope.refresh.RefreshScopeRefreshedEvent",
             "org.springframework.cloud.context.environment.EnvironmentChangeEvent",
-            "org.springframework.boot.web.servlet.context.ServletWebServerInitializedEvent"
+            "org.springframework.boot.web.server.servlet.context.ServletWebServerInitializedEvent"
     );
 ```
 A class that is not on the class path is ignored. The first two events belong to Spring Cloud. The third name is where
@@ -533,6 +533,40 @@ using the following property (separate by comma if more than one needed):
 ```properties
 jasypt.encryptor.refreshed-event-classes=org.springframework.boot.context.event.ApplicationStartedEvent
 ```
+
+## Refreshing configuration at runtime
+Encrypted properties keep working when the configuration of a running application changes: a Spring Cloud refresh
+(`/actuator/refresh`, `ContextRefresher`), a ConfigMap or Secret reloaded by Spring Cloud
+Kubernetes, a configuration client such as Nacos that replaces its property source when the configuration changes.
+
+**Property sources added or replaced after startup.** With the starter or `@EnableEncryptableProperties`, a property source
+that is added to the environment after startup, or that replaces one that was already encryptable, is made encryptable on
+the next application event, before any other listener of that event reads the environment. Whoever changes the
+configuration publishes such an event for the rest of the application to pick the change up (Spring Cloud's
+`EnvironmentChangeEvent`, Nacos' `NacosConfigReceivedEvent`), so beans that are rebound or refreshed get decrypted values.
+A standard Spring environment does not tell when its property sources change, so between the change and the event the new
+property source returns the values as they are stored. If your application reads properties from other threads at that
+moment, or nothing publishes an event after the change, use the [custom environment](#custom-environment), which makes
+property sources encryptable at the moment they are added. Applications that only use `@EncryptablePropertySource` are not
+affected: only the annotated files are encryptable, before and after a refresh.
+
+**Overridden values that cannot be decrypted.** To find out what a refresh changed, Spring Cloud reads every property of
+every property source, including the ones the application never sees because a property source of higher precedence has a
+property of the same name. That is the case when a profile has its own `jasypt.encryptor.password` and overrides encrypted
+properties of `application.yml`: the values in `application.yml` cannot be decrypted with the profile's password. Such a
+value is returned as it is stored instead of failing the refresh. A value that cannot be decrypted and that no other
+property source overrides still fails, as it does when the application reads it. A custom `EncryptablePropertyResolver`
+gets the same behaviour without doing anything; it can override `isOverridden(PropertySource, String)` to decide otherwise.
+
+The list of changed keys that Spring Cloud reports for a refresh (the response of `/actuator/refresh`, the keys of the
+`EnvironmentChangeEvent`) also names the encrypted properties of the configuration files it loaded again, whether their
+values changed or not: it compares the decrypted values from before the refresh with the stored values after it.
+
+**Property sources made of other property sources.** A `CompositePropertySource`, and Spring Cloud's
+`BootstrapPropertySource`, are replaced by an encryptable property source that is a `CompositePropertySource` itself and
+still gives access to the original property sources through `getPropertySources()`. Libraries that look for their own
+property sources in the environment keep finding them; Spring Cloud Kubernetes detects changed ConfigMaps and Secrets that
+way. The composite decrypts; the property sources inside it return the values as they are stored.
 
 ## Logging system reset
 Spring Boot initializes logging before `jasypt-spring-boot` makes the property sources encryptable. So that encrypted

@@ -4,11 +4,14 @@ import static java.util.Objects.requireNonNull;
 
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyDetector;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyResolver;
+import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySource;
 import com.ulisesbocchio.jasyptspringboot.detector.DefaultPropertyDetector;
 import com.ulisesbocchio.jasyptspringboot.exception.DecryptionException;
 import org.jasypt.encryption.StringEncryptor;
 import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
+import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.Environment;
+import org.springframework.core.env.PropertySource;
 import org.springframework.util.PlaceholderResolutionException;
 
 import java.util.Optional;
@@ -20,6 +23,11 @@ import java.util.Optional;
  * @version $Id: $Id
  */
 public class DefaultPropertyResolver implements EncryptablePropertyResolver {
+
+    /**
+     * Not a real source: Spring Boot's view over all the others, which finds every property of the environment.
+     */
+    private static final String CONFIGURATION_PROPERTIES_SOURCE_NAME = "configurationProperties";
 
     private final Environment environment;
     private final StringEncryptor encryptor;
@@ -70,6 +78,52 @@ public class DefaultPropertyResolver implements EncryptablePropertyResolver {
                     }
                 })
                 .orElse(value);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public boolean isOverridden(PropertySource<?> source, String name) {
+        return isOverridden(environment, source, name);
+    }
+
+    /**
+     * Tells whether a property source that comes before {@code source} in the environment has the property.
+     * The sources are asked without decrypting anything.
+     *
+     * @param environment the environment the source belongs to
+     * @param source      the property source being read, wrapped or not
+     * @param name        the name of the property
+     * @return false when no earlier source has the property or when the source is not in the environment
+     */
+    static boolean isOverridden(Environment environment, PropertySource<?> source, String name) {
+        if (!(environment instanceof ConfigurableEnvironment)) {
+            return false;
+        }
+        PropertySource<?> target = unwrap(source);
+        boolean overridden = false;
+        for (PropertySource<?> candidate : ((ConfigurableEnvironment) environment).getPropertySources()) {
+            PropertySource<?> original = unwrap(candidate);
+            if (original == target || candidate.getName().equals(source.getName())) {
+                return overridden;
+            }
+            if (!overridden && !CONFIGURATION_PROPERTIES_SOURCE_NAME.equals(candidate.getName())) {
+                // As the environment does it: a source overrides a property when it has a value for it
+                overridden = original.getProperty(name) != null;
+            }
+        }
+        return false;
+    }
+
+    private static PropertySource<?> unwrap(PropertySource<?> source) {
+        PropertySource<?> original = source;
+        while (original instanceof EncryptablePropertySource) {
+            PropertySource<?> delegate = ((EncryptablePropertySource<?>) original).getDelegate();
+            if (delegate == null || delegate == original) {
+                break;
+            }
+            original = delegate;
+        }
+        return original;
     }
 
     /**

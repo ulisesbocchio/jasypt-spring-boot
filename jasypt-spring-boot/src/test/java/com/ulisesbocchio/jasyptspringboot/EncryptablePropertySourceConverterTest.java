@@ -11,7 +11,9 @@ import org.springframework.boot.origin.Origin;
 import org.springframework.boot.origin.OriginLookup;
 import org.springframework.boot.support.SystemEnvironmentPropertySourceEnvironmentPostProcessor;
 import org.springframework.boot.test.context.FilteredClassLoader;
+import org.springframework.core.env.CompositePropertySource;
 import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.MutablePropertySources;
 import org.springframework.core.env.PropertiesPropertySource;
 import org.springframework.core.env.PropertySource;
 import org.springframework.core.env.StandardEnvironment;
@@ -61,6 +63,54 @@ class EncryptablePropertySourceConverterTest {
 
         assertInstanceOf(EncryptablePropertySource.class, converted);
         assertEquals("value", converted.getProperty("key"));
+    }
+
+    // #293: Spring Cloud Kubernetes looks into composite sources to find the config maps it watches
+
+    @ParameterizedTest
+    @EnumSource(InterceptionMode.class)
+    void shouldKeepTheSourcesOfACompositeReachable(InterceptionMode mode) {
+        MapPropertySource nested = new MapPropertySource("nested", Map.of("key", "ENC(value)"));
+        CompositePropertySource composite = new CompositePropertySource("composite");
+        composite.addPropertySource(nested);
+
+        PropertySource<?> converted = decryptingConverter(mode).makeEncryptable(composite);
+
+        assertInstanceOf(EncryptablePropertySource.class, converted);
+        assertInstanceOf(CompositePropertySource.class, converted);
+        assertEquals(List.of(nested), List.copyOf(((CompositePropertySource) converted).getPropertySources()));
+        assertEquals("decrypted", converted.getProperty("key"));
+        assertEquals("ENC(value)", nested.getProperty("key"));
+    }
+
+    // #402: a source that replaced a wrapped one after startup
+
+    @ParameterizedTest
+    @EnumSource(InterceptionMode.class)
+    void shouldConvertOnlyTheSourcesThatAreNotConvertedYet(InterceptionMode mode) {
+        EncryptablePropertySourceConverter converter = converter(mode,
+                Collections.singletonList(EncryptablePropertySourceConverter.getPropertiesClass(PropertiesPropertySource.class.getName())));
+        MutablePropertySources sources = new MutablePropertySources();
+        sources.addLast(new MapPropertySource("first", Map.of("key", "value")));
+        sources.addLast(new PropertiesPropertySource("skipped", new Properties()));
+        converter.convertPropertySources(sources);
+        PropertySource<?> first = sources.get("first");
+
+        assertFalse(converter.convertNewPropertySources(sources));
+
+        sources.addLast(new MapPropertySource("added", Map.of("key", "value")));
+        sources.replace("first", new MapPropertySource("first", Map.of("key", "replaced")));
+
+        assertTrue(converter.convertNewPropertySources(sources));
+        assertInstanceOf(EncryptablePropertySource.class, sources.get("added"));
+        assertInstanceOf(EncryptablePropertySource.class, sources.get("first"));
+        assertNotSame(first, sources.get("first"));
+        assertEquals("replaced", sources.get("first").getProperty("key"));
+        assertFalse(sources.get("skipped") instanceof EncryptablePropertySource);
+
+        PropertySource<?> added = sources.get("added");
+        assertFalse(converter.convertNewPropertySources(sources));
+        assertSame(added, sources.get("added"));
     }
 
     /**
@@ -165,6 +215,11 @@ class EncryptablePropertySourceConverterTest {
                             (EncryptablePropertyResolver) value -> value,
                             (EncryptablePropertyFilter) (source, name) -> true));
         }
+    }
+
+    private EncryptablePropertySourceConverter decryptingConverter(InterceptionMode mode) {
+        return new EncryptablePropertySourceConverter(mode, Collections.emptyList(),
+                value -> "ENC(value)".equals(value) ? "decrypted" : value, (source, name) -> true);
     }
 
     static class DescribedPropertySource extends MapPropertySource implements PropertySourceInfo, OriginLookup<String> {

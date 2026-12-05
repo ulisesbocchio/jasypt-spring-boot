@@ -73,7 +73,9 @@ jobs:
         restore-keys: invoker-${{ runner.os }}-
 
     - name: Verify library and Maven plugin integration tests
-      run: mvn -B verify --file pom.xml
+      # The outer build resolves dependencies normally. Child builds use the isolated repository
+      # and its cached file fallback, avoiding repeated remote metadata checks in every fixture.
+      run: mvn -B verify -Dinvoker.offline=true --file pom.xml
 
     - name: Install artifact locally
       run: mvn -B install -DskipTests -Dinvoker.skip=true --file pom.xml

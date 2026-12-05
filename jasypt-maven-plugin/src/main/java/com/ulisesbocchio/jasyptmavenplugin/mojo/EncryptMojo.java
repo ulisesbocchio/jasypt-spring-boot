@@ -16,7 +16,7 @@ import java.nio.file.Path;
  * @version $Id: $Id
  */
 @Mojo(name = "encrypt", defaultPhase = LifecyclePhase.PROCESS_RESOURCES)
-public class EncryptMojo extends AbstractFileJasyptMojo {
+public class EncryptMojo extends AbstractTextFileJasyptMojo {
     private static final Logger LOGGER = LoggerFactory.getLogger(EncryptMojo.class);
 
     /** {@inheritDoc} */
@@ -25,14 +25,11 @@ public class EncryptMojo extends AbstractFileJasyptMojo {
             MojoExecutionException {
         LOGGER.info("Encrypting file " + path);
         try {
-            String contents = FileService.read(path);
+            String contents = readFile(path);
             String encryptedContents = service.encrypt(contents, encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix);
-            if (contents.equals(encryptedContents)) {
+            if (!writeFileIfChanged(path, contents, encryptedContents)) {
                 LOGGER.warn("Encrypting file:{} not changed!", path);
-                return;
             }
-            FileService.write(path, encryptedContents);
-
         } catch (Exception e) {
             throw new MojoExecutionException("Error Encrypting: " + e.getMessage(), e);
         }

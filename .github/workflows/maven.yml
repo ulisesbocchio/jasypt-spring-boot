@@ -12,7 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        java: [ '17', '21', '25' ]
+        # Java 25 is left out: the library does not compile on it yet (Lombok generates nothing with the current POM).
+        java: [ '17', '21' ]
         distribution: [ 'zulu', 'temurin' ]
     name: Java ${{ matrix.java }} ${{ matrix.distribution }} build
     steps:

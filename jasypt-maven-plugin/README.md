@@ -320,7 +320,9 @@ The value was encrypted with different settings than the ones the goal is runnin
 `jasypt.encryptor.algorithm`, `iv-generator-classname`, `key-obtention-iterations` and the other `jasypt.encryptor.*`
 settings, including the ones in your `application.properties` and in the active profile. `decrypt` tries every
 `ENC(...)` value in the file, so one value that was encrypted with another password makes the goal fail. Values encrypted
-with the defaults of jasypt-spring-boot 2.x can be converted with `jasypt:upgrade`.
+with the defaults of an earlier major version can be converted with `jasypt:upgrade`: by default it reads values written
+with the key derivation defaults of versions before 5.0 (1000 iterations, and for AES-GCM with a password the format
+without a stored salt), and with `-Djasypt.plugin.old.major-version=2` the ones written with the 2.x defaults.
 
 ### `No plugin found for prefix '.plugin.path=file'` or `Unknown lifecycle phase ".plugin.path=..."` on Windows
 PowerShell splits arguments such as `-Djasypt.plugin.path=file:...` at the first dot. Quote the whole argument, or run

@@ -52,7 +52,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class PropertySourceRefreshTest {
 
     // "mypassword", encrypted with the password of the test application
-    private static final String MY_SECRET = "ENC(pCRvr+EmDC1DjSjRisfBpPOHWBEBLMiDtcO9KIhZeKOcfYkn2wdPz4TwdE1zlxTl)";
+    private static final String MY_SECRET = "ENC(Z6c9SmlxJ9ShZYSC657hGl1750La6/l+WHS0FTwVE/V2K5iVIzCYVesKXaEuIYoV)";
 
     private ConfigurableApplicationContext context;
 

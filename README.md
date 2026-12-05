@@ -186,6 +186,11 @@ StandardEncryptableEnvironment
     .build()
 ```
 
+`StandardEncryptableEnvironment` and `StandardEncryptableServletEnvironment` also read
+`jasypt.encryptor.property.prefix`, `jasypt.encryptor.property.suffix` and the property-filter settings from
+`application.properties`, `application.yml` and active-profile configuration files. The defaults are rebound as
+property sources are added, removed or replaced during startup; an explicitly supplied detector or filter is not replaced.
+
 ## How everything Works?
 
 This will trigger some configuration to be loaded that basically does 2 things:
@@ -265,7 +270,9 @@ The last three properties are not encryptor settings. `skip-property-sources` is
 
 `jasypt.encryptor.proxy-property-sources` tells `jasypt-spring-boot` how property values are intercepted for decryption. The default value, `false`, uses custom wrapper implementations of `PropertySource`, `EnumerablePropertySource`, and `MapPropertySource`. With `true` the interception mechanism uses CGLib proxies on each specific `PropertySource` implementation.
 
-**Keep the default.** In 5.0.0 an application does not start with `jasypt.encryptor.proxy-property-sources=true`: startup fails with `IllegalArgumentException: object is not an instance of declaring class` when Spring Boot reads the proxied property sources.
+Proxy mode is supported in the current `5.0.1-SNAPSHOT` development version, including Spring Boot 4.2 web startup and
+relaxed environment-variable binding. On released 5.0.0, keep the default: proxy mode fails at startup with
+`IllegalArgumentException: object is not an instance of declaring class` when Spring Boot reads the proxied property sources.
 
 ## <a name="customEncryptor"></a>Use you own Custom Encryptor
 For custom configuration of the encryptor and the source of the encryptor password you can always define your own StringEncryptor bean in your Spring Context, and the default encryptor will be ignored. For instance:
@@ -405,12 +412,12 @@ Example:
     }
 ```
 
-The resolver bean above takes the password from the property `jasypt.encryptor.password`, and that property is itself read
-through the resolver. When a custom resolver bean depends on one of the library's own properties, exclude them from decryption
-(see [Using Filters](#using-filters)); without this setting the example fails at startup with a `BeanCurrentlyInCreationException`:
+The resolver bean above takes the password from `jasypt.encryptor.password`. The default filter leaves the library's own
+configuration out of decryption, avoiding a lookup through the resolver while that resolver is being created. If you override
+`exclude-names`, keep this exclusion when your custom resolver depends on these properties (see [Using Filters](#using-filters)):
 
 ```properties
-jasypt.encryptor.property.filter.exclude-names=^jasypt\\.encryptor\\..*
+jasypt.encryptor.property.filter.exclude-names=(?i)^jasypt[._]encryptor[._].*
 ```
 
 Notice that by overriding `EncryptablePropertyResolver`, any other configuration or overrides you may have for prefixes, suffixes, 
@@ -440,9 +447,10 @@ is examined when neither its name nor the name of its source matches an exclude 
 one of the two names matches an include pattern. An invalid expression makes the application fail at startup with a
 `PatternSyntaxException`.
 
-The default value of `exclude-names` is the single pattern `^jasypt\.encryptor\.*`. Because it has to match the whole name,
-it only excludes a property named `jasypt.encryptor`; the library's own properties, `jasypt.encryptor.password` for one, are
-examined like any other property. To leave all of them out, set (in a `.properties` file, where a backslash is written twice):
+The default value of `exclude-names` is the single pattern `(?i)^jasypt[._]encryptor[._].*`. It excludes the library's own
+configuration, including dotted names such as `jasypt.encryptor.password` and environment-variable names such as
+`JASYPT_ENCRYPTOR_PASSWORD`. Setting `exclude-names` replaces this default; it does not append to it. To retain the exclusion
+while adding another pattern, use (in a `.properties` file, where a backslash is written twice):
 
 ```properties
 jasypt.encryptor.property.filter.exclude-names=^jasypt\\.encryptor\\..*
@@ -991,8 +999,8 @@ All properties of the library, as bound by `JasyptEncryptorConfigurationProperti
 | `jasypt.encryptor.property.filter.include-sources` | - | Property source name patterns to include, see [Using Filters](#using-filters) |
 | `jasypt.encryptor.property.filter.exclude-sources` | - | Property source name patterns to exclude |
 | `jasypt.encryptor.property.filter.include-names` | - | Property name patterns to include |
-| `jasypt.encryptor.property.filter.exclude-names` | `^jasypt\.encryptor\.*` | Property name patterns to exclude |
-| `jasypt.encryptor.proxy-property-sources` | `false` | Keep `false`, see [Password-based Encryption Configuration](#password-based-encryption-configuration) |
+| `jasypt.encryptor.property.filter.exclude-names` | `(?i)^jasypt[._]encryptor[._].*` | Property name patterns to exclude; overriding replaces the default |
+| `jasypt.encryptor.proxy-property-sources` | `false` | Use CGLIB proxies instead of wrappers; see [Password-based Encryption Configuration](#password-based-encryption-configuration) |
 | `jasypt.encryptor.skip-property-sources` | empty | `PropertySource` classes that are not wrapped |
 | `jasypt.encryptor.refreshed-event-classes` | empty | Extra events that clear the cache of decrypted values |
 | `jasypt.encryptor.reset-logging-system` | `true` | See [Logging system reset](#logging-system-reset) |

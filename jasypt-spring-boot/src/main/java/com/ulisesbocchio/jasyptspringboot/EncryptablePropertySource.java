@@ -1,5 +1,6 @@
 package com.ulisesbocchio.jasyptspringboot;
 
+import org.springframework.aop.RawTargetAccess;
 import org.springframework.boot.env.PropertySourceInfo;
 import org.springframework.boot.origin.Origin;
 import org.springframework.boot.origin.OriginLookup;
@@ -7,11 +8,14 @@ import org.springframework.core.env.PropertySource;
 
 /**
  * <p>EncryptablePropertySource interface.</p>
+ * <p>
+ * It is a {@link RawTargetAccess} because of {@link #getDelegate()}: on a proxied property source Spring AOP would
+ * otherwise hand back the proxy in place of the delegate.
  *
  * @author Ulises Bocchio
  * @version $Id: $Id
  */
-public interface EncryptablePropertySource<T> extends OriginLookup<String>, PropertySourceInfo {
+public interface EncryptablePropertySource<T> extends OriginLookup<String>, PropertySourceInfo, RawTargetAccess {
 
     /**
      * <p>getDelegate.</p>

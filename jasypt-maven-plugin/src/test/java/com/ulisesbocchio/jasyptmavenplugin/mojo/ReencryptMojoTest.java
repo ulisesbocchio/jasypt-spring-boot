@@ -46,6 +46,7 @@ class ReencryptMojoTest extends MojoTestSupport {
         ReencryptMojo mojo = mojoFor(file);
         set(mojo, "oldAlgorithm", "PBEWithMD5AndDES");
         set(mojo, "oldIvGeneratorClassname", "org.jasypt.iv.NoIvGenerator");
+        set(mojo, "oldKeyObtentionIterations", "1000");
 
         execute(mojo);
 

@@ -257,6 +257,14 @@ public class JasyptEncryptorConfigurationProperties {
      */
     private String gcmSecretKeyAlgorithm = "PBKDF2WithHmacSHA256";
 
+    /**
+     * Whether to reset and re-initialize the logging system once the property sources are encryptable, so that
+     * encrypted properties used in the logging configuration get decrypted. Set it to {@code false} when the
+     * logging configuration uses no encrypted properties and the application customizes logging before the
+     * application context is refreshed, since the reset discards such customizations. Default Value is {@code true}.
+     */
+    private boolean resetLoggingSystem = true;
+
     @NestedConfigurationProperty
     private PropertyConfigurationProperties property = new PropertyConfigurationProperties();
 

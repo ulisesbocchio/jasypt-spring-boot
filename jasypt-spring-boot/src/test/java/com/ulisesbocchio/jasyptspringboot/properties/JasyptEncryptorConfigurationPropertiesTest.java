@@ -1,0 +1,40 @@
+package com.ulisesbocchio.jasyptspringboot.properties;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+public class JasyptEncryptorConfigurationPropertiesTest {
+
+    @Test
+    public void resetLoggingSystemDefaultsToTrue() {
+        assertTrue(new JasyptEncryptorConfigurationProperties().isResetLoggingSystem());
+        assertTrue(JasyptEncryptorConfigurationProperties.bindConfigProps(new MockEnvironment()).isResetLoggingSystem());
+    }
+
+    @Test
+    public void resetLoggingSystemIsBoundAsBoolean() {
+        assertFalse(bindResetLoggingSystem("jasypt.encryptor.reset-logging-system", "false"));
+        assertFalse(bindResetLoggingSystem("jasypt.encryptor.reset-logging-system", "FALSE"));
+        assertFalse(bindResetLoggingSystem("jasypt.encryptor.reset-logging-system", "off"));
+        assertTrue(bindResetLoggingSystem("jasypt.encryptor.reset-logging-system", "true"));
+    }
+
+    @Test
+    public void resetLoggingSystemAcceptsRelaxedNames() {
+        assertFalse(bindResetLoggingSystem("jasypt.encryptor.resetLoggingSystem", "false"));
+        assertFalse(bindResetLoggingSystem("jasypt.encryptor.reset_logging_system", "false"));
+    }
+
+    @Test
+    public void resetLoggingSystemKeepsItsDefaultWhenTheValueIsNotABoolean() {
+        assertTrue(bindResetLoggingSystem("jasypt.encryptor.reset-logging-system", "sometimes"));
+    }
+
+    private static boolean bindResetLoggingSystem(String name, String value) {
+        MockEnvironment environment = new MockEnvironment().withProperty(name, value);
+        return JasyptEncryptorConfigurationProperties.bindConfigProps(environment).isResetLoggingSystem();
+    }
+}

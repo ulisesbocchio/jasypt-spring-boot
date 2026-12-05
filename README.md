@@ -913,9 +913,16 @@ had set it to some other value and now want the default, use the [re-encryption]
 `-Djasypt.plugin.old.key-obtention-iterations` instead.
 * With `gcm-secret-key-password` the goal can be run again on a file that is already upgraded. With `password` a second
 run fails, because the values can no longer be decrypted with the old iterations.
-* Values that are not in files, for instance in environment variables or a configuration server, can be re-encrypted one
-at a time with the `decrypt-value` and `encrypt-value` goals: decrypt with the old settings described above, encrypt
-without them.
+* The goal treats everything between the prefix and the suffix as an encrypted value, and a file is either upgraded as a
+whole or left untouched. It fails on a file where that is not true, for instance one with `ENC(${SOME_PLACEHOLDER})`, or
+one that also declares a custom `jasypt.encryptor.property.prefix`.
+* Values in such files, and values that are not in files at all, for instance in environment variables or a
+configuration server, can be re-encrypted one at a time with the `decrypt-value` and `encrypt-value` goals: decrypt with
+the old settings described above, encrypt without them.
+```bash
+mvn jasypt:decrypt-value -Djasypt.encryptor.password="the password" -Djasypt.encryptor.key-obtention-iterations=1000 -Djasypt.plugin.value="ENC(...)"
+mvn jasypt:encrypt-value -Djasypt.encryptor.password="the password" -Djasypt.plugin.value="DEC(the decrypted value)"
+```
 
 Once everything is re-encrypted, remove `key-obtention-iterations=1000` or `gcm-legacy-decryption`.
 

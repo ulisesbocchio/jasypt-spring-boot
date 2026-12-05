@@ -59,8 +59,8 @@ Implication:
 - `encrypt/EncryptionService`
   - does regex-based placeholder replacement with `Pattern.DOTALL`
   - quotes prefix/suffix with `Pattern.quote`
-  - `encrypt`: a placeholder that closes its line may contain the suffix (`DEC(aaa)bbb)`); otherwise it ends at the
-    first suffix. `decrypt`: always ends at the first suffix (ciphertext cannot contain it)
+  - `encrypt` and `decrypt`: a placeholder ends at the first suffix, as in 4.0.4; a value that contains the suffix
+    is not supported (issue 324 is open). Text after the placeholder (quotes, comments) is never part of the value
   - `reencrypt`: passes each value from the old encryptor to the new one; never writes decrypted text in between
   - replacement is built manually via `Matcher#appendReplacement` + `StringBuffer` to avoid regex-group expansion issues
 

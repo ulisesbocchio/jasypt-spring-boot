@@ -77,15 +77,53 @@ public class EncryptionService {
         Matcher matcher = pattern.matcher(templateText);
         StringBuffer result = new StringBuffer();
         String replacement;
+        int line = 1;
+        int counted = 0;
+        int previousEnd = 0;
         while (matcher.find()) {
-            String matched = matchedValue(matcher);
-            replacement = targetPrefix + mutator.apply(matched) + targetSuffix;
-            log.debug("Converting value {} to {}", matched, replacement);
+            replacement = targetPrefix + mutator.apply(matchedValue(matcher)) + targetSuffix;
+            if (log.isDebugEnabled()) {
+                line += lineBreaks(templateText, counted, matcher.start());
+                counted = matcher.start();
+                log.debug("Converting {}", describe(templateText, matcher.start(), previousEnd, line));
+            }
+            previousEnd = matcher.end();
             matcher.appendReplacement(result, "");
             result.append(replacement);
         }
         matcher.appendTail(result);
         return result.toString();
+    }
+
+    private static int lineBreaks(final String text, final int from, final int to) {
+        int count = 0;
+        for (int i = from; i < to; i++) {
+            if (text.charAt(i) == '\n') {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /**
+     * Says which placeholder is being converted, for the log, without any part of a value: neither the one that was
+     * read nor the one that is written. The key is what precedes the first <code>=</code> or <code>:</code> of the
+     * line. It is left out when an earlier placeholder reaches into the line, because the text in front of this one
+     * could then be part of a secret.
+     */
+    private static String describe(final String text, final int start, final int previousEnd, final int line) {
+        int lineStart = text.lastIndexOf('\n', start - 1) + 1;
+        if (previousEnd <= lineStart) {
+            String before = text.substring(lineStart, start);
+            int equals = before.indexOf('=');
+            int colon = before.indexOf(':');
+            int separator = equals < 0 ? colon : colon < 0 ? equals : Math.min(equals, colon);
+            String key = separator < 0 ? "" : before.substring(0, separator).trim();
+            if (!key.isEmpty()) {
+                return "the value of '" + key + "' on line " + line;
+            }
+        }
+        return "a value on line " + line;
     }
 
     private static String matchedValue(final Matcher matcher) {

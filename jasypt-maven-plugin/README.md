@@ -24,7 +24,7 @@ Add the plugin to your `pom.xml`:
     <plugin>
       <groupId>com.github.ulisesbocchio</groupId>
       <artifactId>jasypt-maven-plugin</artifactId>
-      <version>4.0.0-SNAPSHOT</version>
+      <version>5.0.0</version>
     </plugin>
   </plugins>
 </build>
@@ -220,6 +220,21 @@ mvn jasypt:load flyway:migrate -Djasypt.encryptor.password="mypassword"
 ```bash
 mvn jasypt:load flyway:migrate -Djasypt.encryptor.password="mypassword" -Djasypt.plugin.keyPrefix="db."
 ```
+
+## What the Goals Print
+
+Plain values are printed only where that is the purpose of the goal: `decrypt` prints the decrypted file and
+`decrypt-value` prints the decrypted value. `encrypt-value` prints the encrypted value only, and the other goals print
+no values.
+
+With `mvn -X` the goals say which value they convert, by key and line, never the value itself:
+
+```
+[DEBUG] Converting the value of 'database.password' on line 4
+```
+
+Maven's own `-X` output is outside the plugin's control: it lists the parameters each goal was called with, which
+includes `jasypt.plugin.value` and `jasypt.plugin.old.password`. Do not keep `-X` logs of those goals.
 
 ## File Path Configuration
 

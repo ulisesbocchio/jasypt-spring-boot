@@ -82,9 +82,12 @@ Implication:
 
 ### Security and logs
 - Don’t log secrets.
-  - `EncryptionService` currently logs replacements at `DEBUG` including matched plaintext; that’s risky in real builds.
-  - Avoid adding any new logging that prints plaintext or decrypted values.
-  - Prefer logging counts/paths and keep value-level logging disabled by default.
+  - Plain values are printed only as the output of `decrypt` and `decrypt-value`.
+  - `EncryptionService` logs each replacement at `DEBUG` by key and line number, never by value (neither the text read
+    nor the text written). `encrypt-value` does not echo its input.
+  - Don't add logging that prints plaintext or decrypted values at any level. Log keys, counts, paths.
+  - `SecretsNotLoggedTest` runs every goal with DEBUG on and the `debug-log` integration test runs `mvn -X`; extend them
+    when you add a goal or a log statement.
 
 ---
 

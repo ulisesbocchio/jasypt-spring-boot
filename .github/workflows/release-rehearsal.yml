@@ -1,0 +1,320 @@
+name: Release rehearsal (temporary)
+
+on:
+  push:
+    branches: ['cursor/release-readiness-3632']
+
+permissions:
+  contents: read
+
+env:
+  SCM_URL: git@github.com:ulisesbocchio/jasypt-spring-boot.git
+  CENTRAL_URL: http://127.0.0.1:8765
+
+jobs:
+
+  secrets-exist:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Which release secrets are set (names only)
+        env:
+          HAS_SSH_KEY: ${{ secrets.SSH_KEY != '' }}
+          HAS_GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY != '' }}
+          HAS_OSSRH_GPG_SECRET_KEY_PASSWORD: ${{ secrets.OSSRH_GPG_SECRET_KEY_PASSWORD != '' }}
+          HAS_SONATYPE_USERNANE: ${{ secrets.SONATYPE_USERNANE != '' }}
+          HAS_SONATYPE_PASSWORD: ${{ secrets.SONATYPE_PASSWORD != '' }}
+          HAS_SONATYPE_USERNAME: ${{ secrets.SONATYPE_USERNAME != '' }}
+        run: env | grep '^HAS_' | sort
+
+  node16-action:
+    runs-on: ubuntu-latest
+    steps:
+      - id: key
+        run: |
+          ssh-keygen -q -t ed25519 -N '' -C rehearsal -f "$RUNNER_TEMP/key"
+          { echo 'ssh_key<<EOF_KEY'; cat "$RUNNER_TEMP/key"; echo 'EOF_KEY'; } >> "$GITHUB_OUTPUT"
+      - uses: webfactory/ssh-agent@v0.7.0
+        with:
+          ssh-private-key: ${{ steps.key.outputs.ssh_key }}
+      - run: ssh-add -l
+
+  publish:
+    runs-on: ubuntu-latest
+    name: rehearsal ${{ matrix.scenario }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scenario: release
+            dry_run: false
+            resume_tag: ''
+          - scenario: dry-run
+            dry_run: true
+            resume_tag: ''
+          - scenario: resume
+            dry_run: false
+            resume_tag: jasypt-spring-boot-parent-5.0.0
+    env:
+      DRY_RUN: ${{ matrix.dry_run }}
+      RESUME_TAG: ${{ matrix.resume_tag }}
+    steps:
+      - name: Require the master branch
+        if: github.ref != 'refs/heads/cursor/release-readiness-3632'
+        run: |
+          echo "::error::Releases run from master only, not from $GITHUB_REF."
+          exit 1
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: 'REHEARSAL ONLY: throwaway keys, scratch remote, stand-in for Central'
+        id: throwaway
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+        run: |
+          ssh-keygen -q -t ed25519 -N '' -C rehearsal -f "$RUNNER_TEMP/key"
+          { echo 'ssh_key<<EOF_KEY'; cat "$RUNNER_TEMP/key"; echo 'EOF_KEY'; } >> "$GITHUB_OUTPUT"
+
+          export GNUPGHOME="$RUNNER_TEMP/keygen"
+          mkdir -m 700 "$GNUPGHOME"
+          printf '%s\n' 'Key-Type: RSA' 'Key-Length: 3072' 'Name-Real: Release Rehearsal' \
+            'Name-Email: rehearsal@example.invalid' 'Expire-Date: 1d' 'Passphrase: rehearsal-passphrase' '%commit' > "$RUNNER_TEMP/keyparams"
+          gpg --batch --pinentry-mode loopback --gen-key "$RUNNER_TEMP/keyparams"
+          { echo 'gpg_key<<EOF_KEY'; gpg --batch --pinentry-mode loopback --passphrase rehearsal-passphrase --armor --export-secret-keys; echo 'EOF_KEY'; } >> "$GITHUB_OUTPUT"
+          gpg --armor --export > "$RUNNER_TEMP/rehearsal-public.asc"
+
+          # The release plugin pushes to the SSH URL from the POM. Send that URL to a scratch repository on this runner.
+          git init -q --bare "$RUNNER_TEMP/origin.git"
+          git -C "$RUNNER_TEMP/origin.git" config receive.shallowUpdate true
+          git config --global url."file://$RUNNER_TEMP/origin.git".insteadOf "$SCM_URL"
+          git checkout -q -B master
+          if [ "$SCENARIO" = resume ]; then
+            # A release whose tag was pushed and whose upload never happened.
+            git config user.name rehearsal && git config user.email rehearsal@example.invalid
+            sed -i 's/5\.0\.0-SNAPSHOT/5.0.0/' pom.xml */pom.xml
+            git commit -q -am 'rehearsal: release commit' && git tag "$RESUME_TAG"
+            sed -i 's#<version>5\.0\.0</version>#<version>5.0.1-SNAPSHOT</version>#' pom.xml */pom.xml
+            git commit -q -am 'rehearsal: next development iteration'
+          fi
+          git push -q "$SCM_URL" master
+          if [ "$SCENARIO" = resume ]; then git push -q "$SCM_URL" "refs/tags/$RESUME_TAG"; fi
+          git ls-remote "$SCM_URL" | tee "$RUNNER_TEMP/remote-before.txt"
+
+          cat > "$RUNNER_TEMP/mock_central.py" <<'EOF_MOCK'
+          import base64, os, sys
+          from http.server import BaseHTTPRequestHandler, HTTPServer
+          OUT = sys.argv[2]
+          os.makedirs(OUT, exist_ok=True)
+          class Handler(BaseHTTPRequestHandler):
+              def authorized(self):
+                  token = self.headers.get("Authorization", "").partition(" ")[2]
+                  try:
+                      return base64.b64decode(token).decode() == "dummy-user:dummy-pass"
+                  except Exception:
+                      return False
+              def reply(self, code, ctype="text/plain", body=b""):
+                  self.send_response(code)
+                  self.send_header("Content-Type", ctype)
+                  self.send_header("Content-Length", str(len(body)))
+                  self.end_headers()
+                  self.wfile.write(body)
+              def handle_any(self):
+                  body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                  scheme = self.headers.get("Authorization", "").partition(" ")[0]
+                  print(self.command, self.path, "auth=" + scheme, "authorized=" + str(self.authorized()), "body=" + str(len(body)), flush=True)
+                  if not self.authorized():
+                      return self.reply(401)
+                  if self.path.startswith("/api/v1/publisher/published"):
+                      return self.reply(200, "application/json", b'{"published":false}')
+                  if self.path.startswith("/api/v1/publisher/upload"):
+                      n = len(os.listdir(OUT)) + 1
+                      open(os.path.join(OUT, "upload-%d.bin" % n), "wb").write(body)
+                      return self.reply(201, body=b"00000000-0000-0000-0000-00000000mock")
+                  if self.path.startswith("/api/v1/publisher/status"):
+                      return self.reply(200, "application/json", b'{"deploymentId":"00000000-0000-0000-0000-00000000mock","deploymentName":"mock","deploymentState":"PUBLISHING","purls":[]}')
+                  self.reply(404)
+              do_GET = do_POST = handle_any
+              def log_message(self, *args):
+                  pass
+          HTTPServer(("127.0.0.1", int(sys.argv[1])), Handler).serve_forever()
+          EOF_MOCK
+          nohup python3 "$RUNNER_TEMP/mock_central.py" 8765 "$RUNNER_TEMP/mock-uploads" > "$RUNNER_TEMP/mock.log" 2>&1 &
+          sleep 2
+          curl -s -o /dev/null -w 'stand-in answers without credentials: %{http_code}\n' "$CENTRAL_URL/api/v1/publisher/published"
+      - name: Setup Git Client
+        run: |
+          git config --global user.name 'Github Actions Bot'
+          git config --global user.email 'actions@users.noreply.github.com'
+      - name: Setup Git Credentials
+        uses: webfactory/ssh-agent@v0.10.0
+        with:
+          ssh-private-key: ${{ steps.throwaway.outputs.ssh_key }}
+      # Starts from the repository that Java CI cached on master, so the release downloads little from Maven Central.
+      # Nothing is saved back.
+      - name: Restore Maven repository
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-release
+          restore-keys: maven-${{ runner.os }}-
+      - name: Set up Java and Maven settings
+        uses: actions/setup-java@v6
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          server-id: ossrh
+          server-username-env-var: MAVEN_USERNAME
+          server-password-env-var: MAVEN_PASSWORD
+          gpg-private-key: ${{ steps.throwaway.outputs.gpg_key }}
+          gpg-passphrase-env-var: MAVEN_GPG_PASSPHRASE
+          show-download-progress: true
+      # Everything here runs before the first push, so a missing secret, a key without write access or rejected
+      # Central credentials stop the release while there is still nothing to undo.
+      - name: Check the release can complete
+        id: release
+        env:
+          HAS_SSH_KEY: ${{ steps.throwaway.outputs.ssh_key != '' }}
+          HAS_GPG_PRIVATE_KEY: ${{ steps.throwaway.outputs.gpg_key != '' }}
+          HAS_OSSRH_GPG_SECRET_KEY_PASSWORD: true
+          HAS_SONATYPE_USERNANE: true
+          HAS_SONATYPE_PASSWORD: true
+          MAVEN_USERNAME: dummy-user
+          MAVEN_PASSWORD: dummy-pass
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+
+          missing=""
+          for name in SSH_KEY GPG_PRIVATE_KEY OSSRH_GPG_SECRET_KEY_PASSWORD SONATYPE_USERNANE SONATYPE_PASSWORD; do
+            has="HAS_$name"
+            [ "${!has}" = "true" ] || missing="$missing $name"
+          done
+          [ -z "$missing" ] || fail "Repository secrets not set:$missing"
+
+          if [ -n "$RESUME_TAG" ]; then
+            [ "$DRY_RUN" != "true" ] || fail "dry_run and resume_tag cannot be combined."
+            tag="$RESUME_TAG"
+            version="${tag#jasypt-spring-boot-parent-}"
+            [ "$version" != "$tag" ] || fail "resume_tag must look like jasypt-spring-boot-parent-<version>, got '$tag'."
+          else
+            pom_version=$(mvn --batch-mode -q help:evaluate -Dexpression=project.version -DforceStdout)
+            version="${pom_version%-SNAPSHOT}"
+            [ "$version" != "$pom_version" ] || fail "The version on master is $pom_version, which is not a snapshot."
+            tag="jasypt-spring-boot-parent-$version"
+          fi
+          echo "Version $version, tag $tag"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+          tag_status=0
+          git ls-remote --exit-code --tags "$SCM_URL" "refs/tags/$tag" > /dev/null || tag_status=$?
+          case "$tag_status" in
+            0) [ -n "$RESUME_TAG" ] || fail "Tag $tag already exists. If it was never published, run again with resume_tag=$tag." ;;
+            2) [ -z "$RESUME_TAG" ] || fail "Tag $tag does not exist." ;;
+            *) fail "Could not read tags over SSH with SSH_KEY (git ls-remote exit code $tag_status)." ;;
+          esac
+
+          # A dry-run push opens the same connection a real one does, so it fails for a read-only key and when master
+          # has moved since this run was checked out.
+          git push --dry-run "$SCM_URL" HEAD:refs/heads/master \
+            || fail "SSH_KEY cannot push to master, or master has moved since this run started."
+
+          status=$(curl --silent --show-error --max-time 60 --output "$RUNNER_TEMP/central.json" --write-out '%{http_code}' \
+            --header "Authorization: Bearer $(printf '%s:%s' "$MAVEN_USERNAME" "$MAVEN_PASSWORD" | base64 -w0)" \
+            "$CENTRAL_URL/api/v1/publisher/published?namespace=com.github.ulisesbocchio&name=jasypt-spring-boot&version=$version") || status=000
+          case "$status" in
+            200)
+              if grep -q '"published" *: *true' "$RUNNER_TEMP/central.json"; then
+                fail "Version $version is already on Maven Central."
+              fi
+              echo "Central accepted the credentials; $version is not published yet."
+              ;;
+            401|403) fail "Central rejected SONATYPE_USERNANE / SONATYPE_PASSWORD (HTTP $status)." ;;
+            *) echo "::warning::Could not check the Central credentials (HTTP $status); continuing." ;;
+          esac
+      # The whole build, the tests, the javadoc and sources jars and the signing run here, before the release commit and
+      # the tag are pushed. A failure in this step leaves nothing behind.
+      - name: Prepare release
+        if: matrix.resume_tag == ''
+        env:
+          MAVEN_USERNAME: dummy-user
+          MAVEN_PASSWORD: dummy-pass
+          MAVEN_GPG_PASSPHRASE: rehearsal-passphrase
+          VERSION: ${{ steps.release.outputs.version }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: >
+          mvn --batch-mode release:prepare
+          -DdryRun="$DRY_RUN" -DreleaseVersion="$VERSION" -Dtag="$TAG"
+          -Darguments="-Prelease"
+      # Builds the tag and uploads it. The tests already passed in the step above on the same commit, so they are not
+      # run again: a failure here would leave a tag with nothing published.
+      - name: Publish package
+        if: ${{ !matrix.dry_run }}
+        env:
+          MAVEN_USERNAME: dummy-user
+          MAVEN_PASSWORD: dummy-pass
+          MAVEN_GPG_PASSPHRASE: rehearsal-passphrase
+        run: |
+          if [ -n "$RESUME_TAG" ]; then
+            printf 'scm.url=scm:git:%s\nscm.tag=%s\n' "$SCM_URL" "$RESUME_TAG" > release.properties
+          fi
+          mvn --batch-mode release:perform -Darguments="-DskipTests -Dinvoker.skip=true -DcentralBaseUrl=$CENTRAL_URL"
+      - name: Create GitHub Release
+        if: ${{ !matrix.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.release.outputs.version }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          if false; then
+            echo "GitHub Release for $TAG already exists."
+          else
+            echo REHEARSAL: gh release create "$TAG" --verify-tag --title "v$VERSION" --generate-notes
+          fi
+      - name: 'REHEARSAL ONLY: check the outcome'
+        if: always()
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+        run: |
+          echo "## settings.xml"; cat ~/.m2/settings.xml; echo
+          echo "## requests to the stand-in"; cat "$RUNNER_TEMP/mock.log"
+          echo "## scratch remote before"; cat "$RUNNER_TEMP/remote-before.txt"
+          echo "## scratch remote after"; git ls-remote "$SCM_URL" | tee "$RUNNER_TEMP/remote-after.txt"
+          echo "## master on the scratch remote"; git -C "$RUNNER_TEMP/origin.git" log --format='%h %an | %s' -3 master
+          echo "## SSH agent and github.com host key"
+          ssh-add -l
+          ssh -o BatchMode=yes -T git@github.com 2>&1 | tee "$RUNNER_TEMP/ssh.txt" || true
+          grep -q 'Permission denied (publickey)' "$RUNNER_TEMP/ssh.txt"
+          uploads=$(ls "$RUNNER_TEMP/mock-uploads" | wc -l)
+          echo "## uploads: $uploads"
+          case "$SCENARIO" in
+            dry-run)
+              diff "$RUNNER_TEMP/remote-before.txt" "$RUNNER_TEMP/remote-after.txt"
+              [ "$uploads" = 0 ]
+              grep -m1 '<version>5.0.0</version>' pom.xml.tag
+              grep -m1 '<version>5.0.1-SNAPSHOT</version>' pom.xml.next
+              ;;
+            release|resume)
+              [ "$uploads" = 1 ]
+              grep -q 'refs/tags/jasypt-spring-boot-parent-5.0.0$' "$RUNNER_TEMP/remote-after.txt"
+              if [ "$SCENARIO" = release ]; then
+                git -C "$RUNNER_TEMP/origin.git" show master:pom.xml | grep -m1 '<version>5.0.1-SNAPSHOT</version>'
+                git -C "$RUNNER_TEMP/origin.git" show jasypt-spring-boot-parent-5.0.0:pom.xml | grep -m1 '<version>5.0.0</version>'
+              else
+                diff "$RUNNER_TEMP/remote-before.txt" "$RUNNER_TEMP/remote-after.txt"
+              fi
+              mkdir "$RUNNER_TEMP/bundle" && cd "$RUNNER_TEMP/bundle"
+              unzip -q "$GITHUB_WORKSPACE/target/checkout/target/central-publishing/central-bundle.zip"
+              find . -type f | grep -Ev '\.(md5|sha1|sha256|sha512)$' | sort
+              for artifact in jasypt-spring-boot jasypt-spring-boot-starter jasypt-maven-plugin; do
+                for suffix in .pom .jar -sources.jar -javadoc.jar; do
+                  test -s "com/github/ulisesbocchio/$artifact/5.0.0/$artifact-5.0.0$suffix"
+                done
+              done
+              test -s com/github/ulisesbocchio/jasypt-spring-boot-parent/5.0.0/jasypt-spring-boot-parent-5.0.0.pom
+              unzip -p com/github/ulisesbocchio/jasypt-maven-plugin/5.0.0/jasypt-maven-plugin-5.0.0.jar META-INF/maven/plugin.xml | grep -c '<goal>'
+              export GNUPGHOME="$RUNNER_TEMP/verify" && mkdir -m 700 "$GNUPGHOME" && gpg -q --import "$RUNNER_TEMP/rehearsal-public.asc"
+              signatures=0
+              for asc in $(find . -name '*.asc'); do gpg -q --verify "$asc" "${asc%.asc}" 2> /dev/null; signatures=$((signatures + 1)); done
+              echo "valid signatures: $signatures"
+              [ "$signatures" = 13 ]
+              ;;
+          esac

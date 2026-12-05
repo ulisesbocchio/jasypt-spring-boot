@@ -18,6 +18,7 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.PBEKeySpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.security.spec.KeySpec;
@@ -187,7 +188,8 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
 
     @SneakyThrows
     private SecretKey loadSecretKeyFromResource(Resource resource) {
-        byte[] secretKeyBytes = Base64.getDecoder().decode(getResourceBytes(resource));
+        String encodedSecretKey = new String(getResourceBytes(resource), StandardCharsets.UTF_8).trim();
+        byte[] secretKeyBytes = Base64.getDecoder().decode(encodedSecretKey);
         return new SecretKeySpec(secretKeyBytes, "AES");
     }
 

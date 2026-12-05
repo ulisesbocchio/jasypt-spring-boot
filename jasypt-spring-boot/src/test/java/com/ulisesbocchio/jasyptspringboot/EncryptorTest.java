@@ -314,6 +314,18 @@ public class EncryptorTest {
     }
 
     @Test
+    public void test_GcmKeyStringWithTrailingNewline_encryption() {
+        final String message = "This is the secret message... BOOHOOO!";
+        SimpleGCMConfig config = new SimpleGCMConfig();
+        config.setSecretKey(gcmKey + System.lineSeparator());
+        SimpleGCMStringEncryptor encryptor = new SimpleGCMStringEncryptor(config);
+
+        final String ciphertext = encryptor.encrypt(message);
+
+        assertEquals(message, encryptor.decrypt(ciphertext));
+    }
+
+    @Test
     public void test_GcmPasswordEncryptor_encryption() {
         final String message = "This is the secret message... BOOHOOO!";
 

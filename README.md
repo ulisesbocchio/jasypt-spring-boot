@@ -86,6 +86,25 @@ source.
 - Java 25 is supported.
 - A bean that re-installs `SLF4JBridgeHandler` to get `java.util.logging` output back after startup is no longer needed.
 
+## Upgrading from 5.0.x to 6.0.0
+
+Version 6.0.0 changes the defaults for password-based encryption to address
+[CVE-2026-9370](https://nvd.nist.gov/vuln/detail/CVE-2026-9370). This is a breaking change: values encrypted by
+5.0.x remain readable only when the old settings are selected or while they are migrated with the Maven plugin.
+Values encrypted with a key or with asymmetric encryption are unchanged.
+
+Set the versions of `jasypt-spring-boot-starter`, `jasypt-spring-boot` and `jasypt-maven-plugin` to `6.0.0`, then
+run the upgrade goal with `-Djasypt.plugin.old.major-version=5` for files encrypted with 5.0.x defaults:
+
+```bash
+mvn jasypt:upgrade -Djasypt.plugin.old.major-version=5 -Djasypt.encryptor.password="the password"
+# OR
+mvn jasypt:upgrade -Djasypt.plugin.old.major-version=5 -Djasypt.encryptor.gcm-secret-key-password="the password"
+```
+
+See [Upgrading encrypted values to 6.0](#upgrading-encrypted-values-to-60) for the temporary compatibility settings
+and the migration details.
+
 ## What to do First?
 Use one of the following 3 methods (briefly explained above):
 
@@ -231,7 +250,7 @@ Jasypt uses an `StringEncryptor` to decrypt properties. For all 3 methods, if no
           <td>jasypt.encryptor.algorithm</td><td>False</td><td>PBEWITHHMACSHA512ANDAES_256</td>
       </tr>
       <tr>
-          <td>jasypt.encryptor.key-obtention-iterations</td><td>False</td><td>1000</td>
+          <td>jasypt.encryptor.key-obtention-iterations</td><td>False</td><td>210000 (600000 if the algorithm is not based on HMAC-SHA512)</td>
       </tr>
       <tr>
           <td>jasypt.encryptor.pool-size</td><td>False</td><td>1</td>
@@ -264,6 +283,11 @@ Jasypt uses an `StringEncryptor` to decrypt properties. For all 3 methods, if no
 
 The only property required is the encryption password, the rest could be left to use default values. While all this properties could be declared in a properties file, the encryptor password should not be stored in a property file, it should rather be passed as system property, command line argument, or environment variable and as far as its name is `jasypt.encryptor.password` it'll work.<br/>
 
+`jasypt.encryptor.key-obtention-iterations` is the number of hashing iterations used to turn the password into the encryption key. Since version 6.0.0 the default follows the [OWASP recommendations for PBKDF2](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#pbkdf2): 210,000 for algorithms based on HMAC-SHA512, such as the default `PBEWITHHMACSHA512ANDAES_256`, and 600,000 for any other algorithm. Earlier versions defaulted to 1,000, see [Upgrading encrypted values to 6.0](#upgrading-encrypted-values-to-60) if you have values encrypted by them.<br/>
+The iterations are what makes guessing the password expensive, and they cost the application the same: with this type of encryption the key is derived again for every value that is decrypted, which took about 0.2 seconds per encrypted property in our measurements. Each property is decrypted once and then cached. If that is too slow for the number of encrypted properties you have, use [AES 256-GCM Encryption](#aes-256-gcm-encryption), which derives the key once for all the values that were encrypted together, or with a key instead of a password, which derives nothing.<br/>
+
+The default algorithm, `PBEWITHHMACSHA512ANDAES_256`, is AES-256 in CBC mode with PKCS#5 padding, and it is not authenticated: nothing in an encrypted value says whether it was decrypted with the right key. A wrong password (or a wrong number of iterations) is noticed only because the padding of the result is usually invalid, and about 1 time in 256 it is valid by chance. The property then resolves to meaningless text instead of failing. In our measurements with freshly encrypted values, 806 of 200,000 decryptions with a wrong password returned text instead of an error. A value that was altered is not reliably rejected either. This is a property of the algorithm, the same in earlier versions. If a wrong password or an altered value must always be rejected, use [AES 256-GCM Encryption](#aes-256-gcm-encryption), which is authenticated.<br/>
+
 With `provider-name` and `provider-class-name` left at `null` the JVM picks the security provider, which is `SunJCE` for the default algorithm.
 
 The last three properties are not encryptor settings. `skip-property-sources` is described in [Filter out `PropertySource` classes from being introspected](#filter-out-propertysource-classes-from-being-introspected) and `reset-logging-system` in [Logging system reset](#logging-system-reset). Every property of the library is listed in the [Configuration properties reference](#configuration-properties-reference).
@@ -284,7 +308,7 @@ For custom configuration of the encryptor and the source of the encryptor passwo
         SimpleStringPBEConfig config = new SimpleStringPBEConfig();
         config.setPassword("password");
         config.setAlgorithm("PBEWITHHMACSHA512ANDAES_256");
-        config.setKeyObtentionIterations("1000");
+        config.setKeyObtentionIterations("210000");
         config.setPoolSize("1");
         config.setProviderName("SunJCE");
         config.setSaltGeneratorClassName("org.jasypt.salt.RandomSaltGenerator");
@@ -405,7 +429,7 @@ Example:
             SimpleStringPBEConfig config = new SimpleStringPBEConfig();
             config.setPasswordCharArray(password);
             config.setAlgorithm("PBEWITHHMACSHA512ANDAES_256");
-            config.setKeyObtentionIterations("1000");
+            config.setKeyObtentionIterations("210000");
             config.setPoolSize(1);
             config.setProviderName("SunJCE");
             config.setSaltGeneratorClassName("org.jasypt.salt.RandomSaltGenerator");
@@ -707,9 +731,19 @@ mvn jasypt:upgrade -Djasypt.encryptor.password=EXAMPLE
 ```
 
 You can also pass the system property `-Djasypt.plugin.old.major-version` to specify the version you are upgrading from.
-It defaults to `2`, the last major version whose defaults differ from the current ones, and `2` is the only value the goal
-accepts, so there is no need to set this property. The defaults of 4.x and 5.0.0 are the same: nothing has to be upgraded
-when moving from 4.x to 5.0.0.
+This will always default to the last major version where the configuration changed:
+
+<table border="1">
+      <tr>
+          <td>jasypt.plugin.old.major-version</td><td>Old defaults that are assumed</td>
+      </tr>
+      <tr>
+          <td>5 (default), 4 or 3</td><td>The rest of your current configuration, with 1000 key obtention iterations unless <code>jasypt.encryptor.key-obtention-iterations</code> is set, and for AES-GCM with a password the format written before 6.0.0. See <a href="#upgrading-encrypted-values-to-60">Upgrading encrypted values to 6.0</a></td>
+      </tr>
+      <tr>
+          <td>2</td><td><code>PBEWithMD5AndDES</code>, 1000 key obtention iterations, no IV generator. Before 5.0.0 this was the default</td>
+      </tr>
+  </table>
 
 ### Load
 You can also decrypt a properties file and load all of its properties into memory and make them accessible to Maven. This is useful when you want to make encrypted properties available to other Maven plugins.
@@ -925,6 +959,7 @@ public class PropertyEncryptor {
 ## AES 256-GCM Encryption
 As of version 3.0.5, AES 256-GCM Encryption is supported. To use this type of encryption, set the property `jasypt.encryptor.gcm-secret-key-string`, `jasypt.encryptor.gcm-secret-key-location`, or `jasypt.encryptor.gcm-secret-key-password`.<br/>
 The underlying algorithm used is `AES/GCM/NoPadding` so make sure that's installed in your JDK.<br/>
+AES-GCM is authenticated: decrypting with a wrong key or password, or decrypting a value that was altered, always fails. The default password-based algorithm does not give that guarantee, see [Password-based Encryption Configuration](#password-based-encryption-configuration).<br/>
 The `SimpleGCMByteEncryptor` uses a `IVGenerator` to encrypt properties. You can configure that with property `jasypt.encryptor.iv-generator-classname` if you don't want to
 use the default implementation `RandomIvGenerator`
 ### Using a key
@@ -949,14 +984,14 @@ public StringEncryptor stringEncryptor() {
 }
 ```
 ### Using a password
-Alternatively, you can use a password to encrypt/decrypt properties using AES 256-GCM. The password is used to generate a
-key on startup, so there is a few properties you need to/can set, these are:
+Alternatively, you can use a password to encrypt/decrypt properties using AES 256-GCM. The key is derived from the
+password with PBKDF2, a salt and a number of iterations. These are the properties you need to/can set:
 ```properties
-jasypt.encryptor.gcm-secret-key-password=chupacabras
-#Optional, defaults to 1000
-jasypt.encryptor.key-obtention-iterations=1000
-#Optional, defaults to 0, no salt. If provided, specify the salt string in base64 format
-jasypt.encryptor.gcm-secret-key-salt=HrqoFr44GtkAhhYN+jP8Ag==
+jasypt.encryptor.gcm-secret-key-password="chupacabras"
+#Optional, defaults to "600000"
+jasypt.encryptor.key-obtention-iterations="600000"
+#Optional, defaults to a random salt. If provided, specify 16 bytes in base64 format
+jasypt.encryptor.gcm-secret-key-salt="HrqoFr44GtkAhhYN+jP8Ag=="
 #Optional, defaults to PBKDF2WithHmacSHA256
 jasypt.encryptor.gcm-secret-key-algorithm=PBKDF2WithHmacSHA256
 ```
@@ -968,14 +1003,118 @@ Optionally, you can create your own `StringEncryptor` bean:
 public StringEncryptor stringEncryptor() {
     SimpleGCMConfig config = new SimpleGCMConfig();
 	config.setSecretKeyPassword("chupacabras");
-	config.setSecretKeyIterations(1000);
-	config.setSecretKeySalt("HrqoFr44GtkAhhYN+jP8Ag==");
+	config.setSecretKeyIterations(600000);
 	config.setSecretKeyAlgorithm("PBKDF2WithHmacSHA256");
 	return new SimpleGCMStringEncryptor(config);
 }
 ```
+Since version 6.0.0 the salt and the number of iterations are stored in each encrypted value, so only the password
+(and `gcm-secret-key-algorithm`, if you changed it) is needed to decrypt. `key-obtention-iterations` and
+`gcm-secret-key-salt` only say how new values are encrypted, and can change without affecting values that exist:
+
+* When no salt is configured, each encryptor generates a random one the first time it encrypts. Everything encrypted
+by that encryptor, for instance a whole file in one run of the [Maven Plugin](#maven-plugin), shares that salt.
+* Deriving a key is slow on purpose (about 0.1 seconds in our measurements with the default iterations), so the
+encryptor derives each key once: an application pays for one derivation per distinct salt among its encrypted values,
+not one per value. Configure `gcm-secret-key-salt` with random bytes of your own if you want all values of a deployment
+to share one salt no matter when they were encrypted.
+
+Versions before 6.0.0 did not store the salt, used an all-zero salt when `gcm-secret-key-salt` was not set, and
+defaulted to 1000 iterations ([CVE-2026-9370](https://nvd.nist.gov/vuln/detail/CVE-2026-9370)). Values encrypted by them
+are rejected unless you ask for them to be read, see [Upgrading encrypted values to 6.0](#upgrading-encrypted-values-to-60).
+
+If you're encrypting your secrets with external tools, an encrypted value is the base64 encoding of:
+
+<table border="1">
+      <tr>
+          <td>Bytes</td><td>Content</td>
+      </tr>
+      <tr>
+          <td>4</td><td>the characters <code>JSB</code> followed by the byte <code>0x02</code></td>
+      </tr>
+      <tr>
+          <td>4</td><td>number of PBKDF2 iterations, big-endian</td>
+      </tr>
+      <tr>
+          <td>16</td><td>PBKDF2 salt</td>
+      </tr>
+      <tr>
+          <td>12</td><td>AES-GCM IV</td>
+      </tr>
+      <tr>
+          <td>rest</td><td>AES-256-GCM ciphertext followed by its 128 bit tag. The 24 bytes before the IV are the additional authenticated data</td>
+      </tr>
+  </table>
+
+Values encrypted with a key instead of a password are unchanged: the IV followed by the ciphertext and tag.
 ### Encrypting properties with AES GCM-256
 You can use the [Maven Plugin](#maven-plugin) or follow a similar strategy as explained in [Asymmetric Encryption](#asymmetric-encryption)'s [Encrypting Properties](#encrypting-properties) 
+## Upgrading encrypted values to 6.0
+Version 6.0.0 changes how a password is turned into a key, to fix
+[CVE-2026-9370](https://nvd.nist.gov/vuln/detail/CVE-2026-9370). Values encrypted with a key
+(`gcm-secret-key-string`, `gcm-secret-key-location`) or with asymmetric encryption are not affected. Values encrypted
+with a password by an earlier version are, unless you already set the number of iterations yourself:
+
+<table border="1">
+      <tr>
+          <td>Type of encryption</td><td>Before 6.0.0</td><td>Since 6.0.0</td><td>What happens to existing values</td>
+      </tr>
+      <tr>
+          <td><code>jasypt.encryptor.password</code></td>
+          <td>1000 iterations by default</td>
+          <td>210000 iterations by default (600000 if the algorithm is not based on HMAC-SHA512)</td>
+          <td>Decryption fails unless <code>key-obtention-iterations</code> is set to the value they were encrypted with</td>
+      </tr>
+      <tr>
+          <td><code>jasypt.encryptor.gcm-secret-key-password</code></td>
+          <td>1000 iterations by default, an all-zero salt unless <code>gcm-secret-key-salt</code> is set, neither stored in the value</td>
+          <td>600000 iterations by default, a random salt unless <code>gcm-secret-key-salt</code> is set, both stored in the value</td>
+          <td>Decryption fails unless <code>gcm-legacy-decryption</code> is enabled</td>
+      </tr>
+  </table>
+
+You can keep reading the existing values for a while, re-encrypt them, or both.
+
+### Keep reading existing values
+* `jasypt.encryptor.password`: set `jasypt.encryptor.key-obtention-iterations=1000`. This is the old behavior exactly,
+so new values are encrypted with 1000 iterations as well, and a warning is logged when the encryptor is created. An encrypted value of this
+type does not say how many iterations it was encrypted with, so there is no way to read both kinds at once.
+* `jasypt.encryptor.gcm-secret-key-password`: leave your other settings as they are and add
+`jasypt.encryptor.gcm-legacy-decryption=true`. Values written before 6.0.0 are then decrypted the old way, with
+`gcm-secret-key-salt` or the all-zero salt, and with `key-obtention-iterations` or 1000 iterations. New values are always
+written in the new format, and old and new values can be mixed, so you can re-encrypt them one source at a time. A
+warning is logged when the encryptor is created while the setting is on. With a custom bean, the equivalent is
+`SimpleGCMConfig.setLegacyDecryption(true)` and, if you had changed it, `SimpleGCMConfig.setLegacySecretKeyIterations(...)`.
+
+### Re-encrypt existing values
+The [Maven Plugin](#maven-plugin)'s upgrade goal decrypts a file with your current configuration completed with the old
+defaults, and encrypts it again with your current configuration:
+```bash
+mvn jasypt:upgrade -Djasypt.encryptor.password="the password"
+#OR
+mvn jasypt:upgrade -Djasypt.encryptor.gcm-secret-key-password="the password"
+```
+See [Changing the file path](#changing-the-file-path) for files other than `application.properties`. Some things to know:
+
+* The goal assumes 1000 iterations only when `key-obtention-iterations` is not set. If you set it to 1000 to keep reading
+your values, remove it before you run the goal, otherwise the values are re-encrypted with 1000 iterations again. If you
+had set it to some other value and now want the default, use the [re-encryption](#re-encryption) goal with
+`-Djasypt.plugin.old.key-obtention-iterations` instead.
+* With `gcm-secret-key-password` the goal can be run again on a file that is already upgraded. With `password` a second
+run fails, because the values can no longer be decrypted with the old iterations.
+* The goal treats everything between the prefix and the suffix as an encrypted value, and a file is either upgraded as a
+whole or left untouched. It fails on a file where that is not true, for instance one with `ENC(${SOME_PLACEHOLDER})`, or
+one that also declares a custom `jasypt.encryptor.property.prefix`.
+* Values in such files, and values that are not in files at all, for instance in environment variables or a
+configuration server, can be re-encrypted one at a time with the `decrypt-value` and `encrypt-value` goals: decrypt with
+the old settings described above, encrypt without them.
+```bash
+mvn jasypt:decrypt-value -Djasypt.encryptor.password="the password" -Djasypt.encryptor.key-obtention-iterations=1000 -Djasypt.plugin.value="ENC(...)"
+mvn jasypt:encrypt-value -Djasypt.encryptor.password="the password" -Djasypt.plugin.value="DEC(the decrypted value)"
+```
+
+Once everything is re-encrypted, remove `key-obtention-iterations=1000` or `gcm-legacy-decryption`.
+
 ## Demo App
 The [jasypt-spring-boot-samples](https://github.com/ulisesbocchio/jasypt-spring-boot-samples) repo contains working Spring Boot app examples;
 its README explains how to build them.

@@ -1,6 +1,7 @@
 package com.ulisesbocchio.jasyptspringboot.properties;
 
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyFilter;
+import com.ulisesbocchio.jasyptspringboot.encryptor.KeyDerivationDefaults;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricConfig;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMConfig;
 import com.ulisesbocchio.jasyptspringboot.util.AsymmetricCryptography.KeyFormat;
@@ -99,14 +100,19 @@ public class JasyptEncryptorConfigurationProperties {
     private String algorithm = "PBEWITHHMACSHA512ANDAES_256";
 
     /**
-     * Number of hashing iterations to obtain the signing key. Default Value is {@code "1000"}.
+     * Number of hashing iterations used to derive the encryption key from the password. When not set, the default
+     * depends on the hash the algorithm uses: {@code 210000} for algorithms based on HMAC-SHA512, such as the default
+     * {@code PBEWITHHMACSHA512ANDAES_256}, and {@code 600000} otherwise, which includes AES-GCM with a password. Versions
+     * before 6.0 defaulted to {@code 1000}; set that value explicitly to keep reading values they encrypted with
+     * {@code jasypt.encryptor.password}.
      *
      * @see org.jasypt.encryption.pbe.PBEStringEncryptor
      * @see com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMStringEncryptor
      * @see org.jasypt.encryption.pbe.config.StringPBEConfig#getKeyObtentionIterations()
      * @see SimpleGCMConfig#getSecretKeyIterations()
+     * @see com.ulisesbocchio.jasyptspringboot.encryptor.KeyDerivationDefaults
      */
-    private String keyObtentionIterations = "1000";
+    private String keyObtentionIterations = null;
 
     /**
      * The size of the pool of encryptors to be created. Default Value is {@code "1"}.
@@ -236,12 +242,26 @@ public class JasyptEncryptorConfigurationProperties {
     private String gcmSecretKeyPassword = null;
 
     /**
-     * Specify a salt base64 String when using GCM encryption when used with master password
+     * Specify a 16 byte salt as a base64 String to derive the key from the master password when using GCM encryption.
+     * When not set, a random salt is generated. Either way the salt is stored in each encrypted value, so it is not
+     * needed to decrypt values written by version 5.0 or later.
      *
      * @see com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMStringEncryptor
      * @see SimpleGCMConfig#getSecretKeySalt()
      */
     private String gcmSecretKeySalt = null;
+
+    /**
+     * Whether values encrypted with {@code jasypt.encryptor.gcm-secret-key-password} by versions before 6.0 can still
+     * be decrypted. Those values do not carry their salt and iteration count, so their key is derived with
+     * {@code jasypt.encryptor.gcm-secret-key-salt}, or an all-zero salt when that is not set, and with
+     * {@code jasypt.encryptor.key-obtention-iterations}, or {@code 1000} when that is not set. Only meant for the
+     * time it takes to re-encrypt those values. Default Value is {@code false}.
+     *
+     * @see com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMStringEncryptor
+     * @see SimpleGCMConfig#isLegacyDecryption()
+     */
+    private Boolean gcmLegacyDecryption = false;
 
     /**
      * Specify the class names of extra {@link org.springframework.context.ApplicationEvent} events that should trigger a property cache refresh.
@@ -271,10 +291,32 @@ public class JasyptEncryptorConfigurationProperties {
     /**
      * <p>getKeyObtentionIterationsInt.</p>
      *
-     * @return a int
+     * @return the configured number of iterations, or {@code null} when it is left to the default
      */
-    public int getKeyObtentionIterationsInt() {
-        return Integer.parseInt(keyObtentionIterations);
+    public Integer getKeyObtentionIterationsInt() {
+        return keyObtentionIterations == null ? null : Integer.valueOf(keyObtentionIterations.trim());
+    }
+
+    /**
+     * Makes these properties describe how versions 3.x, 4.x and 5.x encrypted: every setting whose default changed in 6.0
+     * and that is not set gets the default it had before, and AES-GCM with a password also reads the format written
+     * before 6.0. This is how the Maven plugin's {@code upgrade} goal reads the values it is about to re-encrypt.
+     */
+    public void applyDefaultsBeforeVersion6() {
+        if (keyObtentionIterations == null) {
+            keyObtentionIterations = String.valueOf(KeyDerivationDefaults.LEGACY_ITERATIONS);
+        }
+        gcmLegacyDecryption = true;
+    }
+
+    /**
+     * Compatibility alias for callers that used the pre-6.0 migration helper name.
+     *
+     * @deprecated use {@link #applyDefaultsBeforeVersion6()}
+     */
+    @Deprecated
+    public void applyDefaultsBeforeVersion5() {
+        applyDefaultsBeforeVersion6();
     }
 
     @Data

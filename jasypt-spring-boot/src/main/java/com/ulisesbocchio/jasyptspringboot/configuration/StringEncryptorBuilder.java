@@ -1,5 +1,6 @@
 package com.ulisesbocchio.jasyptspringboot.configuration;
 
+import com.ulisesbocchio.jasyptspringboot.encryptor.KeyDerivationDefaults;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricConfig;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricStringEncryptor;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMConfig;
@@ -10,6 +11,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.jasypt.encryption.StringEncryptor;
 import org.jasypt.encryption.pbe.PooledPBEStringEncryptor;
 import org.jasypt.encryption.pbe.config.SimpleStringPBEConfig;
+import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 
 import java.util.function.Supplier;
 
@@ -73,7 +75,18 @@ public class StringEncryptorBuilder {
         config.setSecretKeyPassword(get(configProps::getGcmSecretKeyPassword, propertyPrefix + ".gcm-key-password", null));
         config.setSecretKeySalt(get(configProps::getGcmSecretKeySalt, propertyPrefix + ".gcm-secret-key-salt", null));
         config.setSecretKeyAlgorithm(get(configProps::getGcmSecretKeyAlgorithm, propertyPrefix + ".gcm-secret-key-algorithm", "PBKDF2WithHmacSHA256"));
-        config.setSecretKeyIterations(get(configProps::getKeyObtentionIterationsInt, propertyPrefix + ".key-obtention-iterations", 1000));
+        Integer iterations = configProps.getKeyObtentionIterationsInt();
+        if (config.getSecretKeyPassword() != null) {
+            config.setSecretKeyIterations(getIterations(iterations, config.getSecretKeyAlgorithm()));
+            if (Boolean.TRUE.equals(configProps.getGcmLegacyDecryption())) {
+                config.setLegacyDecryption(true);
+                config.setLegacySecretKeyIterations(iterations != null ? iterations : KeyDerivationDefaults.LEGACY_ITERATIONS);
+                log.warn("{}.gcm-legacy-decryption is enabled: values encrypted before version 6.0 are decrypted with {} and {} iterations. Re-encrypt them and remove this setting",
+                        propertyPrefix,
+                        config.getSecretKeySalt() != null ? "the salt in " + propertyPrefix + ".gcm-secret-key-salt" : "an all-zero salt",
+                        config.getLegacySecretKeyIterations());
+            }
+        }
         config.setIvGeneratorClassName(get(configProps::getIvGeneratorClassname, propertyPrefix + ".iv-generator-classname", "org.jasypt.iv.RandomIvGenerator"));
         return new SimpleGCMStringEncryptor(config);
     }
@@ -94,7 +107,8 @@ public class StringEncryptorBuilder {
         SimpleStringPBEConfig config = new SimpleStringPBEConfig();
         config.setPassword(getRequired(configProps::getPassword, propertyPrefix + ".password"));
         config.setAlgorithm(get(configProps::getAlgorithm, propertyPrefix + ".algorithm", "PBEWITHHMACSHA512ANDAES_256"));
-        config.setKeyObtentionIterations(get(configProps::getKeyObtentionIterations, propertyPrefix + ".key-obtention-iterations", "1000"));
+        int iterations = getIterations(configProps.getKeyObtentionIterationsInt(), config.getAlgorithm());
+        config.setKeyObtentionIterations(iterations);
         config.setPoolSize(get(configProps::getPoolSize, propertyPrefix + ".pool-size", "1"));
         config.setProviderName(get(configProps::getProviderName, propertyPrefix + ".provider-name", null));
         config.setProviderClassName(get(configProps::getProviderClassName, propertyPrefix + ".provider-class-name", null));
@@ -102,7 +116,56 @@ public class StringEncryptorBuilder {
         config.setIvGeneratorClassName(get(configProps::getIvGeneratorClassname, propertyPrefix + ".iv-generator-classname", "org.jasypt.iv.RandomIvGenerator"));
         config.setStringOutputType(get(configProps::getStringOutputType, propertyPrefix + ".string-output-type", "base64"));
         encryptor.setConfig(config);
-        return encryptor;
+        return iterations == KeyDerivationDefaults.LEGACY_ITERATIONS ? encryptor : new IterationsHintEncryptor(encryptor, iterations, propertyPrefix);
+    }
+
+    private int getIterations(Integer configured, String algorithm) {
+        String key = propertyPrefix + ".key-obtention-iterations";
+        int recommended = KeyDerivationDefaults.iterationsFor(algorithm);
+        if (configured == null) {
+            log.info("Encryptor config not found for property {}, using default value: {}", key, recommended);
+            return recommended;
+        }
+        if (configured < recommended) {
+            log.warn("{}={} is below the {} iterations recommended for {}", key, configured, recommended, algorithm);
+        }
+        return configured;
+    }
+
+    /**
+     * Since 5.0 the default number of iterations is no longer the 1000 of earlier versions, and a password-based
+     * value says nothing about the iterations it was encrypted with. This turns the bare failure of decrypting such a
+     * value with the wrong count into one that names the likely cause.
+     */
+    private static class IterationsHintEncryptor implements StringEncryptor {
+        private final StringEncryptor delegate;
+        private final int iterations;
+        private final String propertyPrefix;
+
+        private IterationsHintEncryptor(StringEncryptor delegate, int iterations, String propertyPrefix) {
+            this.delegate = delegate;
+            this.iterations = iterations;
+            this.propertyPrefix = propertyPrefix;
+        }
+
+        @Override
+        public String encrypt(String message) {
+            return delegate.encrypt(message);
+        }
+
+        @Override
+        public String decrypt(String encryptedMessage) {
+            try {
+                return delegate.decrypt(encryptedMessage);
+            } catch (EncryptionOperationNotPossibleException e) {
+                EncryptionOperationNotPossibleException hint = new EncryptionOperationNotPossibleException(
+                        "Decryption failed with " + iterations + " key obtention iterations. Either the password is wrong, or the value was encrypted with another number of iterations. "
+                                + "Versions before 6.0 used " + KeyDerivationDefaults.LEGACY_ITERATIONS + " by default: set " + propertyPrefix + ".key-obtention-iterations="
+                                + KeyDerivationDefaults.LEGACY_ITERATIONS + " to keep reading such a value, or re-encrypt it.");
+                hint.initCause(e);
+                throw hint;
+            }
+        }
     }
 
     private <T> T getRequired(Supplier<T> supplier, String key) {

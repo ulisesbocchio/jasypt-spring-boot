@@ -32,7 +32,59 @@ There are 3 ways to integrate `jasypt-spring-boot` in your project:
 ## What's new?
 ### Go to [Releases](https://github.com/ulisesbocchio/jasypt-spring-boot/releases)
 
-@@UPGRADE@@
+## Upgrading from 4.x to 5.0.0
+
+Artifact coordinates, annotations, property names, property defaults and the encryption defaults are the same as in 4.x:
+values encrypted with 4.x are read by 5.0.0 without re-encrypting. What changes:
+
+### 1. Spring Boot 4.0 or later is required
+
+Move the application to Spring Boot 4 first (see the
+[Spring Boot 4.0 Migration Guide](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.0-Migration-Guide)), then
+set the version of `jasypt-spring-boot-starter`, `jasypt-spring-boot` and `jasypt-maven-plugin` to `5.0.0`. An application
+on Spring Boot 3 fails at startup with 5.0.0 (`NoClassDefFoundError: org/springframework/boot/env/PropertySourceInfo`) and
+stays on the 4.0.x line. Java 17 remains the minimum.
+
+### 2. Values from `@DynamicPropertySource` and `DynamicPropertyRegistrar` are not decrypted
+
+4.x decrypted an `ENC(...)` value registered through `@DynamicPropertySource` or a `DynamicPropertyRegistrar`. 5.0.0 leaves
+Spring's `DynamicValuesPropertySource` alone, so that Spring's handling of dynamic properties keeps working, and such a value
+reaches the application as the `ENC(...)` text. In a test that relied on this, either register the decrypted value (decrypt
+it in the supplier), or put the encrypted value somewhere else, for instance in the `properties` attribute of
+`@SpringBootTest`, in `@TestPropertySource` or in a test configuration file, where it is decrypted as before.
+
+### 3. A property that refers to itself fails with Spring's error
+
+Reading a property whose value contains a placeholder for itself, such as `AA=${AA}`, or `${name:#{default}}` used as the
+value of `name`, fails with Spring's `Circular placeholder reference` (`PlaceholderResolutionException`), the same as without
+this library. 4.x ended in a `StackOverflowError`. Give the default a different property name or set the value from another
+source.
+
+### 4. Maven plugin
+
+- `encrypt`, `decrypt`, `reencrypt` and `upgrade` read and write the file in the project's `project.build.sourceEncoding`,
+  and in UTF-8 if the project sets none. 4.x used the default encoding of the JVM. If your files are in another encoding and
+  the project does not declare it, pass `-Djasypt.plugin.encoding=<encoding>`; the goal fails without writing anything when the
+  file is not valid in the encoding it is read with.
+- `spring.main.*` and `logging.*` settings in the project's configuration files are not applied to the goals anymore.
+- A goal that changes nothing does not rewrite the file.
+
+### 5. If your code uses the library's classes
+
+- `EncryptablePropertySource` also extends Spring Boot's `PropertySourceInfo`. Both methods have defaults, so an
+  implementation of your own compiles unchanged.
+- The constructors of `DefaultPropertyResolver` throw `NullPointerException` (4.x: `IllegalArgumentException`) for a null
+  encryptor or detector, and no longer accept a null `Environment`.
+- `Singleton` may call its supplier more than once when several threads make the first call at the same time; one result is
+  kept. A null supplier is rejected in the constructor.
+- In the Maven plugin, `EncryptionService.decryptValue` throws `IllegalStateException` for a value it cannot decrypt, with
+  the original exception as its cause.
+
+### New in 5.0.0, nothing to do
+
+- `jasypt.encryptor.reset-logging-system`, see [Logging system reset](#logging-system-reset).
+- Java 25 is supported.
+- A bean that re-installs `SLF4JBridgeHandler` to get `java.util.logging` output back after startup is no longer needed.
 
 ## What to do First?
 Use one of the following 3 methods (briefly explained above):
@@ -384,8 +436,9 @@ By default, the `DefaultPropertyResolver` uses `DefaultPropertyFilter`, which al
 
 Each entry is a Java regular expression that has to match the **whole** property name or property source name: `^secret\..*`
 selects every property that starts with `secret.`, while `secret` only selects a property named exactly `secret`. A property
-is examined when it matches an include pattern (or no include pattern is set) and matches no exclude pattern. An invalid
-expression makes the application fail at startup with a `PatternSyntaxException`.
+is examined when neither its name nor the name of its source matches an exclude pattern and, if include patterns are set,
+one of the two names matches an include pattern. An invalid expression makes the application fail at startup with a
+`PatternSyntaxException`.
 
 The default value of `exclude-names` is the single pattern `^jasypt\.encryptor\.*`. Because it has to match the whole name,
 it only excludes a property named `jasypt.encryptor`; the library's own properties, `jasypt.encryptor.password` for one, are
@@ -863,18 +916,20 @@ public StringEncryptor stringEncryptor() {
 ### Encrypting properties with AES GCM-256
 You can use the [Maven Plugin](#maven-plugin) or follow a similar strategy as explained in [Asymmetric Encryption](#asymmetric-encryption)'s [Encrypting Properties](#encrypting-properties) 
 ## Demo App
-The [jasypt-spring-boot-demo-samples](https://github.com/ulisesbocchio/jasypt-spring-boot-samples) repo contains working Spring Boot app examples.
-The main [jasypt-spring-boot-demo](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/master/jasypt-spring-boot-demo) Demo app explicitly sets a System property with the encryption password before the app runs.
-To have a little more realistic scenario try removing the line where the system property is set, build the app with maven, and the run:
+The [jasypt-spring-boot-samples](https://github.com/ulisesbocchio/jasypt-spring-boot-samples) repo contains working Spring Boot app examples;
+its README explains how to build them.
+
+[jasypt-spring-boot-demo-simple-starter](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/master/jasypt-spring-boot-demo-simple-starter)
+uses the starter with the default encryptor and no password in its code or configuration. Build it with Maven and run:
 
 ```
-	java -jar target/jasypt-spring-boot-demo-0.0.1-SNAPSHOT.jar --jasypt.encryptor.password=password
+	java -jar target/jasypt-spring-boot-demo-simple-starter-0.1-SNAPSHOT.jar --jasypt.encryptor.password=password
 ```
 And you'll be passing the encryption password as a command line argument.
 Run it like this:
 
 ```
-	java -Djasypt.encryptor.password=password -jar target/jasypt-spring-boot-demo-0.0.1-SNAPSHOT.jar
+	java -Djasypt.encryptor.password=password -jar target/jasypt-spring-boot-demo-simple-starter-0.1-SNAPSHOT.jar
 ```
 And you'll be passing the encryption password as a System property.
 
@@ -892,13 +947,60 @@ basically what this does is to define the `jasypt.encryptor.password` property p
 This is also available in the Demo app. So you can run the Demo app like this:
 
 ```
-JASYPT_ENCRYPTOR_PASSWORD=password java -jar target/jasypt-spring-boot-demo-1.5-SNAPSHOT.jar
+JASYPT_ENCRYPTOR_PASSWORD=password java -jar target/jasypt-spring-boot-demo-simple-starter-0.1-SNAPSHOT.jar
 ```
 
 **Note:** When using Gradle as build tool, processResources task fails because of '$' character, to solve this you just need to scape this variable like this '\\$'.
 
 ## Other Demo Apps
-While [jasypt-spring-boot-demo](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/master/jasypt-spring-boot-demo) is a comprehensive Demo that showcases all possible ways to encrypt/decrypt properties, there are other multiple Demos that demo isolated scenarios. 
+[jasypt-spring-boot-demo](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/master/jasypt-spring-boot-demo) is a comprehensive Demo that showcases all possible ways to encrypt/decrypt properties. It defines its own `StringEncryptor` bean with the demo password in the code, so it needs no `jasypt.encryptor.password`, and it expects the environment variable `FOO_BAR` to hold an encrypted value (its test sets `ENC(nrmZtkF7T0kjG/VodDvBw93Ct8EgjCA+)`).
+The other modules of the [samples repo](https://github.com/ulisesbocchio/jasypt-spring-boot-samples) demo isolated scenarios, one per module, each with a test.
+
+## Configuration properties reference
+
+All properties of the library, as bound by `JasyptEncryptorConfigurationProperties`. "-" means no default.
+
+| Property | Default | Description |
+|----------|---------|-------------|
+| `jasypt.encryptor.password` | - | Password of the default password-based encryptor |
+| `jasypt.encryptor.algorithm` | `PBEWITHHMACSHA512ANDAES_256` | Algorithm of the password-based encryptor |
+| `jasypt.encryptor.key-obtention-iterations` | `1000` | Hashing iterations used to obtain the key from the password |
+| `jasypt.encryptor.pool-size` | `1` | Size of the encryptor pool |
+| `jasypt.encryptor.provider-name` | - | Name of the security provider |
+| `jasypt.encryptor.provider-class-name` | - | Class name of the security provider |
+| `jasypt.encryptor.salt-generator-classname` | `org.jasypt.salt.RandomSaltGenerator` | Salt generator |
+| `jasypt.encryptor.iv-generator-classname` | `org.jasypt.iv.RandomIvGenerator` | IV generator |
+| `jasypt.encryptor.string-output-type` | `base64` | Encoding of the encrypted text, `base64` or `hexadecimal` |
+| `jasypt.encryptor.private-key-string` | - | Private key for [asymmetric encryption](#asymmetric-encryption) |
+| `jasypt.encryptor.private-key-location` | - | Location of the private key, as a Spring resource |
+| `jasypt.encryptor.private-key-format` | `DER` | `DER` or `PEM` |
+| `jasypt.encryptor.public-key-string` | - | Public key for asymmetric encryption |
+| `jasypt.encryptor.public-key-location` | - | Location of the public key, as a Spring resource |
+| `jasypt.encryptor.public-key-format` | `DER` | `DER` or `PEM` |
+| `jasypt.encryptor.gcm-secret-key-string` | - | Base64 key for [AES 256-GCM](#aes-256-gcm-encryption) |
+| `jasypt.encryptor.gcm-secret-key-location` | - | Location of the base64 key, as a Spring resource |
+| `jasypt.encryptor.gcm-secret-key-password` | - | Password to derive the AES 256-GCM key from |
+| `jasypt.encryptor.gcm-secret-key-salt` | - | Base64 salt used with `gcm-secret-key-password` |
+| `jasypt.encryptor.gcm-secret-key-algorithm` | `PBKDF2WithHmacSHA256` | Algorithm used with `gcm-secret-key-password` |
+| `jasypt.encryptor.bean` | `jasyptStringEncryptor` | Name of a [custom `StringEncryptor` bean](#customEncryptor) |
+| `jasypt.encryptor.property.prefix` | `ENC(` | Prefix of an encrypted value |
+| `jasypt.encryptor.property.suffix` | `)` | Suffix of an encrypted value |
+| `jasypt.encryptor.property.detector-bean` | `encryptablePropertyDetector` | Name of a custom `EncryptablePropertyDetector` bean |
+| `jasypt.encryptor.property.resolver-bean` | `encryptablePropertyResolver` | Name of a custom `EncryptablePropertyResolver` bean |
+| `jasypt.encryptor.property.filter-bean` | `encryptablePropertyFilter` | Name of a custom `EncryptablePropertyFilter` bean |
+| `jasypt.encryptor.property.filter.include-sources` | - | Property source name patterns to include, see [Using Filters](#using-filters) |
+| `jasypt.encryptor.property.filter.exclude-sources` | - | Property source name patterns to exclude |
+| `jasypt.encryptor.property.filter.include-names` | - | Property name patterns to include |
+| `jasypt.encryptor.property.filter.exclude-names` | `^jasypt\.encryptor\.*` | Property name patterns to exclude |
+| `jasypt.encryptor.proxy-property-sources` | `false` | Keep `false`, see [Password-based Encryption Configuration](#password-based-encryption-configuration) |
+| `jasypt.encryptor.skip-property-sources` | empty | `PropertySource` classes that are not wrapped |
+| `jasypt.encryptor.refreshed-event-classes` | empty | Extra events that clear the cache of decrypted values |
+| `jasypt.encryptor.reset-logging-system` | `true` | See [Logging system reset](#logging-system-reset) |
+| `jasypt.encryptor.bootstrap` | `true` | Starter only: enables encryptable properties in a Spring Cloud bootstrap context |
+
+When more than one kind of key is configured, `jasypt.encryptor.password` wins, then the asymmetric keys, then the AES
+256-GCM settings. `key-obtention-iterations` and `iv-generator-classname` also apply to AES 256-GCM.
+
 
 [//]: # (## Flattr)
 

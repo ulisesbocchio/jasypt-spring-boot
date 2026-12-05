@@ -24,7 +24,7 @@ Add the plugin to your `pom.xml`:
     <plugin>
       <groupId>com.github.ulisesbocchio</groupId>
       <artifactId>jasypt-maven-plugin</artifactId>
-      <version>4.0.0-SNAPSHOT</version>
+      <version>5.0.0</version>
     </plugin>
   </plugins>
 </build>
@@ -62,10 +62,14 @@ not have to exist.
 | `jasypt.encryptor.algorithm` | Encryption algorithm | `PBEWITHHMACSHA512ANDAES_256` |
 | `jasypt.encryptor.key-obtention-iterations` | Key obtention iterations | `1000` |
 | `jasypt.encryptor.pool-size` | Encryptor pool size | `1` |
-| `jasypt.encryptor.provider-name` | Security provider name | `SunJCE` |
+| `jasypt.encryptor.provider-name` | Security provider name | none (the JVM picks the provider) |
+| `jasypt.encryptor.provider-class-name` | Security provider class, see [Using Another Security Provider](#using-another-security-provider-bouncy-castle) | none |
 | `jasypt.encryptor.salt-generator-classname` | Salt generator class | `org.jasypt.salt.RandomSaltGenerator` |
 | `jasypt.encryptor.iv-generator-classname` | IV generator class | `org.jasypt.iv.RandomIvGenerator` |
 | `jasypt.encryptor.string-output-type` | Output encoding | `base64` |
+
+The defaults are those of jasypt-spring-boot 5.0.0, the same as in 3.x and 4.x. All properties are listed in the
+[Configuration properties reference](../README.md#configuration-properties-reference) of the main README.
 
 ### Asymmetric Encryption Properties
 
@@ -269,7 +273,6 @@ Using PEM format keys:
 
 ```bash
 mvn jasypt:encrypt-value \
-  -Dspring.config.location="file:src/main/resources/application.yml" \
   -Djasypt.encryptor.public-key-format="PEM" \
   -Djasypt.encryptor.public-key-location="file:src/main/resources/publickey.pem" \
   -Djasypt.plugin.value="valueToEncrypt"
@@ -387,9 +390,12 @@ and can be skipped with `-Dinvoker.skip=true`.
 
 ## Requirements
 
-- Java 17 or higher
-- Maven 3.6 or higher
-- Spring Boot 3.5.0 or higher (for the underlying jasypt-spring-boot dependency)
+- Java 17 or higher to run Maven (the plugin is tested on Java 17, 21 and 25)
+- Maven 3.9 (the plugin is built against Maven 3.9.6 and tested with Maven 3.9; older versions are not tested)
+- The plugin runs on its own class path, with jasypt-spring-boot 5.0.0 and Spring Boot 4.2.0; `encrypt-value` and
+  `decrypt-value` also run in a directory without a project. The application that reads the encrypted values needs
+  jasypt-spring-boot with the same encryption settings; for version 5.0.0 of the library that means Spring Boot 4.0 or
+  higher.
 
 ## License
 

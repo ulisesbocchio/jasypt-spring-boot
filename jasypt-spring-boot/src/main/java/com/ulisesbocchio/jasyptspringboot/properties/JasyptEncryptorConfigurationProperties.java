@@ -103,7 +103,7 @@ public class JasyptEncryptorConfigurationProperties {
      * Number of hashing iterations used to derive the encryption key from the password. When not set, the default
      * depends on the hash the algorithm uses: {@code 210000} for algorithms based on HMAC-SHA512, such as the default
      * {@code PBEWITHHMACSHA512ANDAES_256}, and {@code 600000} otherwise, which includes AES-GCM with a password. Versions
-     * before 5.0 defaulted to {@code 1000}; set that value explicitly to keep reading values they encrypted with
+     * before 6.0 defaulted to {@code 1000}; set that value explicitly to keep reading values they encrypted with
      * {@code jasypt.encryptor.password}.
      *
      * @see org.jasypt.encryption.pbe.PBEStringEncryptor
@@ -252,7 +252,7 @@ public class JasyptEncryptorConfigurationProperties {
     private String gcmSecretKeySalt = null;
 
     /**
-     * Whether values encrypted with {@code jasypt.encryptor.gcm-secret-key-password} by versions before 5.0 can still
+     * Whether values encrypted with {@code jasypt.encryptor.gcm-secret-key-password} by versions before 6.0 can still
      * be decrypted. Those values do not carry their salt and iteration count, so their key is derived with
      * {@code jasypt.encryptor.gcm-secret-key-salt}, or an all-zero salt when that is not set, and with
      * {@code jasypt.encryptor.key-obtention-iterations}, or {@code 1000} when that is not set. Only meant for the
@@ -298,15 +298,25 @@ public class JasyptEncryptorConfigurationProperties {
     }
 
     /**
-     * Makes these properties describe how versions 3.x and 4.x encrypted: every setting whose default changed in 5.0
+     * Makes these properties describe how versions 3.x, 4.x and 5.x encrypted: every setting whose default changed in 6.0
      * and that is not set gets the default it had before, and AES-GCM with a password also reads the format written
-     * before 5.0. This is how the Maven plugin's {@code upgrade} goal reads the values it is about to re-encrypt.
+     * before 6.0. This is how the Maven plugin's {@code upgrade} goal reads the values it is about to re-encrypt.
      */
-    public void applyDefaultsBeforeVersion5() {
+    public void applyDefaultsBeforeVersion6() {
         if (keyObtentionIterations == null) {
             keyObtentionIterations = String.valueOf(KeyDerivationDefaults.LEGACY_ITERATIONS);
         }
         gcmLegacyDecryption = true;
+    }
+
+    /**
+     * Compatibility alias for callers that used the pre-6.0 migration helper name.
+     *
+     * @deprecated use {@link #applyDefaultsBeforeVersion6()}
+     */
+    @Deprecated
+    public void applyDefaultsBeforeVersion5() {
+        applyDefaultsBeforeVersion6();
     }
 
     @Data

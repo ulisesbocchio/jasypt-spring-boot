@@ -77,6 +77,18 @@ class UpgradeMojoTest extends MojoTestSupport {
     }
 
     @Test
+    void reencryptsValuesOfVersion5TheSameWay() throws Exception {
+        systemProperty("jasypt.encryptor.password", OLD_PASSWORD);
+        Path file = file("application.properties", "password=ENC(" + PBE_VALUE_BEFORE_VERSION_5 + ")\n");
+
+        execute(set(set(new UpgradeMojo(), "path", location(file)), "oldMajorVersion", 5));
+
+        List<String> encrypted = TestEncryptors.encryptedValues(contents(file));
+        assertThat(encrypted.get(0)).isNotEqualTo(PBE_VALUE_BEFORE_VERSION_5);
+        assertThat(TestEncryptors.withPassword(OLD_PASSWORD).decrypt(encrypted.get(0))).isEqualTo(OLD_PLAIN_TEXT);
+    }
+
+    @Test
     void reencryptsAesGcmPasswordValuesWrittenBeforeVersion5() throws Exception {
         systemProperty("jasypt.encryptor.password", null);
         systemProperty("jasypt.encryptor.gcm-secret-key-password", OLD_PASSWORD);

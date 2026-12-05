@@ -60,7 +60,7 @@ not have to exist.
 |----------|-------------|---------|
 | `jasypt.encryptor.password` | Encryption password | Required |
 | `jasypt.encryptor.algorithm` | Encryption algorithm | `PBEWITHHMACSHA512ANDAES_256` |
-| `jasypt.encryptor.key-obtention-iterations` | Key obtention iterations | `210000` for HMAC-SHA512 algorithms, `600000` otherwise (`1000` before 5.0) |
+| `jasypt.encryptor.key-obtention-iterations` | Key obtention iterations | `210000` for HMAC-SHA512 algorithms, `600000` otherwise (`1000` before 6.0) |
 | `jasypt.encryptor.pool-size` | Encryptor pool size | `1` |
 | `jasypt.encryptor.provider-name` | Security provider name | none (the JVM picks the provider) |
 | `jasypt.encryptor.provider-class-name` | Security provider class, see [Using Another Security Provider](#using-another-security-provider-bouncy-castle) | none |
@@ -68,7 +68,8 @@ not have to exist.
 | `jasypt.encryptor.iv-generator-classname` | IV generator class | `org.jasypt.iv.RandomIvGenerator` |
 | `jasypt.encryptor.string-output-type` | Output encoding | `base64` |
 
-The defaults are those of jasypt-spring-boot 5.0.0, the same as in 3.x and 4.x. All properties are listed in the
+The defaults are those of jasypt-spring-boot 6.0.0. To read values written with 5.0.x defaults, use the `upgrade`
+goal's `jasypt.plugin.old.major-version=5` setting. All properties are listed in the
 [Configuration properties reference](../README.md#configuration-properties-reference) of the main README.
 
 ### Asymmetric Encryption Properties
@@ -204,8 +205,8 @@ mvn jasypt:upgrade -Djasypt.encryptor.password="mypassword"
 ```
 
 **Parameters:**
-- `jasypt.plugin.old.major-version` - Version to upgrade from: `4` or `3` (the default is `4`) for values encrypted
-  with the key derivation defaults of versions before 5.0, `2` for values encrypted with the 2.x defaults
+- `jasypt.plugin.old.major-version` - Version to upgrade from: `5`, `4` or `3` (the default is `5`) for values encrypted
+  with the key derivation defaults of versions before 6.0, `2` for values encrypted with the 2.x defaults
 
 See [Re-encrypt existing values](../README.md#re-encrypt-existing-values) for what the goal can and cannot convert.
 
@@ -334,7 +335,7 @@ The value was encrypted with different settings than the ones the goal is runnin
 settings, including the ones in your `application.properties` and in the active profile. `decrypt` tries every
 `ENC(...)` value in the file, so one value that was encrypted with another password makes the goal fail. Values encrypted
 with the defaults of an earlier major version can be converted with `jasypt:upgrade`: by default it reads values written
-with the key derivation defaults of versions before 5.0 (1000 iterations, and for AES-GCM with a password the format
+with the key derivation defaults of versions before 6.0 (1000 iterations, and for AES-GCM with a password the format
 without a stored salt), and with `-Djasypt.plugin.old.major-version=2` the ones written with the 2.x defaults.
 
 ### `No plugin found for prefix '.plugin.path=file'` or `Unknown lifecycle phase ".plugin.path=..."` on Windows
@@ -425,9 +426,9 @@ the Invoker configuration so a cold isolated test repository also works.
 
 - Java 17 or higher to run Maven (the plugin is tested on Java 17, 21 and 25)
 - Maven 3.9 (the plugin is built against Maven 3.9.6 and tested with Maven 3.9; older versions are not tested)
-- The plugin runs on its own class path, with jasypt-spring-boot 5.0.0 and Spring Boot 4.2.0; `encrypt-value` and
+- The plugin runs on its own class path, with jasypt-spring-boot 6.0.0 and Spring Boot 4.2.0; `encrypt-value` and
   `decrypt-value` also run in a directory without a project. The application that reads the encrypted values needs
-  jasypt-spring-boot with the same encryption settings; for version 5.0.0 of the library that means Spring Boot 4.0 or
+  jasypt-spring-boot with the same encryption settings; for version 6.0.0 of the library that means Spring Boot 4.0 or
   higher.
 
 ## License

@@ -20,7 +20,7 @@ public final class KeyDerivationDefaults {
     /** Default for {@code PBKDF2WithHmacSHA256} and for every algorithm that is not based on HMAC-SHA512. */
     public static final int HMAC_SHA256_ITERATIONS = 600_000;
 
-    /** The default of every version before 5.0. Only meant for reading values encrypted by those versions. */
+    /** The default of every version before 6.0. Only meant for reading values encrypted by those versions. */
     public static final int LEGACY_ITERATIONS = 1000;
 
     private KeyDerivationDefaults() {

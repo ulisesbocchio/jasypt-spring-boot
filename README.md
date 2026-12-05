@@ -86,6 +86,25 @@ source.
 - Java 25 is supported.
 - A bean that re-installs `SLF4JBridgeHandler` to get `java.util.logging` output back after startup is no longer needed.
 
+## Upgrading from 5.0.x to 6.0.0
+
+Version 6.0.0 changes the defaults for password-based encryption to address
+[CVE-2026-9370](https://nvd.nist.gov/vuln/detail/CVE-2026-9370). This is a breaking change: values encrypted by
+5.0.x remain readable only when the old settings are selected or while they are migrated with the Maven plugin.
+Values encrypted with a key or with asymmetric encryption are unchanged.
+
+Set the versions of `jasypt-spring-boot-starter`, `jasypt-spring-boot` and `jasypt-maven-plugin` to `6.0.0`, then
+run the upgrade goal with `-Djasypt.plugin.old.major-version=5` for files encrypted with 5.0.x defaults:
+
+```bash
+mvn jasypt:upgrade -Djasypt.plugin.old.major-version=5 -Djasypt.encryptor.password="the password"
+# OR
+mvn jasypt:upgrade -Djasypt.plugin.old.major-version=5 -Djasypt.encryptor.gcm-secret-key-password="the password"
+```
+
+See [Upgrading encrypted values to 6.0](#upgrading-encrypted-values-to-60) for the temporary compatibility settings
+and the migration details.
+
 ## What to do First?
 Use one of the following 3 methods (briefly explained above):
 
@@ -264,7 +283,7 @@ Jasypt uses an `StringEncryptor` to decrypt properties. For all 3 methods, if no
 
 The only property required is the encryption password, the rest could be left to use default values. While all this properties could be declared in a properties file, the encryptor password should not be stored in a property file, it should rather be passed as system property, command line argument, or environment variable and as far as its name is `jasypt.encryptor.password` it'll work.<br/>
 
-`jasypt.encryptor.key-obtention-iterations` is the number of hashing iterations used to turn the password into the encryption key. Since version 5.0.0 the default follows the [OWASP recommendations for PBKDF2](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#pbkdf2): 210,000 for algorithms based on HMAC-SHA512, such as the default `PBEWITHHMACSHA512ANDAES_256`, and 600,000 for any other algorithm. Earlier versions defaulted to 1,000, see [Upgrading encrypted values to 5.0](#upgrading-encrypted-values-to-50) if you have values encrypted by them.<br/>
+`jasypt.encryptor.key-obtention-iterations` is the number of hashing iterations used to turn the password into the encryption key. Since version 6.0.0 the default follows the [OWASP recommendations for PBKDF2](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#pbkdf2): 210,000 for algorithms based on HMAC-SHA512, such as the default `PBEWITHHMACSHA512ANDAES_256`, and 600,000 for any other algorithm. Earlier versions defaulted to 1,000, see [Upgrading encrypted values to 6.0](#upgrading-encrypted-values-to-60) if you have values encrypted by them.<br/>
 The iterations are what makes guessing the password expensive, and they cost the application the same: with this type of encryption the key is derived again for every value that is decrypted, which took about 0.2 seconds per encrypted property in our measurements. Each property is decrypted once and then cached. If that is too slow for the number of encrypted properties you have, use [AES 256-GCM Encryption](#aes-256-gcm-encryption), which derives the key once for all the values that were encrypted together, or with a key instead of a password, which derives nothing.<br/>
 
 The default algorithm, `PBEWITHHMACSHA512ANDAES_256`, is AES-256 in CBC mode with PKCS#5 padding, and it is not authenticated: nothing in an encrypted value says whether it was decrypted with the right key. A wrong password (or a wrong number of iterations) is noticed only because the padding of the result is usually invalid, and about 1 time in 256 it is valid by chance. The property then resolves to meaningless text instead of failing. In our measurements with freshly encrypted values, 806 of 200,000 decryptions with a wrong password returned text instead of an error. A value that was altered is not reliably rejected either. This is a property of the algorithm, the same in earlier versions. If a wrong password or an altered value must always be rejected, use [AES 256-GCM Encryption](#aes-256-gcm-encryption), which is authenticated.<br/>
@@ -719,7 +738,7 @@ This will always default to the last major version where the configuration chang
           <td>jasypt.plugin.old.major-version</td><td>Old defaults that are assumed</td>
       </tr>
       <tr>
-          <td>4 (default) or 3</td><td>The rest of your current configuration, with 1000 key obtention iterations unless <code>jasypt.encryptor.key-obtention-iterations</code> is set, and for AES-GCM with a password the format written before 5.0.0. See <a href="#upgrading-encrypted-values-to-50">Upgrading encrypted values to 5.0</a></td>
+          <td>5 (default), 4 or 3</td><td>The rest of your current configuration, with 1000 key obtention iterations unless <code>jasypt.encryptor.key-obtention-iterations</code> is set, and for AES-GCM with a password the format written before 6.0.0. See <a href="#upgrading-encrypted-values-to-60">Upgrading encrypted values to 6.0</a></td>
       </tr>
       <tr>
           <td>2</td><td><code>PBEWithMD5AndDES</code>, 1000 key obtention iterations, no IV generator. Before 5.0.0 this was the default</td>
@@ -989,7 +1008,7 @@ public StringEncryptor stringEncryptor() {
 	return new SimpleGCMStringEncryptor(config);
 }
 ```
-Since version 5.0.0 the salt and the number of iterations are stored in each encrypted value, so only the password
+Since version 6.0.0 the salt and the number of iterations are stored in each encrypted value, so only the password
 (and `gcm-secret-key-algorithm`, if you changed it) is needed to decrypt. `key-obtention-iterations` and
 `gcm-secret-key-salt` only say how new values are encrypted, and can change without affecting values that exist:
 
@@ -1000,9 +1019,9 @@ encryptor derives each key once: an application pays for one derivation per dist
 not one per value. Configure `gcm-secret-key-salt` with random bytes of your own if you want all values of a deployment
 to share one salt no matter when they were encrypted.
 
-Versions before 5.0.0 did not store the salt, used an all-zero salt when `gcm-secret-key-salt` was not set, and
+Versions before 6.0.0 did not store the salt, used an all-zero salt when `gcm-secret-key-salt` was not set, and
 defaulted to 1000 iterations ([CVE-2026-9370](https://nvd.nist.gov/vuln/detail/CVE-2026-9370)). Values encrypted by them
-are rejected unless you ask for them to be read, see [Upgrading encrypted values to 5.0](#upgrading-encrypted-values-to-50).
+are rejected unless you ask for them to be read, see [Upgrading encrypted values to 6.0](#upgrading-encrypted-values-to-60).
 
 If you're encrypting your secrets with external tools, an encrypted value is the base64 encoding of:
 
@@ -1030,15 +1049,15 @@ If you're encrypting your secrets with external tools, an encrypted value is the
 Values encrypted with a key instead of a password are unchanged: the IV followed by the ciphertext and tag.
 ### Encrypting properties with AES GCM-256
 You can use the [Maven Plugin](#maven-plugin) or follow a similar strategy as explained in [Asymmetric Encryption](#asymmetric-encryption)'s [Encrypting Properties](#encrypting-properties) 
-## Upgrading encrypted values to 5.0
-Version 5.0.0 changes how a password is turned into a key, to fix
+## Upgrading encrypted values to 6.0
+Version 6.0.0 changes how a password is turned into a key, to fix
 [CVE-2026-9370](https://nvd.nist.gov/vuln/detail/CVE-2026-9370). Values encrypted with a key
 (`gcm-secret-key-string`, `gcm-secret-key-location`) or with asymmetric encryption are not affected. Values encrypted
 with a password by an earlier version are, unless you already set the number of iterations yourself:
 
 <table border="1">
       <tr>
-          <td>Type of encryption</td><td>Before 5.0.0</td><td>Since 5.0.0</td><td>What happens to existing values</td>
+          <td>Type of encryption</td><td>Before 6.0.0</td><td>Since 6.0.0</td><td>What happens to existing values</td>
       </tr>
       <tr>
           <td><code>jasypt.encryptor.password</code></td>
@@ -1061,7 +1080,7 @@ You can keep reading the existing values for a while, re-encrypt them, or both.
 so new values are encrypted with 1000 iterations as well, and a warning is logged when the encryptor is created. An encrypted value of this
 type does not say how many iterations it was encrypted with, so there is no way to read both kinds at once.
 * `jasypt.encryptor.gcm-secret-key-password`: leave your other settings as they are and add
-`jasypt.encryptor.gcm-legacy-decryption=true`. Values written before 5.0.0 are then decrypted the old way, with
+`jasypt.encryptor.gcm-legacy-decryption=true`. Values written before 6.0.0 are then decrypted the old way, with
 `gcm-secret-key-salt` or the all-zero salt, and with `key-obtention-iterations` or 1000 iterations. New values are always
 written in the new format, and old and new values can be mixed, so you can re-encrypt them one source at a time. A
 warning is logged when the encryptor is created while the setting is on. With a custom bean, the equivalent is

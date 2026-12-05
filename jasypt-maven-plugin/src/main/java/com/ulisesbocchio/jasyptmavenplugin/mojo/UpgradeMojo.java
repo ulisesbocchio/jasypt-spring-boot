@@ -18,15 +18,15 @@ import org.springframework.core.env.Environment;
  */
 @Mojo(name = "upgrade", defaultPhase = LifecyclePhase.PROCESS_RESOURCES)
 public class UpgradeMojo extends AbstractReencryptMojo {
-    @Parameter(property = "jasypt.plugin.old.major-version", defaultValue = "4")
-    private int oldMajorVersion = 4;
+    @Parameter(property = "jasypt.plugin.old.major-version", defaultValue = "5")
+    private int oldMajorVersion = 5;
 
     /** {@inheritDoc} */
     @Override
     protected void configure(JasyptEncryptorConfigurationProperties properties) {
         if (oldMajorVersion == 2) {
             upgradeFrom2(properties);
-        } else if (oldMajorVersion == 3 || oldMajorVersion == 4) {
+        } else if (oldMajorVersion == 3 || oldMajorVersion == 4 || oldMajorVersion == 5) {
             upgradeFrom4(properties);
         } else {
             throw new RuntimeException("Unrecognised major version " + oldMajorVersion);
@@ -34,13 +34,13 @@ public class UpgradeMojo extends AbstractReencryptMojo {
     }
 
     /**
-     * Versions 3 and 4 share their defaults. They differ from the current ones in the number of key obtention
+     * Versions 3, 4 and 5 share their defaults. They differ from the current ones in the number of key obtention
      * iterations and in the format of AES-GCM values encrypted with a password, so everything else is taken from the
      * current configuration.
      */
     private void upgradeFrom4(JasyptEncryptorConfigurationProperties properties) {
         BeanUtils.copyProperties(JasyptEncryptorConfigurationProperties.bindConfigProps((ConfigurableEnvironment) getEnvironment()), properties);
-        properties.applyDefaultsBeforeVersion5();
+        properties.applyDefaultsBeforeVersion6();
     }
 
     private void upgradeFrom2(JasyptEncryptorConfigurationProperties properties) {

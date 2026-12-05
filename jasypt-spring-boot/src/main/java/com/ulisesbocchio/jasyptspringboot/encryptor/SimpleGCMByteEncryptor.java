@@ -34,7 +34,7 @@ import java.util.Map;
  * With a password, an encrypted value is
  * {@code "JSB" 0x02 | iterations (4 bytes, big-endian) | salt (16 bytes) | IV (12 bytes) | ciphertext and tag}. The
  * key is derived from the password with the salt and iteration count found in the value, and everything before the IV
- * is authenticated as additional data. Versions before 5.0 wrote password mode values as
+ * is authenticated as additional data. Versions before 6.0 wrote password mode values as
  * {@code IV | ciphertext and tag} with a salt and iteration count that had to be known from configuration; such values
  * are only read when {@link SimpleGCMConfig#isLegacyDecryption()} is set.
  *
@@ -133,13 +133,13 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
                             + "(jasypt.encryptor.gcm-legacy-decryption=true or SimpleGCMConfig.setLegacyDecryption(true)) "
                             + "to keep reading it, or re-encrypt it.", failure);
         }
-        // A value written before 5.0 can start with the same bytes as the current format, so it is tried last as well.
+        // A value written before 6.0 can start with the same bytes as the current format, so it is tried last as well.
         try {
             Assert.isTrue(encryptedMessage.length >= MIN_ENCRYPTED_LENGTH, "Encrypted value is too short");
             return decrypt(keys.legacyKey.get(), encryptedMessage, 0);
         } catch (GeneralSecurityException | IllegalArgumentException e) {
             throw decryptionFailure("AES-GCM decryption failed, both in the current format and in the format written "
-                    + "before version 5.0: the password, or the salt or iteration count used before 5.0, is wrong, or the "
+                    + "before version 6.0: the password, or the salt or iteration count used before 6.0, is wrong, or the "
                     + "encrypted value was altered.", e);
         }
     }

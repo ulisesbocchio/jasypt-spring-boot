@@ -81,7 +81,7 @@ public class StringEncryptorBuilder {
             if (Boolean.TRUE.equals(configProps.getGcmLegacyDecryption())) {
                 config.setLegacyDecryption(true);
                 config.setLegacySecretKeyIterations(iterations != null ? iterations : KeyDerivationDefaults.LEGACY_ITERATIONS);
-                log.warn("{}.gcm-legacy-decryption is enabled: values encrypted before version 5.0 are decrypted with {} and {} iterations. Re-encrypt them and remove this setting",
+                log.warn("{}.gcm-legacy-decryption is enabled: values encrypted before version 6.0 are decrypted with {} and {} iterations. Re-encrypt them and remove this setting",
                         propertyPrefix,
                         config.getSecretKeySalt() != null ? "the salt in " + propertyPrefix + ".gcm-secret-key-salt" : "an all-zero salt",
                         config.getLegacySecretKeyIterations());
@@ -160,7 +160,7 @@ public class StringEncryptorBuilder {
             } catch (EncryptionOperationNotPossibleException e) {
                 EncryptionOperationNotPossibleException hint = new EncryptionOperationNotPossibleException(
                         "Decryption failed with " + iterations + " key obtention iterations. Either the password is wrong, or the value was encrypted with another number of iterations. "
-                                + "Versions before 5.0 used " + KeyDerivationDefaults.LEGACY_ITERATIONS + " by default: set " + propertyPrefix + ".key-obtention-iterations="
+                                + "Versions before 6.0 used " + KeyDerivationDefaults.LEGACY_ITERATIONS + " by default: set " + propertyPrefix + ".key-obtention-iterations="
                                 + KeyDerivationDefaults.LEGACY_ITERATIONS + " to keep reading such a value, or re-encrypt it.");
                 hint.initCause(e);
                 throw hint;

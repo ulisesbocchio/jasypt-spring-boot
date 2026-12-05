@@ -38,7 +38,7 @@ public class SimpleGCMConfig {
      */
     private int secretKeyIterations = KeyDerivationDefaults.HMAC_SHA256_ITERATIONS;
     /**
-     * Whether values written in password mode by versions before 5.0 can still be decrypted. Those values do not
+     * Whether values written in password mode by versions before 6.0 can still be decrypted. Those values do not
      * carry their salt and iteration count, so their key is derived from {@link #getLegacySecretKeySaltGenerator()}
      * and {@link #legacySecretKeyIterations}. New values are never written that way.
      */
@@ -101,7 +101,7 @@ public class SimpleGCMConfig {
 
     /**
      * The generator of the salt for the values described in {@link #isLegacyDecryption()}: the configured generator
-     * or salt, otherwise the all-zero salt that versions before 5.0 fell back to.
+     * or salt, otherwise the all-zero salt that versions before 6.0 fell back to.
      *
      * @return a {@link org.jasypt.salt.SaltGenerator} object
      */

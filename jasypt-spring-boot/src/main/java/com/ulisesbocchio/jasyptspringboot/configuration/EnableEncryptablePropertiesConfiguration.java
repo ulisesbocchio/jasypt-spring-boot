@@ -30,7 +30,7 @@ import org.springframework.core.env.PropertySource;
  *         <td>jasypt.encryptor.algorithm</td><td>False</td><td>PBEWITHHMACSHA512ANDAES_256</td>
  *     </tr>
  *     <tr>
- *         <td>jasypt.encryptor.keyObtentionIterations</td><td>False</td><td>1000</td>
+ *         <td>jasypt.encryptor.keyObtentionIterations</td><td>False</td><td>210000 (600000 for algorithms not based on HMAC-SHA512)</td>
  *     </tr>
  *     <tr>
  *         <td>jasypt.encryptor.poolSize</td><td>False</td><td>1</td>

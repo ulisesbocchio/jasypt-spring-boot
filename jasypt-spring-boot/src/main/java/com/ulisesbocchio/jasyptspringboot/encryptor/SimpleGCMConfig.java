@@ -32,7 +32,21 @@ public class SimpleGCMConfig {
     private String secretKeySalt;
     private String algorithm = "AES/GCM/NoPadding";
     private String secretKeyAlgorithm = "PBKDF2WithHmacSHA256";
-    private int secretKeyIterations = 1000;
+    /**
+     * PBKDF2 iterations used to derive the key from {@link #secretKeyPassword} when encrypting. The value is stored in
+     * every encrypted value, so decryption does not depend on it.
+     */
+    private int secretKeyIterations = KeyDerivationDefaults.HMAC_SHA256_ITERATIONS;
+    /**
+     * Whether values written in password mode by versions before 5.0 can still be decrypted. Those values do not
+     * carry their salt and iteration count, so their key is derived from {@link #getLegacySecretKeySaltGenerator()}
+     * and {@link #legacySecretKeyIterations}. New values are never written that way.
+     */
+    private boolean legacyDecryption = false;
+    /**
+     * PBKDF2 iterations for the values described in {@link #legacyDecryption}.
+     */
+    private int legacySecretKeyIterations = KeyDerivationDefaults.LEGACY_ITERATIONS;
     private SecretKey actualKey = null;
     private SaltGenerator saltGenerator = null;
     private IvGenerator ivGenerator = null;
@@ -67,17 +81,32 @@ public class SimpleGCMConfig {
         return secretKeyPassword.toCharArray();
     }
 
+    private SaltGenerator getConfiguredSaltGenerator() {
+        return saltGenerator != null ?
+                saltGenerator :
+                (secretKeySalt == null ?
+                        null :
+                        new FixedBase64ByteArraySaltGenerator(secretKeySalt));
+    }
+
     /**
-     * <p>getSecretKeySaltGenerator.</p>
+     * The generator of the salt used to derive the key from the password when encrypting: the configured generator or
+     * salt, otherwise a random one. The salt is stored in every encrypted value.
      *
      * @return a {@link org.jasypt.salt.SaltGenerator} object
      */
     public SaltGenerator getSecretKeySaltGenerator() {
-        return saltGenerator != null ?
-                saltGenerator :
-                (secretKeySalt == null ?
-                        new ZeroSaltGenerator() :
-                        new FixedBase64ByteArraySaltGenerator(secretKeySalt));
+        return Optional.ofNullable(getConfiguredSaltGenerator()).orElseGet(SecureRandomSaltGenerator::new);
+    }
+
+    /**
+     * The generator of the salt for the values described in {@link #isLegacyDecryption()}: the configured generator
+     * or salt, otherwise the all-zero salt that versions before 5.0 fell back to.
+     *
+     * @return a {@link org.jasypt.salt.SaltGenerator} object
+     */
+    public SaltGenerator getLegacySecretKeySaltGenerator() {
+        return Optional.ofNullable(getConfiguredSaltGenerator()).orElseGet(ZeroSaltGenerator::new);
     }
 
     @SneakyThrows

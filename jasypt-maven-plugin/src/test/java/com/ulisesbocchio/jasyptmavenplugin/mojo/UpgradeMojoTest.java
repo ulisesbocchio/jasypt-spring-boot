@@ -22,7 +22,7 @@ class UpgradeMojoTest extends MojoTestSupport {
         Path file = file("application.properties", "user=demo\npassword=ENC(" + oldValue + ")\n");
         assertThatThrownBy(() -> currentEncryptor.decrypt(oldValue)).isNotNull();
 
-        execute(set(new UpgradeMojo(), "path", location(file)));
+        execute(set(set(new UpgradeMojo(), "path", location(file)), "oldMajorVersion", 2));
 
         List<String> encrypted = TestEncryptors.encryptedValues(contents(file));
         assertThat(contents(file)).isEqualTo("user=demo\npassword=ENC(" + encrypted.get(0) + ")\n");

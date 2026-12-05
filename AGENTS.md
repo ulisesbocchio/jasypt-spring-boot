@@ -66,6 +66,7 @@ mvn -B -ntp verify
 - Use focused tests while iterating, then validate all affected modules. Tests use JUnit 5 and AssertJ; follow nearby conventions.
 - `verify` runs the plugin's Maven Invoker fixtures in addition to unit tests. `test` and `package` do not provide that coverage. `install` also runs them; `-DskipTests` alone does not skip Invoker. Library CI runs them explicitly through `verify` on every matrix leg.
 - Invoker keeps an isolated `target/local-repo`, cached separately from `~/.m2/repository`. Never cache this build's installed `com.github.ulisesbocchio` artifacts or fixture workspaces. Nested Maven invocations have a 180-second timeout; investigate rate limits/timeouts rather than deleting fixtures or silently retrying.
+- Library CI passes `-Dinvoker.offline=true`: the outer build and Invoker preparation still resolve dependencies online, while child Maven builds use the isolated repository and cached file fallback. If a new fixture needs another external artifact, prepare it explicitly rather than silently skipping the fixture or relying on network access in every child process.
 - To exercise a paired samples checkout against this exact library:
 
 ```sh

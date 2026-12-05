@@ -397,6 +397,11 @@ source. CI caches the isolated dependency repository, excluding this build's own
 has a 180-second timeout. If a fixture fails while downloading dependencies with HTTP 429, that is Maven Central rate
 limiting, not a reason to remove the fixture's assertions.
 
+Library CI uses `mvn verify -Dinvoker.offline=true`. This leaves the outer dependency resolution and Invoker preparation
+online but runs child Maven builds offline using the isolated repository and its cached file-based fallback. The fixture
+suite tests local plugin behavior, not repository availability. When adding a fixture-only dependency, prepare it through
+the Invoker configuration so a cold isolated test repository also works.
+
 ## Requirements
 
 - Java 17 or higher to run Maven (the plugin is tested on Java 17, 21 and 25)

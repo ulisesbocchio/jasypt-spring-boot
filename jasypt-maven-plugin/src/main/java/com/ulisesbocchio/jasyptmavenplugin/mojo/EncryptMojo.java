@@ -1,6 +1,7 @@
 package com.ulisesbocchio.jasyptmavenplugin.mojo;
 
 import com.ulisesbocchio.jasyptmavenplugin.encrypt.EncryptionService;
+import com.ulisesbocchio.jasyptmavenplugin.encrypt.FileFormat;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugins.annotations.LifecyclePhase;
 import org.apache.maven.plugins.annotations.Mojo;
@@ -26,7 +27,7 @@ public class EncryptMojo extends AbstractTextFileJasyptMojo {
         LOGGER.info("Encrypting file " + path);
         try {
             String contents = readFile(path);
-            String encryptedContents = service.encrypt(contents, encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix);
+            String encryptedContents = service.encrypt(contents, encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix, FileFormat.of(path.toString()));
             if (!writeFileIfChanged(path, contents, encryptedContents)) {
                 LOGGER.warn("Encrypting file:{} not changed!", path);
             }

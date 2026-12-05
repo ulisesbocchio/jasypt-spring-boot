@@ -1,0 +1,11 @@
+# values that contain the suffix
+spring:
+  application:
+    name: suffix-in-value
+app:
+  user: demo
+  quoted: "DEC(aaa)bbb)"   # the secret is aaa)bbb in both files
+  single: 'DEC(ccc)ddd)' # single quotes (too)
+  bare: DEC(eee)fff) # rotate (monthly)
+  plain: DEC(ggg)hhh)
+  list: ["DEC(i)j)", "DEC(k)l)"]

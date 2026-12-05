@@ -141,16 +141,79 @@ class EncryptionServiceTest {
         assertThat(encrypt("a=DEC(aaa)bbb)\r\nb=DEC(c)\r\n")).isEqualTo("a=" + enc("aaa)bbb") + "\r\nb=" + enc("c") + "\r\n");
     }
 
-    @Test
-    void trailingCommentIsNotPartOfTheValue() {
-        assertThat(encrypt("password: DEC(secret) # rotate (monthly)\n"))
-                .isEqualTo("password: " + enc("secret") + " # rotate (monthly)\n");
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+            "password: \"DEC(aaa)bbb)\" # why                               | aaa)bbb",
+            "password: 'DEC(aaa)bbb)' # why                                 | aaa)bbb",
+            "password: \"DEC(aaa)bbb)\"#why                                 | aaa)bbb",
+            "password: \"DEC(aaa)bbb)\"   # the secret is aaa)bbb in both   | aaa)bbb",
+            "password: \"DEC(aaa)bbb)\" # rotate (monthly)                  | aaa)bbb",
+            "password: DEC(aaa)bbb)   # the secret is aaa)bbb in both files | aaa)bbb",
+            "password: DEC(aaa)bbb)\t# why                                  | aaa)bbb",
+            "{\"user\": \"demo\", \"password\": \"DEC(aaa)bbb)\"},            | aaa)bbb",
+            "password: DEC(pass #1)x)                                       | pass #1)x",
+            "password: DEC(aaa)bbb) # was DEC(old)                          | aaa)bbb",
+    })
+    void valueMayContainTheSuffixWhenQuotesOrACommentShowWhereItEnds(String line, String expectedValue) {
+        String encrypted = encrypt("first=1\n" + line + "\nlast=(9)\n");
+
+        assertThat(TestEncryptors.encryptedValues(encrypted)).first().isEqualTo(encryptor.encrypt(expectedValue));
+        assertThat(encrypted).isEqualTo("first=1\n"
+                + line.replace("DEC(" + expectedValue + ")", enc(expectedValue)).replace("DEC(old)", enc("old")) + "\nlast=(9)\n");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "password=DEC(one) and (two) more",
+            "password: [DEC(a)b), other]",
+            "password: [DEC(a)b), DEC(c)d)]",
+            "password=DEC(aaa)bbb)#why",
+            "password=DEC(aaa)bbb), next",
+            "password=DEC(a DEC(b) c)",
+            "password: \"DEC(a)\"b)\"",
+            "password: \"DEC(aaa)bbb) and more\"",
+            "password=DEC(aaa)bbb) # why (not)",
+            "password=DEC(aaa) # why (not)",
+            "password=DEC(line one\n  line two) and (more)",
+    })
+    void refusesToGuessWhereAValueEnds(String line) {
+        String input = "first=1\n" + line + "\nlast=(9)\n";
+
+        assertThatThrownBy(() -> encrypt(input))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageStartingWith("cannot tell where the value of 'password' on line 2 ends: ')' occurs more than once after 'DEC('")
+                .hasMessageContaining("jasypt.plugin.decrypt.suffix")
+                .hasMessageNotContaining("aaa").hasMessageNotContaining("bbb").hasMessageNotContaining("two");
     }
 
     @Test
-    void placeholderInTheMiddleOfALineEndsAtTheFirstSuffix() {
-        assertThat(encrypt("a=DEC(one) and (two) more\n")).isEqualTo("a=" + enc("one") + " and (two) more\n");
-        assertThat(encrypt("list: [DEC(a)b), other]\n")).isEqualTo("list: [" + enc("a") + "b), other]\n");
+    void inYamlAHashAfterABlankIsAlwaysAComment() {
+        assertThat(service.encrypt("password: DEC(secret) # rotate (monthly)\n", "ENC(", ")", "DEC(", ")", FileFormat.YAML))
+                .isEqualTo("password: " + enc("secret") + " # rotate (monthly)\n");
+        assertThat(service.encrypt("password: DEC(aaa)bbb) # rotate (monthly)\n", "ENC(", ")", "DEC(", ")", FileFormat.YAML))
+                .isEqualTo("password: " + enc("aaa)bbb") + " # rotate (monthly)\n");
+        assertThat(service.encrypt("tokens: [DEC(a), DEC(b)] # (two)\n", "ENC(", ")", "DEC(", ")", FileFormat.YAML))
+                .isEqualTo("tokens: [" + enc("a") + ", " + enc("b") + "] # (two)\n");
+        assertThatThrownBy(() -> service.encrypt("password: DEC(aaa)bbb) more # why\n", "ENC(", ")", "DEC(", ")", FileFormat.YAML))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void aSingleSuffixNeverNeedsGuessing() {
+        assertThat(encrypt("a=DEC(one) and more\n")).isEqualTo("a=" + enc("one") + " and more\n");
+        assertThat(encrypt("a=DEC(one)#why\n")).isEqualTo("a=" + enc("one") + "#why\n");
+        assertThat(encrypt("a=DEC(one) # why\n")).isEqualTo("a=" + enc("one") + " # why\n");
+        assertThat(encrypt("list: [DEC(a), other]\n")).isEqualTo("list: [" + enc("a") + ", other]\n");
+        assertThat(encrypt("<password>DEC(one)</password>\n")).isEqualTo("<password>" + enc("one") + "</password>\n");
+    }
+
+    @Test
+    void fileFormatGoesByTheFileName() {
+        assertThat(FileFormat.of("src/main/resources/application.yml")).isEqualTo(FileFormat.YAML);
+        assertThat(FileFormat.of("config/Secrets.YAML")).isEqualTo(FileFormat.YAML);
+        assertThat(FileFormat.of("src/main/resources/application.properties")).isEqualTo(FileFormat.OTHER);
+        assertThat(FileFormat.of("notes.txt")).isEqualTo(FileFormat.OTHER);
+        assertThat(FileFormat.of(null)).isEqualTo(FileFormat.OTHER);
     }
 
     @Test

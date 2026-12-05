@@ -57,12 +57,15 @@ Implication:
 
 ### Placeholder encryption/decryption logic
 - `encrypt/EncryptionService`
-  - does regex-based placeholder replacement with `Pattern.DOTALL`
-  - quotes prefix/suffix with `Pattern.quote`
-  - `encrypt`: a placeholder that closes its line may contain the suffix (`DEC(aaa)bbb)`); otherwise it ends at the
-    first suffix. `decrypt`: always ends at the first suffix (ciphertext cannot contain it)
+  - `decrypt` and `reencrypt`: regex-based replacement with `Pattern.DOTALL`; prefix/suffix quoted with
+    `Pattern.quote`; a value always ends at the first suffix (ciphertext cannot contain it); the replacement is built
+    manually via `Matcher#appendReplacement` + `StringBuffer` to avoid regex-group expansion issues
+  - `encrypt`: a scan, not a regex (`valueEnd`). One suffix on the rest of the line (up to the next placeholder): that
+    is the end. None: the value spans lines and ends at the next suffix. Several: the value may contain the suffix
+    (`DEC(aaa)bbb)`), and the end is the suffix followed by the closing quote if the placeholder is quoted, else the
+    last suffix when only blanks or a `#` comment follow. Anything else throws `cannot tell where ... ends`
+  - `FileFormat` (from the file name) settles one case: in YAML a `#` after a blank is always a comment
   - `reencrypt`: passes each value from the old encryptor to the new one; never writes decrypted text in between
-  - replacement is built manually via `Matcher#appendReplacement` + `StringBuffer` to avoid regex-group expansion issues
 
 ---
 
@@ -78,7 +81,20 @@ Implication:
 - Prefix/suffix can contain regex special characters; escaping is intentional and must remain
 
 ### Multi-line placeholders
-- DOTALL matching is intentional so placeholders can span lines
+- Placeholders can span lines; this is intentional
+
+### Never encrypt part of a value
+- `encrypt` must either encrypt a whole value or fail without writing the file. Cutting a value at the first suffix
+  leaves the rest of the secret in the file in plain text (that was a bug in the first version of the line rule).
+  When a new case cannot be decided, make it an error, not a guess.
+- `SuffixInValueTest` runs the matrix (quotes, comments, properties and YAML, all four file goals) and encrypts the
+  examples of the README as printed there; keep the README section "Values that contain `)`" and that test together.
+
+### Tests that expect a wrong password to fail
+- Use `TestEncryptors.rejectedBy(reader, writer, plain)`, never a freshly encrypted value. AES-CBC without an integrity
+  check accepts about 1 wrong-key value in 256 and returns garbage, which made such tests fail at random.
+- For the same reason `reencrypt` and `upgrade` can replace a secret with garbage when the old settings are wrong; the
+  README says so under Troubleshooting. Do not claim otherwise in docs or messages.
 
 ### Security and logs
 - Don’t log secrets.

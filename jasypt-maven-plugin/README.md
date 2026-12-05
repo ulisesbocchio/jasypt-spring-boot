@@ -108,8 +108,13 @@ not written at all.
 
 #### Values that contain `)`
 
-A placeholder normally ends at the first suffix (`)`) after its prefix. A value that itself contains the suffix is
-supported when the placeholder closes its line, which is the usual `key=DEC(value)` and `key: DEC(value)` form:
+A placeholder ends at the suffix (`)`) that follows its prefix. When a line has one `)` after `DEC(`, up to the next
+placeholder on that line, there is nothing to decide. When it has more, the value or the text after it contains a `)`,
+and the line is read like this:
+
+- A placeholder in quotes ends at the `)` that is followed by the closing quote, whatever comes after the quote.
+- Any other placeholder ends at the last `)` of the line if only blanks follow it, or at the last `)` before a `#`
+  comment (a `#` that follows a blank) if only blanks are between the two.
 
 ```properties
 password=DEC(aaa)bbb)
@@ -119,10 +124,21 @@ password=DEC(aaa)bbb)
 password: "DEC(aaa)bbb)"   # the secret is aaa)bbb in both files
 ```
 
-"Closes its line" means that after the last `)` there is nothing but an optional closing quote and blanks, or a
-`#` comment. In any other position (several placeholders on one line, a placeholder followed by more text, a
-placeholder that spans several lines) the value ends at the first `)`. For such a value either put it on a line of its
-own or choose a prefix and suffix that cannot appear in your values, for example:
+Every other line with more than one `)` makes the goal fail with `cannot tell where the value of 'password' on line 2
+ends` and leaves the file untouched. The plugin does not guess, because encrypting up to the first `)` would leave the
+rest of a secret in the file in plain text. That covers:
+
+- text after the placeholder, as in `DEC(aaa)bbb) and more` or `[DEC(a)b), DEC(c)d)]`
+- a `#` directly after an unquoted placeholder, `DEC(aaa)bbb)#comment`, which is not a comment
+- a placeholder that spans lines and is followed by another `)` on its last line
+- outside `.yml` and `.yaml` files, an unquoted placeholder followed by a comment that ends in `)`, as in
+  `DEC(aaa) # rotate (monthly)`: the `#` could be part of the value. In a YAML file it is a comment and the line is fine.
+
+Placeholders with a single `)` are not affected: several on one line (`[DEC(a), DEC(b)]`), followed by other text, or
+spanning lines. `decrypt`, `reencrypt` and `upgrade` read encrypted values, which cannot contain a `)`.
+
+For a value the rule does not cover, put the placeholder in quotes or at the end of its line, or choose a prefix and
+suffix that cannot appear in your values, for example:
 
 ```bash
 mvn jasypt:encrypt -Djasypt.encryptor.password="mypassword" \
@@ -193,6 +209,10 @@ Every `ENC(...)` value is decrypted with the old configuration and encrypted aga
 placeholders that are still in the file are encrypted with the new configuration as well. The file is only written if
 all values could be decrypted.
 
+**Warning**: with wrong old settings the goal nearly always fails and leaves the file alone, but it can also succeed and
+replace a secret with unreadable text. Keep the file under version control and check the result, see
+[Troubleshooting](#a-wrong-password-does-not-always-fail-decrypt-prints-garbage-reencrypt-and-upgrade-write-it).
+
 ### upgrade
 
 Upgrades encrypted properties from an older version's default configuration to the current defaults.
@@ -203,6 +223,10 @@ mvn jasypt:upgrade -Djasypt.encryptor.password="mypassword"
 
 **Parameters:**
 - `jasypt.plugin.old.major-version` - Version to upgrade from (default: `2`)
+
+**Warning**: with a wrong password the goal nearly always fails and leaves the file alone, but it can also succeed and
+replace a secret with unreadable text. Keep the file under version control and check the result, see
+[Troubleshooting](#a-wrong-password-does-not-always-fail-decrypt-prints-garbage-reencrypt-and-upgrade-write-it).
 
 ### load
 
@@ -332,6 +356,29 @@ The value was encrypted with different settings than the ones the goal is runnin
 settings, including the ones in your `application.properties` and in the active profile. `decrypt` tries every
 `ENC(...)` value in the file, so one value that was encrypted with another password makes the goal fail. Values encrypted
 with the defaults of jasypt-spring-boot 2.x can be converted with `jasypt:upgrade`.
+
+### A wrong password does not always fail: `decrypt` prints garbage, `reencrypt` and `upgrade` write it
+The default algorithm, `PBEWITHHMACSHA512ANDAES_256`, is AES in CBC mode with padding and has no integrity check. With a
+wrong password or wrong settings a value nearly always fails with the error above, but about one value in 256 decrypts
+without an error to unreadable text. The same holds for the old `PBEWithMD5AndDES` default that `upgrade` reads. The
+plugin cannot tell that text from a real secret, so:
+
+- `decrypt` and `decrypt-value` print the unreadable text instead of failing. The file is not changed.
+- `reencrypt` and `upgrade` encrypt the unreadable text with the new settings and **write it to the file in place of
+  the secret**. The goal reports success and the original value cannot be recovered from the file.
+
+A goal writes the file only when every `ENC(...)` value in it decrypted, so a file whose values were all encrypted with
+another password is very unlikely to be rewritten. The realistic case is a file with one stray value: encrypted with a
+different password than the rest, pasted from another environment, or already converted. To be safe:
+
+- Run `reencrypt` and `upgrade` on files that are under version control, and look at the diff: every `ENC(...)` value
+  should have changed, and nothing else.
+- Run `mvn jasypt:decrypt` with the new settings afterwards and read the values.
+- Run `mvn jasypt:decrypt` with the old settings first. If it fails or shows unreadable text, the old settings are not
+  the right ones for that file.
+
+AES-GCM (`jasypt.encryptor.gcm-secret-key-string`, `-location` or `-password`, see the main README) checks integrity,
+so a wrong key always fails there.
 
 ### `No plugin found for prefix '.plugin.path=file'` or `Unknown lifecycle phase ".plugin.path=..."` on Windows
 PowerShell splits arguments such as `-Djasypt.plugin.path=file:...` at the first dot. Quote the whole argument, or run

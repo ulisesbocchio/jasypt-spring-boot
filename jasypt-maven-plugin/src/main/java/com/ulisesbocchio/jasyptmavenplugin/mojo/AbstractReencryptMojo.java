@@ -11,33 +11,28 @@ import java.nio.file.Path;
 import java.util.function.Consumer;
 
 /**
- * Reencrypts a file using an old configuration to decrypt and then a new configuration to encrypt.
+ * Reencrypts a file using an old configuration to decrypt and then a new configuration to encrypt. Values that are
+ * not encrypted yet are encrypted with the new configuration as well.
  *
  * @author Sergio.U.Bocchio
  * @version $Id: $Id
  */
 @Slf4j
-public abstract class AbstractReencryptMojo extends AbstractFileJasyptMojo {
+public abstract class AbstractReencryptMojo extends AbstractTextFileJasyptMojo {
     /** {@inheritDoc} */
     protected void run(final EncryptionService newService, final Path path, String encryptPrefix, String encryptSuffix, String decryptPrefix, String decryptSuffix) throws MojoExecutionException {
-        String decryptedContents = decrypt(path, encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix);
-
         log.info("Re-encrypting file " + path);
         try {
-            String encryptedContents = newService.encrypt(decryptedContents, encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix);
-            FileService.write(path, encryptedContents);
+            String contents = readFile(path);
+            // Encrypted values go straight from the old encryptor to the new one. Writing them out as decrypted
+            // placeholders in between would make a value that contains the suffix ambiguous.
+            String reencryptedContents = newService.reencrypt(contents, getOldEncryptionService(), encryptPrefix, encryptSuffix);
+            String encryptedContents = newService.encrypt(reencryptedContents, encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix);
+            if (!writeFileIfChanged(path, contents, encryptedContents)) {
+                log.warn("Re-encrypting file:{} not changed!", path);
+            }
         } catch (Exception e) {
             throw new MojoExecutionException("Error Re-encrypting: " + e.getMessage(), e);
-        }
-    }
-
-    private String decrypt(final Path path, String encryptPrefix, String encryptSuffix, String decryptPrefix, String decryptSuffix) throws MojoExecutionException {
-        log.info("Decrypting file " + path);
-        try {
-            String contents = FileService.read(path);
-            return getOldEncryptionService().decrypt(contents, encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix);
-        } catch (Exception e) {
-            throw new MojoExecutionException("Error Decrypting: " + e.getMessage(), e);
         }
     }
 

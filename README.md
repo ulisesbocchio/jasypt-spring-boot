@@ -507,6 +507,10 @@ regular.property=example
 
 The file name and location can be customised.
 
+A value may contain `)` when the placeholder closes its line, as in `sensitive.password=DEC(secret)value)`. The exact
+rule, the file encoding (`-Djasypt.plugin.encoding`, UTF-8 unless the project says otherwise) and more options are
+described in the [plugin's README](jasypt-maven-plugin/README.md).
+
 ### Decryption
 
 To decrypt a single value run:
@@ -618,6 +622,9 @@ You can override any spring config you support in your application when running 
 ```bash
 mvn jasypt:encrypt -Dspring.profiles.active=cloud -Djasypt.encryptor.password="the password" 
 ```
+
+The configuration is read from `./src/main/resources/`; set `-Dspring.config.location` to read it from somewhere else.
+`spring.main.*` and `logging.*` settings found there are for your application and are not applied to the plugin.
 ### Multi-module maven projects
 To encrypt/decrypt properties in multi-module projects disable recursion with `-N` or `--non-recursive` on the maven command:
 ```bash

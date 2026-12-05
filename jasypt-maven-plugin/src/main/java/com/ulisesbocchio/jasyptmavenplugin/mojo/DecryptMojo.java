@@ -16,7 +16,7 @@ import java.nio.file.Path;
  */
 @Mojo(name = "decrypt", defaultPhase = LifecyclePhase.PROCESS_RESOURCES)
 @Slf4j
-public class DecryptMojo extends AbstractFileJasyptMojo {
+public class DecryptMojo extends AbstractTextFileJasyptMojo {
 
     /** {@inheritDoc} */
     @Override
@@ -24,7 +24,7 @@ public class DecryptMojo extends AbstractFileJasyptMojo {
             MojoExecutionException {
         log.info("Decrypting file " + path);
         try {
-            String contents = FileService.read(path);
+            String contents = readFile(path);
             String decryptedContents = service.decrypt(contents, encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix);
             log.info("\n" + decryptedContents);
         } catch (Exception e) {

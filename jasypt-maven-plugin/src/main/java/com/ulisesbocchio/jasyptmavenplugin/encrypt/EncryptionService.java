@@ -20,6 +20,7 @@ import static java.util.regex.Pattern.DOTALL;
 @Slf4j
 public class EncryptionService {
     private static final int MAX_VALUE_LENGTH_IN_MESSAGES = 40;
+    private static final Pattern LOGGABLE_KEY = Pattern.compile("[A-Za-z0-9_.-]+");
 
     private final StringEncryptor encryptor;
 
@@ -33,35 +34,18 @@ public class EncryptionService {
     }
 
     /**
-     * A placeholder ends at the first suffix that follows its prefix.
+     * A placeholder ends at the first suffix that follows its prefix, whatever comes after it. A value can therefore
+     * not contain the suffix.
      */
     private static Pattern firstSuffixPattern(final String prefix, final String suffix) {
         return Pattern.compile(Pattern.quote(prefix) + "(.*?)" + Pattern.quote(suffix), DOTALL);
     }
 
     /**
-     * Like {@link #firstSuffixPattern(String, String)}, except that a placeholder that closes its line may contain
-     * the suffix: in <code>password=DEC(aaa)bbb)</code> the value is <code>aaa)bbb</code>. "Closes its line" means the
-     * suffix is followed by nothing but an optional closing quote and blanks, or by a <code>#</code> comment. The
-     * value found that way never spans lines and never contains a prefix, so several placeholders on one line and
-     * multi-line placeholders are still read as before.
-     */
-    private static Pattern lineClosingPattern(final String prefix, final String suffix, final String otherPrefix) {
-        String quotedPrefix = Pattern.quote(prefix);
-        String quotedSuffix = Pattern.quote(suffix);
-        String anyPrefix = otherPrefix.isEmpty() ? quotedPrefix : quotedPrefix + "|" + Pattern.quote(otherPrefix);
-        String valueOnOneLine = "((?:(?!" + anyPrefix + ")[^\\r\\n])*?)";
-        String closesTheLine = "(?=[\"']?[ \\t]*(?:[\\r\\n]|\\z)|[ \\t]+#)";
-        return Pattern.compile(
-                quotedPrefix + "(?:" + valueOnOneLine + quotedSuffix + closesTheLine + "|(.*?)" + quotedSuffix + ")",
-                DOTALL);
-    }
-
-    /**
      * Replace every placeholder found by the pattern in the templateText, according to the replacer.
      *
      * @param templateText the template
-     * @param pattern      finds the placeholders; the value is the first capturing group that took part in the match
+     * @param pattern      finds the placeholders; the value is the first capturing group
      * @param targetPrefix property prefix
      * @param targetSuffix property suffix
      * @param mutator      the replacement generator
@@ -77,10 +61,18 @@ public class EncryptionService {
         Matcher matcher = pattern.matcher(templateText);
         StringBuffer result = new StringBuffer();
         String replacement;
+        int line = 1;
+        int counted = 0;
+        int previousEnd = 0;
         while (matcher.find()) {
-            String matched = matchedValue(matcher);
+            String matched = matcher.group(1);
             replacement = targetPrefix + mutator.apply(matched) + targetSuffix;
-            log.debug("Converting value {} to {}", matched, replacement);
+            if (log.isDebugEnabled()) {
+                line += lineBreaks(templateText, counted, matcher.start());
+                counted = matcher.start();
+                log.debug("Converting {}", describe(templateText, matcher.start(), previousEnd, line));
+            }
+            previousEnd = matcher.end();
             matcher.appendReplacement(result, "");
             result.append(replacement);
         }
@@ -88,13 +80,33 @@ public class EncryptionService {
         return result.toString();
     }
 
-    private static String matchedValue(final Matcher matcher) {
-        for (int group = 1; group <= matcher.groupCount(); group++) {
-            if (matcher.group(group) != null) {
-                return matcher.group(group);
+    private static int lineBreaks(final String text, final int from, final int to) {
+        int count = 0;
+        for (int i = from; i < to; i++) {
+            if (text.charAt(i) == '\n') {
+                count++;
             }
         }
-        return "";
+        return count;
+    }
+
+    /**
+     * Identifies a conversion without including any of the value. If an earlier placeholder extends into this
+     * line, omit the key too: the text before this placeholder could itself be part of that earlier secret.
+     */
+    private static String describe(final String text, final int start, final int previousEnd, final int line) {
+        int lineStart = text.lastIndexOf('\n', start - 1) + 1;
+        if (previousEnd <= lineStart) {
+            String before = text.substring(lineStart, start);
+            int equals = before.indexOf('=');
+            int colon = before.indexOf(':');
+            int separator = equals < 0 ? colon : colon < 0 ? equals : Math.min(equals, colon);
+            String key = separator < 0 ? "" : before.substring(0, separator).trim();
+            if (LOGGABLE_KEY.matcher(key).matches()) {
+                return "the value of '" + key + "' on line " + line;
+            }
+        }
+        return "a value on line " + line;
     }
 
     /**
@@ -132,8 +144,7 @@ public class EncryptionService {
     }
 
     /**
-     * Encrypt all placeholders in the input. A placeholder that closes its line may contain the suffix, see the
-     * plugin README for the exact rule.
+     * Encrypt all placeholders in the input. A placeholder ends at the first suffix that follows its prefix.
      *
      * @param input the string to scan for placeholders and encrypt
      * @return the input with encrypted placeholders.
@@ -143,7 +154,7 @@ public class EncryptionService {
      * @param decryptSuffix a {@link java.lang.String} object
      */
     public String encrypt(final String input, String encryptPrefix, String encryptSuffix, String decryptPrefix, String decryptSuffix) {
-        return replaceAll(input, lineClosingPattern(decryptPrefix, decryptSuffix, encryptPrefix), encryptPrefix, encryptSuffix, encryptor::encrypt);
+        return replaceAll(input, firstSuffixPattern(decryptPrefix, decryptSuffix), encryptPrefix, encryptSuffix, encryptor::encrypt);
     }
 
     /**

@@ -2,8 +2,11 @@ package com.ulisesbocchio.jasyptspringboot.caching;
 
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyFilter;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyResolver;
+import com.ulisesbocchio.jasyptspringboot.exception.DecryptionException;
+import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.PropertySource;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -101,6 +104,77 @@ class CachingResolverTest {
         assertThat(nestedResults).hasSize(1);
     }
 
+    // #397: Spring Cloud reads every property of every source on a refresh, also the ones that the environment
+    // never returns because a source of higher precedence has the same property
+
+    @Test
+    void overriddenValueThatCannotBeDecryptedIsLeftAsItIs() {
+        properties.put("key", "ENC(for another password)");
+        Resolver resolver = new Resolver();
+        resolver.overridden = true;
+        CachingResolver cachingResolver = new CachingResolver(resolver, INCLUDE_ALL, source);
+
+        assertThat(cachingResolver.resolveProperty("key")).isEqualTo("ENC(for another password)");
+        assertThat(cachingResolver.resolveProperty("key")).isEqualTo("ENC(for another password)");
+        assertThat(resolver.attempts).as("failed decryptions are not repeated").hasValue(1);
+        assertThat(resolver.askedAbout).containsOnly(source);
+    }
+
+    @Test
+    void valueThatCannotBeDecryptedStillFailsWhenNothingOverridesIt() {
+        properties.put("key", "ENC(for another password)");
+        Resolver resolver = new Resolver();
+        CachingResolver cachingResolver = new CachingResolver(resolver, INCLUDE_ALL, source);
+
+        assertThatThrownBy(() -> cachingResolver.resolveProperty("key")).isInstanceOf(DecryptionException.class);
+        assertThatThrownBy(() -> cachingResolver.resolveProperty("key")).isInstanceOf(DecryptionException.class);
+    }
+
+    @Test
+    void valueThatCannotBeDecryptedFailsAgainOnceItIsNoLongerOverridden() {
+        properties.put("key", "ENC(for another password)");
+        Resolver resolver = new Resolver();
+        resolver.overridden = true;
+        CachingResolver cachingResolver = new CachingResolver(resolver, INCLUDE_ALL, source);
+        cachingResolver.resolveProperty("key");
+
+        resolver.overridden = false;
+
+        assertThatThrownBy(() -> cachingResolver.resolveProperty("key")).isInstanceOf(DecryptionException.class);
+    }
+
+    @Test
+    void overriddenValueIsDecryptedWhenItCanBe() {
+        properties.put("key", "ENC(good)");
+        Resolver resolver = new Resolver();
+        resolver.overridden = true;
+        CachingResolver cachingResolver = new CachingResolver(resolver, INCLUDE_ALL, source);
+
+        assertThat(cachingResolver.resolveProperty("key")).isEqualTo("decrypted");
+        assertThat(cachingResolver.resolveProperty("key")).isEqualTo("decrypted");
+        assertThat(resolver.attempts).hasValue(1);
+        assertThat(resolver.askedAbout).isEmpty();
+    }
+
+    @Test
+    void failuresOtherThanDecryptionAreNotSwallowed() {
+        properties.put("key", "raw");
+        EncryptablePropertyResolver resolver = new EncryptablePropertyResolver() {
+            @Override
+            public String resolvePropertyValue(String value) {
+                throw new IllegalStateException("not about decryption");
+            }
+
+            @Override
+            public boolean isOverridden(PropertySource<?> propertySource, String name) {
+                return true;
+            }
+        };
+        CachingResolver cachingResolver = new CachingResolver(resolver, INCLUDE_ALL, source);
+
+        assertThatThrownBy(() -> cachingResolver.resolveProperty("key")).isInstanceOf(IllegalStateException.class);
+    }
+
     @Test
     void cachesAgainAfterTheResolverThrows() {
         properties.put("key", "raw");
@@ -117,5 +191,30 @@ class CachingResolverTest {
         assertThat(cachingResolver.resolveProperty("key")).isEqualTo("resolved-2");
         assertThat(cachingResolver.resolveProperty("key")).isEqualTo("resolved-2");
         assertThat(calls).hasValue(2);
+    }
+
+    /**
+     * Decrypts "ENC(good)" and fails on every other value, the way the default resolver fails on a value that was
+     * encrypted with another password.
+     */
+    private static class Resolver implements EncryptablePropertyResolver {
+        private final AtomicInteger attempts = new AtomicInteger();
+        private final List<PropertySource<?>> askedAbout = new ArrayList<>();
+        private boolean overridden;
+
+        @Override
+        public String resolvePropertyValue(String value) {
+            attempts.incrementAndGet();
+            if ("ENC(good)".equals(value)) {
+                return "decrypted";
+            }
+            throw new DecryptionException("Unable to decrypt property", new EncryptionOperationNotPossibleException());
+        }
+
+        @Override
+        public boolean isOverridden(PropertySource<?> propertySource, String name) {
+            askedAbout.add(propertySource);
+            return overridden;
+        }
     }
 }

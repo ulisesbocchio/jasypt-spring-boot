@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Fallback;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.PropertySource;
 
@@ -84,6 +85,7 @@ public class EncryptablePropertyResolverConfiguration {
      * @return a {@link org.jasypt.encryption.StringEncryptor} object
      */
     @Bean(name = ENCRYPTOR_BEAN_NAME)
+    @Fallback
     public StringEncryptor stringEncryptor(
             final EnvCopy envCopy,
             final BeanFactory bf) {
@@ -100,6 +102,7 @@ public class EncryptablePropertyResolverConfiguration {
      * @return a {@link com.ulisesbocchio.jasyptspringboot.EncryptablePropertyDetector} object
      */
     @Bean(name = DETECTOR_BEAN_NAME)
+    @Fallback
     public EncryptablePropertyDetector encryptablePropertyDetector(
             final EnvCopy envCopy,
             final BeanFactory bf) {
@@ -128,6 +131,7 @@ public class EncryptablePropertyResolverConfiguration {
      * @return a {@link com.ulisesbocchio.jasyptspringboot.EncryptablePropertyFilter} object
      */
     @Bean(name = FILTER_BEAN_NAME)
+    @Fallback
     public EncryptablePropertyFilter encryptablePropertyFilter(
             final EnvCopy envCopy,
             final ConfigurableBeanFactory bf) {
@@ -147,6 +151,7 @@ public class EncryptablePropertyResolverConfiguration {
      * @return a {@link com.ulisesbocchio.jasyptspringboot.EncryptablePropertyResolver} object
      */
     @Bean(name = RESOLVER_BEAN_NAME)
+    @Fallback
     public EncryptablePropertyResolver encryptablePropertyResolver(
             @Qualifier(DETECTOR_BEAN_NAME) final EncryptablePropertyDetector propertyDetector,
             @Qualifier(ENCRYPTOR_BEAN_NAME) final StringEncryptor encryptor, final BeanFactory bf,

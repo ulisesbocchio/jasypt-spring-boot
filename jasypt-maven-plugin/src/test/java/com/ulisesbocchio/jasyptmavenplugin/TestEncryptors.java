@@ -3,6 +3,7 @@ package com.ulisesbocchio.jasyptmavenplugin;
 import com.ulisesbocchio.jasyptspringboot.configuration.StringEncryptorBuilder;
 import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
 import org.jasypt.encryption.StringEncryptor;
+import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -41,6 +42,27 @@ public final class TestEncryptors {
     }
 
     /**
+     * <code>plain</code> encrypted by <code>writer</code>, in a form that <code>reader</code>, which has another
+     * password or other settings, is sure to reject.
+     * <p>
+     * <code>writer.encrypt(plain)</code> alone is not enough for a test that expects a failure. The default algorithm
+     * is AES in CBC mode with PKCS#5 padding and has no integrity check, so with the wrong key about one value in 256
+     * happens to end in valid padding and decrypts to garbage without an error. Such a test would fail once in a few
+     * hundred runs. Decrypting a given value is deterministic, so a value that was rejected once is rejected always.
+     */
+    public static String rejectedBy(StringEncryptor reader, StringEncryptor writer, String plain) {
+        for (int attempt = 0; attempt < 100; attempt++) {
+            String encrypted = writer.encrypt(plain);
+            try {
+                reader.decrypt(encrypted);
+            } catch (EncryptionOperationNotPossibleException rejected) {
+                return encrypted;
+            }
+        }
+        throw new IllegalStateException("the reader decrypts what the writer encrypts; do they have the same settings?");
+    }
+
+    /**
      * Not encryption at all: Base64 with a key marker, so that tests of the text handling can state the exact
      * expected output.
      */
@@ -55,7 +77,7 @@ public final class TestEncryptors {
             public String decrypt(String encryptedMessage) {
                 String decoded = new String(Base64.getDecoder().decode(encryptedMessage), StandardCharsets.UTF_8);
                 if (!decoded.startsWith(key + ":")) {
-                    throw new org.jasypt.exceptions.EncryptionOperationNotPossibleException();
+                    throw new EncryptionOperationNotPossibleException();
                 }
                 return decoded.substring(key.length() + 1);
             }

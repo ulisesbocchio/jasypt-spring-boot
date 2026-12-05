@@ -1,61 +1,165 @@
 name: Publish package to the Maven Central Repository
+
 on:
-  release:
-    types: [created]
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Rehearsal: run the checks, build, test and sign, and simulate the version change. Pushes and publishes nothing.'
+        type: boolean
+        default: false
+      resume_tag:
+        description: 'Recovery only: publish this existing release tag (for example jasypt-spring-boot-parent-5.0.0) instead of preparing a new release.'
+        type: string
+        default: ''
+
+# One release at a time. A second dispatch waits; it never cancels a release that is halfway.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  SCM_URL: git@github.com:ulisesbocchio/jasypt-spring-boot.git
+  CENTRAL_URL: https://central.sonatype.com
+  DRY_RUN: ${{ inputs.dry_run }}
+  RESUME_TAG: ${{ inputs.resume_tag }}
 
 jobs:
 
   publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      #        with:
-      #          token: ${{ secrets.ACTIONS_PAT }}
+      - name: Require the master branch
+        if: github.ref != 'refs/heads/master'
+        run: |
+          echo "::error::Releases run from master only, not from $GITHUB_REF."
+          exit 1
+      - uses: actions/checkout@v7
       - name: Setup Git Client
         run: |
           git config --global user.name 'Github Actions Bot'
           git config --global user.email 'actions@users.noreply.github.com'
       - name: Setup Git Credentials
-        uses: webfactory/ssh-agent@v0.7.0
+        uses: webfactory/ssh-agent@v0.10.0
         with:
           ssh-private-key: ${{ secrets.SSH_KEY }}
+      # Starts from the repository that Java CI cached on master, so the release downloads little from Maven Central.
+      # Nothing is saved back.
+      - name: Restore Maven repository
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-release
+          restore-keys: maven-${{ runner.os }}-
       - name: Set up Java and Maven settings
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           java-version: '17'
           distribution: 'temurin'
-          cache: 'maven'
           server-id: ossrh
-          server-username: MAVEN_USERNAME
-          server-password: MAVEN_PASSWORD
+          server-username-env-var: MAVEN_USERNAME
+          server-password-env-var: MAVEN_PASSWORD
           gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
-          gpg-passphrase: MAVEN_GPG_PASSPHRASE
-      - name: Publish package
-        run: mvn --no-transfer-progress --batch-mode release:prepare release:perform
-#        run: mvn --no-transfer-progress --batch-mode release:prepare release:perform -Darguments="-Dgpg.passphrase=${{ secrets.OSSRH_GPG_SECRET_KEY_PASSWORD }} -Dgpg.keyname=${{ steps.import_gpg.outputs.keyid }}"
+          gpg-passphrase-env-var: MAVEN_GPG_PASSPHRASE
+          show-download-progress: true
+      # Everything here runs before the first push, so a missing secret, a key without write access or rejected
+      # Central credentials stop the release while there is still nothing to undo.
+      - name: Check the release can complete
+        id: release
+        env:
+          HAS_SSH_KEY: ${{ secrets.SSH_KEY != '' }}
+          HAS_GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY != '' }}
+          HAS_OSSRH_GPG_SECRET_KEY_PASSWORD: ${{ secrets.OSSRH_GPG_SECRET_KEY_PASSWORD != '' }}
+          HAS_SONATYPE_USERNANE: ${{ secrets.SONATYPE_USERNANE != '' }}
+          HAS_SONATYPE_PASSWORD: ${{ secrets.SONATYPE_PASSWORD != '' }}
+          MAVEN_USERNAME: ${{ secrets.SONATYPE_USERNANE }}
+          MAVEN_PASSWORD: ${{ secrets.SONATYPE_PASSWORD }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+
+          missing=""
+          for name in SSH_KEY GPG_PRIVATE_KEY OSSRH_GPG_SECRET_KEY_PASSWORD SONATYPE_USERNANE SONATYPE_PASSWORD; do
+            has="HAS_$name"
+            [ "${!has}" = "true" ] || missing="$missing $name"
+          done
+          [ -z "$missing" ] || fail "Repository secrets not set:$missing"
+
+          if [ -n "$RESUME_TAG" ]; then
+            [ "$DRY_RUN" != "true" ] || fail "dry_run and resume_tag cannot be combined."
+            tag="$RESUME_TAG"
+            version="${tag#jasypt-spring-boot-parent-}"
+            [ "$version" != "$tag" ] || fail "resume_tag must look like jasypt-spring-boot-parent-<version>, got '$tag'."
+          else
+            pom_version=$(mvn --batch-mode -q help:evaluate -Dexpression=project.version -DforceStdout)
+            version="${pom_version%-SNAPSHOT}"
+            [ "$version" != "$pom_version" ] || fail "The version on master is $pom_version, which is not a snapshot."
+            tag="jasypt-spring-boot-parent-$version"
+          fi
+          echo "Version $version, tag $tag"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+          tag_status=0
+          git ls-remote --exit-code --tags "$SCM_URL" "refs/tags/$tag" > /dev/null || tag_status=$?
+          case "$tag_status" in
+            0) [ -n "$RESUME_TAG" ] || fail "Tag $tag already exists. If it was never published, run again with resume_tag=$tag." ;;
+            2) [ -z "$RESUME_TAG" ] || fail "Tag $tag does not exist." ;;
+            *) fail "Could not read tags over SSH with SSH_KEY (git ls-remote exit code $tag_status)." ;;
+          esac
+
+          # A dry-run push opens the same connection a real one does, so it fails for a read-only key and when master
+          # has moved since this run was checked out.
+          git push --dry-run "$SCM_URL" HEAD:refs/heads/master \
+            || fail "SSH_KEY cannot push to master, or master has moved since this run started."
+
+          status=$(curl --silent --show-error --max-time 60 --output "$RUNNER_TEMP/central.json" --write-out '%{http_code}' \
+            --header "Authorization: Bearer $(printf '%s:%s' "$MAVEN_USERNAME" "$MAVEN_PASSWORD" | base64 -w0)" \
+            "$CENTRAL_URL/api/v1/publisher/published?namespace=com.github.ulisesbocchio&name=jasypt-spring-boot&version=$version") || status=000
+          case "$status" in
+            200)
+              if grep -q '"published" *: *true' "$RUNNER_TEMP/central.json"; then
+                fail "Version $version is already on Maven Central."
+              fi
+              echo "Central accepted the credentials; $version is not published yet."
+              ;;
+            401|403) fail "Central rejected SONATYPE_USERNANE / SONATYPE_PASSWORD (HTTP $status)." ;;
+            *) echo "::warning::Could not check the Central credentials (HTTP $status); continuing." ;;
+          esac
+      # The whole build, the tests, the javadoc and sources jars and the signing run here, before the release commit and
+      # the tag are pushed. A failure in this step leaves nothing behind.
+      - name: Prepare release
+        if: inputs.resume_tag == ''
         env:
           MAVEN_USERNAME: ${{ secrets.SONATYPE_USERNANE }}
           MAVEN_PASSWORD: ${{ secrets.SONATYPE_PASSWORD }}
           MAVEN_GPG_PASSPHRASE: ${{ secrets.OSSRH_GPG_SECRET_KEY_PASSWORD }}
-      - name: Extract version and find previous tag
-        id: version
+          VERSION: ${{ steps.release.outputs.version }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: >
+          mvn --batch-mode release:prepare
+          -DdryRun="$DRY_RUN" -DreleaseVersion="$VERSION" -Dtag="$TAG"
+          -Darguments="-Prelease"
+      # Builds the tag and uploads it. The tests already passed in the step above on the same commit, so they are not
+      # run again: a failure here would leave a tag with nothing published.
+      - name: Publish package
+        if: ${{ !inputs.dry_run }}
+        env:
+          MAVEN_USERNAME: ${{ secrets.SONATYPE_USERNANE }}
+          MAVEN_PASSWORD: ${{ secrets.SONATYPE_PASSWORD }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.OSSRH_GPG_SECRET_KEY_PASSWORD }}
         run: |
-          # Get current version from released tag
-          CURRENT_TAG=$(git describe --tags --abbrev=0)
-          VERSION=${CURRENT_TAG#jasypt-spring-boot-parent-}
-          
-          # Find previous tag
-          PREVIOUS_TAG=$(git tag --sort=-version:refname | grep "^jasypt-spring-boot-parent-" | grep -v "${CURRENT_TAG}" | head -1)
-          
-          echo "current_tag=${CURRENT_TAG}" >> $GITHUB_OUTPUT
-          echo "version=${VERSION}" >> $GITHUB_OUTPUT
-          echo "previous_tag=${PREVIOUS_TAG:-}" >> $GITHUB_OUTPUT
+          if [ -n "$RESUME_TAG" ]; then
+            printf 'scm.url=scm:git:%s\nscm.tag=%s\n' "$SCM_URL" "$RESUME_TAG" > release.properties
+          fi
+          mvn --batch-mode release:perform -Darguments="-DskipTests -Dinvoker.skip=true"
       - name: Create GitHub Release
-        if: success()
+        if: ${{ !inputs.dry_run }}
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.release.outputs.version }}
+          TAG: ${{ steps.release.outputs.tag }}
         run: |
-          gh release create "${{ steps.version.outputs.current_tag }}" \
-            --title "v${{ steps.version.outputs.version }}" \
-            --generate-notes
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "GitHub Release for $TAG already exists."
+          else
+            gh release create "$TAG" --verify-tag --title "v$VERSION" --generate-notes
+          fi

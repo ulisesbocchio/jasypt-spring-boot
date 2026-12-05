@@ -5,7 +5,7 @@
     <parent>
         <artifactId>jasypt-spring-boot-parent</artifactId>
         <groupId>com.github.ulisesbocchio</groupId>
-        <version>5.0.0-SNAPSHOT</version>
+        <version>5.0.1-SNAPSHOT</version>
     </parent>
 
     <artifactId>jasypt-maven-plugin</artifactId>
@@ -128,6 +128,14 @@
                     <cloneProjectsTo>${project.build.directory}/it</cloneProjectsTo>
                     <localRepositoryPath>${project.build.directory}/local-repo</localRepositoryPath>
                     <settingsFile>src/it/settings.xml</settingsFile>
+                    <!-- Bound network stalls in each nested Maven process; keep the fixture assertions intact. -->
+                    <timeoutInSeconds>180</timeoutInSeconds>
+                    <!-- These fixture-only dependencies must also populate the outer, CI-cached repository.
+                         Keep the AntRun version aligned with the encoding and load fixture POMs. -->
+                    <extraArtifacts>
+                        <extraArtifact>org.springframework.boot:spring-boot-starter-parent:${spring.boot.version}:pom</extraArtifact>
+                        <extraArtifact>org.apache.maven.plugins:maven-antrun-plugin:3.1.0:maven-plugin</extraArtifact>
+                    </extraArtifacts>
                     <pomIncludes>
                         <pomInclude>*</pomInclude>
                     </pomIncludes>

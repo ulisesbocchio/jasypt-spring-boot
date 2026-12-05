@@ -369,9 +369,12 @@ public class JasyptEncryptorConfigurationProperties {
 
             /**
              * Specify the property name patterns to be EXCLUDED for decryption by{@link EncryptablePropertyFilter}.
-             * Default value is {@code jasypt\\.encryptor\\.*}
+             * A pattern has to match the whole property name. Default value is
+             * {@code (?i)^jasypt[._]encryptor[._].*}, the configuration of this library, also when it is given as
+             * environment variables: with a custom prefix and an empty suffix, for one, the value of
+             * {@code jasypt.encryptor.property.prefix} would otherwise read as an encrypted value.
              */
-            private List<String> excludeNames = singletonList("^jasypt\\.encryptor\\.*");
+            private List<String> excludeNames = singletonList("(?i)^jasypt[._]encryptor[._].*");
         }
     }
 }

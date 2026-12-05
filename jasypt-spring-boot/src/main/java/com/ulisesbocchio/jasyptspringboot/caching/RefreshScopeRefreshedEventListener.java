@@ -1,7 +1,6 @@
 package com.ulisesbocchio.jasyptspringboot.caching;
 
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySource;
-import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySourceConverter;
 import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
@@ -12,7 +11,6 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.env.CompositePropertySource;
 import org.springframework.core.env.ConfigurableEnvironment;
-import org.springframework.core.env.MutablePropertySources;
 import org.springframework.core.env.PropertySource;
 import org.springframework.core.env.PropertySources;
 import org.springframework.util.ClassUtils;
@@ -27,7 +25,9 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * <p>RefreshScopeRefreshedEventListener class.</p>
+ * Clears the caches of decrypted values when the application is refreshed, so that every encrypted property is
+ * decrypted again with the settings in force after the refresh. Property sources that the refresh added or replaced
+ * are wrapped by {@link NewPropertySourcesListener}.
  *
  * @author Sergio.U.Bocchio
  * @version $Id: $Id
@@ -40,10 +40,9 @@ public class RefreshScopeRefreshedEventListener implements ApplicationListener<A
     public static final List<String> EVENT_CLASS_NAMES = Arrays.asList(
             "org.springframework.cloud.context.scope.refresh.RefreshScopeRefreshedEvent",
             "org.springframework.cloud.context.environment.EnvironmentChangeEvent",
-            "org.springframework.boot.web.servlet.context.ServletWebServerInitializedEvent"
+            "org.springframework.boot.web.server.servlet.context.ServletWebServerInitializedEvent"
     );
     private final ConfigurableEnvironment environment;
-    private final EncryptablePropertySourceConverter converter;
     private final List<Class<?>> eventClasses = new ArrayList<>();
     private final Map<String, Boolean> eventTriggersCache = new ConcurrentHashMap<>();
     private final JasyptEncryptorConfigurationProperties config;
@@ -52,12 +51,10 @@ public class RefreshScopeRefreshedEventListener implements ApplicationListener<A
      * <p>Constructor for RefreshScopeRefreshedEventListener.</p>
      *
      * @param environment a {@link org.springframework.core.env.ConfigurableEnvironment} object
-     * @param converter a {@link com.ulisesbocchio.jasyptspringboot.EncryptablePropertySourceConverter} object
      * @param config a {@link com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties} object
      */
-    public RefreshScopeRefreshedEventListener(ConfigurableEnvironment environment, EncryptablePropertySourceConverter converter, JasyptEncryptorConfigurationProperties config) {
+    public RefreshScopeRefreshedEventListener(ConfigurableEnvironment environment, JasyptEncryptorConfigurationProperties config) {
         this.environment = environment;
-        this.converter = converter;
         this.config = config;
     }
 
@@ -69,7 +66,6 @@ public class RefreshScopeRefreshedEventListener implements ApplicationListener<A
         if (this.shouldTriggerRefresh(event)) {
             log.info("Refreshing cached encryptable property sources on {}", event.getClass().getSimpleName());
             refreshCachedProperties();
-            decorateNewSources();
         }
     }
 
@@ -79,11 +75,6 @@ public class RefreshScopeRefreshedEventListener implements ApplicationListener<A
             eventTriggersCache.put(className, eventClasses.stream().anyMatch(clazz -> this.isAssignable(clazz, event)));
         }
         return eventTriggersCache.get(className);
-    }
-
-    private void decorateNewSources() {
-        MutablePropertySources propSources = environment.getPropertySources();
-        converter.convertPropertySources(propSources);
     }
 
     boolean isAssignable(Class<?> clazz, Object value) {
@@ -97,12 +88,13 @@ public class RefreshScopeRefreshedEventListener implements ApplicationListener<A
 
     @SuppressWarnings("rawtypes")
     private void refreshPropertySource(PropertySource<?> propertySource) {
+        if (propertySource instanceof EncryptablePropertySource) {
+            EncryptablePropertySource eps = (EncryptablePropertySource) propertySource;
+            eps.refresh();
+        }
         if (propertySource instanceof CompositePropertySource) {
             CompositePropertySource cps = (CompositePropertySource) propertySource;
             cps.getPropertySources().forEach(this::refreshPropertySource);
-        } else if (propertySource instanceof EncryptablePropertySource) {
-            EncryptablePropertySource eps = (EncryptablePropertySource) propertySource;
-            eps.refresh();
         }
     }
 

@@ -1,6 +1,7 @@
 package com.ulisesbocchio.jasyptspringboot.configuration;
 
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySourceConverter;
+import com.ulisesbocchio.jasyptspringboot.caching.NewPropertySourcesListener;
 import lombok.extern.slf4j.Slf4j;
 import org.jasypt.encryption.StringEncryptor;
 import org.jasypt.encryption.pbe.config.StringPBEConfig;
@@ -69,5 +70,18 @@ public class EnableEncryptablePropertiesConfiguration {
     @Bean
     public static EnableEncryptablePropertiesBeanFactoryPostProcessor enableEncryptablePropertySourcesPostProcessor(final ConfigurableEnvironment environment, EncryptablePropertySourceConverter converter) {
         return new EnableEncryptablePropertiesBeanFactoryPostProcessor(environment, converter);
+    }
+
+    /**
+     * Wraps the property sources that are added to the environment, or that replace a wrapped one, after the
+     * post-processor above has run.
+     *
+     * @param environment a {@link org.springframework.core.env.ConfigurableEnvironment} object
+     * @param converter a {@link com.ulisesbocchio.jasyptspringboot.EncryptablePropertySourceConverter} object
+     * @return a {@link com.ulisesbocchio.jasyptspringboot.caching.NewPropertySourcesListener} object
+     */
+    @Bean
+    public NewPropertySourcesListener newPropertySourcesListener(final ConfigurableEnvironment environment, EncryptablePropertySourceConverter converter) {
+        return new NewPropertySourcesListener(environment, converter);
     }
 }

@@ -75,7 +75,7 @@ class ValueMojosTest extends MojoTestSupport {
 
     @Test
     void decryptValueFailureSaysWhatToCheck() {
-        String foreign = TestEncryptors.withPassword("another-password").encrypt("s3cret");
+        String foreign = TestEncryptors.rejectedBy(TestEncryptors.withPassword(PASSWORD), TestEncryptors.withPassword("another-password"), "s3cret");
 
         assertThatThrownBy(() -> execute(set(new DecryptValueMojo(), "value", foreign)))
                 .isInstanceOf(MojoExecutionException.class)

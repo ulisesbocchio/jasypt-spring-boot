@@ -2,13 +2,13 @@ package com.ulisesbocchio.jasyptspringboot.resolver;
 
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyDetector;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyResolver;
+import com.ulisesbocchio.jasyptspringboot.util.CustomBeanLookup;
 import com.ulisesbocchio.jasyptspringboot.util.Singleton;
 import lombok.extern.slf4j.Slf4j;
 import org.jasypt.encryption.StringEncryptor;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.core.env.Environment;
-
-import java.util.Optional;
+import org.springframework.core.env.PropertySource;
 
 import static com.ulisesbocchio.jasyptspringboot.util.Functional.tap;
 
@@ -22,6 +22,7 @@ import static com.ulisesbocchio.jasyptspringboot.util.Functional.tap;
 public class DefaultLazyPropertyResolver implements EncryptablePropertyResolver {
 
     private Singleton<EncryptablePropertyResolver> singleton;
+    private final Environment environment;
 
     /**
      * <p>Constructor for DefaultLazyPropertyResolver.</p>
@@ -34,10 +35,9 @@ public class DefaultLazyPropertyResolver implements EncryptablePropertyResolver 
      * @param environment a {@link org.springframework.core.env.Environment} object
      */
     public DefaultLazyPropertyResolver(EncryptablePropertyDetector propertyDetector, StringEncryptor encryptor, String customResolverBeanName, boolean isCustom, BeanFactory bf, Environment environment) {
+        this.environment = environment;
         singleton = new Singleton<>(() ->
-                Optional.of(customResolverBeanName)
-                        .filter(bf::containsBean)
-                        .map(name -> (EncryptablePropertyResolver) bf.getBean(name))
+                CustomBeanLookup.find(bf, customResolverBeanName, EncryptablePropertyResolver.class)
                         .map(tap(bean -> log.info("Found Custom Resolver Bean {} with name: {}", bean, customResolverBeanName)))
                         .orElseGet(() -> {
                             if (isCustom) {
@@ -56,6 +56,7 @@ public class DefaultLazyPropertyResolver implements EncryptablePropertyResolver 
      * @param environment a {@link org.springframework.core.env.Environment} object
      */
     public DefaultLazyPropertyResolver(EncryptablePropertyDetector propertyDetector, StringEncryptor encryptor, Environment environment) {
+        this.environment = environment;
         singleton = new Singleton<>(() -> createDefault(propertyDetector, encryptor, environment));
     }
 
@@ -67,5 +68,19 @@ public class DefaultLazyPropertyResolver implements EncryptablePropertyResolver 
     @Override
     public String resolvePropertyValue(String value) {
         return singleton.get().resolvePropertyValue(value);
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * A custom resolver bean that does not answer the question itself gets the answer of the environment.
+     */
+    @Override
+    public boolean isOverridden(PropertySource<?> source, String name) {
+        EncryptablePropertyResolver resolver = singleton.get();
+        if (resolver.isOverridden(source, name)) {
+            return true;
+        }
+        return !(resolver instanceof DefaultPropertyResolver) && DefaultPropertyResolver.isOverridden(environment, source, name);
     }
 }

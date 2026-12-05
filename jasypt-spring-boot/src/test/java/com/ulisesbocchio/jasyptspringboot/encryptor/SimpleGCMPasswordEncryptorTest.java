@@ -219,7 +219,7 @@ public class SimpleGCMPasswordEncryptorTest {
     }
 
     /**
-     * A value written before 5.0 starts with a random IV, which can by chance look like the header of the current
+     * A value written before 6.0 starts with a random IV, which can by chance look like the header of the current
      * format. It must still be read as what it is.
      */
     @Test

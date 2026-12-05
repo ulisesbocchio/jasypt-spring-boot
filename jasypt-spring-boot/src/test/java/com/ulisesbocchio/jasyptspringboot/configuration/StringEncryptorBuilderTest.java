@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Key derivation defaults of the encryptors built from {@code jasypt.encryptor.*} properties, and the ways to read and
- * migrate values encrypted with the defaults of versions before 5.0.
+ * migrate values encrypted with the defaults of versions before 6.0.
  */
 public class StringEncryptorBuilderTest {
 
@@ -38,7 +38,7 @@ public class StringEncryptorBuilderTest {
         JasyptEncryptorConfigurationProperties properties = new JasyptEncryptorConfigurationProperties();
         settings.accept(properties);
         if (asBeforeVersion5) {
-            properties.applyDefaultsBeforeVersion5();
+            properties.applyDefaultsBeforeVersion6();
         }
         return new StringEncryptorBuilder(properties, "jasypt.encryptor").build();
     }
@@ -215,7 +215,7 @@ public class StringEncryptorBuilderTest {
 
     /**
      * What the Maven plugin's upgrade goal does with a PBE value: read it with the current settings completed with
-     * the defaults before 5.0, write it with the current settings.
+     * the defaults before 6.0, write it with the current settings.
      */
     @Test
     public void upgradeReEncryptsAPbeValueWrittenBefore5() {
@@ -265,7 +265,7 @@ public class StringEncryptorBuilderTest {
         JasyptEncryptorConfigurationProperties properties = new JasyptEncryptorConfigurationProperties();
         properties.setGcmSecretKeyString(LegacyValues.GCM_KEY);
         properties.setKeyObtentionIterations("5000");
-        properties.applyDefaultsBeforeVersion5();
+        properties.applyDefaultsBeforeVersion6();
 
         assertEquals("5000", properties.getKeyObtentionIterations());
         assertEquals(LegacyValues.PLAIN_TEXT, new StringEncryptorBuilder(properties, "jasypt.encryptor").build().decrypt(LegacyValues.GCM_KEY_VALUE));

@@ -239,6 +239,25 @@ So for instance, if you define `jasypt.encryptor.bean=encryptorBean` then you wo
     }
 ```
 
+The custom encryptor can also be a component, and it can take its settings through constructor, field or method injection:
+
+```java
+    @Component("jasyptStringEncryptor")
+    public class MyEncryptor implements StringEncryptor {
+
+        public MyEncryptor(@Value("${jasypt.encryptor.password}") String password) {
+            ...
+        }
+        ...
+    }
+```
+
+Things to know about a custom encryptor bean:
+
+* When you inject a `StringEncryptor` by type you get your own bean. The `StringEncryptor` that `jasypt-spring-boot` defines, named `lazyJasyptStringEncryptor`, is a fallback bean (`@Fallback`): it is injected by type only when the application defines no `StringEncryptor` of its own, and it can always be injected with `@Qualifier("lazyJasyptStringEncryptor")`. The same goes for custom `EncryptablePropertyDetector`, `EncryptablePropertyResolver` and `EncryptablePropertyFilter` beans.
+* The bean is created the first time an encrypted property is read, and that can be very early: when the logging configuration has an encrypted property, or when an environment variable holds an encrypted value, it happens before Spring has registered its bean post-processors. `@Autowired`, `@Value`, `@PostConstruct` and `@ConfigurationProperties` work for the bean and for the beans it depends on even then, but anything else that relies on a bean post-processor, such as AOP proxies, may not be applied to them.
+* Nothing the bean needs in order to be created can depend on an encrypted property, since decrypting it requires the bean. If you keep encrypted values in environment variables, give the encryptor its settings with `@Value` or read them from the `Environment` rather than from a `@ConfigurationProperties` bean: binding configuration properties reads every environment variable. The startup error tells you when this is the problem.
+
 ## Custom Property Detector, Prefix, Suffix and/or Resolver
 
 As of `jasypt-spring-boot-1.10` there are new extensions points. `EncryptablePropertySource` now uses `EncryptablePropertyResolver` to resolve all properties:

@@ -2,13 +2,12 @@ package com.ulisesbocchio.jasyptspringboot.filter;
 
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyFilter;
 import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
+import com.ulisesbocchio.jasyptspringboot.util.CustomBeanLookup;
 import com.ulisesbocchio.jasyptspringboot.util.Singleton;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.PropertySource;
-
-import java.util.Optional;
 
 import static com.ulisesbocchio.jasyptspringboot.util.Functional.tap;
 
@@ -33,9 +32,7 @@ public class DefaultLazyPropertyFilter implements EncryptablePropertyFilter {
      */
     public DefaultLazyPropertyFilter(ConfigurableEnvironment e, String customFilterBeanName, boolean isCustom, BeanFactory bf) {
         singleton = new Singleton<>(() ->
-                Optional.of(customFilterBeanName)
-                        .filter(bf::containsBean)
-                        .map(name -> (EncryptablePropertyFilter) bf.getBean(name))
+                CustomBeanLookup.find(bf, customFilterBeanName, EncryptablePropertyFilter.class)
                         .map(tap(bean -> log.info("Found Custom Filter Bean {} with name: {}", bean, customFilterBeanName)))
                         .orElseGet(() -> {
                             if (isCustom) {

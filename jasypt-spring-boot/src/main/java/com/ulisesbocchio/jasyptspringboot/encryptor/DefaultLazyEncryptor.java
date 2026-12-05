@@ -2,14 +2,13 @@ package com.ulisesbocchio.jasyptspringboot.encryptor;
 
 import com.ulisesbocchio.jasyptspringboot.configuration.StringEncryptorBuilder;
 import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
+import com.ulisesbocchio.jasyptspringboot.util.CustomBeanLookup;
 import com.ulisesbocchio.jasyptspringboot.util.Singleton;
 import lombok.extern.slf4j.Slf4j;
 import org.jasypt.encryption.StringEncryptor;
 import org.jasypt.encryption.pbe.PooledPBEStringEncryptor;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.core.env.ConfigurableEnvironment;
-
-import java.util.Optional;
 
 import static com.ulisesbocchio.jasyptspringboot.util.Functional.tap;
 
@@ -35,9 +34,7 @@ public class DefaultLazyEncryptor implements StringEncryptor {
      */
     public DefaultLazyEncryptor(final ConfigurableEnvironment e, final String customEncryptorBeanName, boolean isCustom, final BeanFactory bf) {
         singleton = new Singleton<>(() ->
-                Optional.of(customEncryptorBeanName)
-                        .filter(bf::containsBean)
-                        .map(name -> (StringEncryptor) bf.getBean(name))
+                CustomBeanLookup.find(bf, customEncryptorBeanName, StringEncryptor.class)
                         .map(tap(bean -> log.info("Found Custom Encryptor Bean {} with name: {}", bean, customEncryptorBeanName)))
                         .orElseGet(() -> {
                             if (isCustom) {

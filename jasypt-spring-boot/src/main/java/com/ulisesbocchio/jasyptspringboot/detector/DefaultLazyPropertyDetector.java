@@ -2,12 +2,11 @@ package com.ulisesbocchio.jasyptspringboot.detector;
 
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyDetector;
 import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
+import com.ulisesbocchio.jasyptspringboot.util.CustomBeanLookup;
 import com.ulisesbocchio.jasyptspringboot.util.Singleton;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.core.env.ConfigurableEnvironment;
-
-import java.util.Optional;
 
 import static com.ulisesbocchio.jasyptspringboot.util.Functional.tap;
 
@@ -33,9 +32,7 @@ public class DefaultLazyPropertyDetector implements EncryptablePropertyDetector 
      */
     public DefaultLazyPropertyDetector(ConfigurableEnvironment environment, String customDetectorBeanName, boolean isCustom, BeanFactory bf) {
         singleton = new Singleton<>(() ->
-                Optional.of(customDetectorBeanName)
-                        .filter(bf::containsBean)
-                        .map(name -> (EncryptablePropertyDetector) bf.getBean(name))
+                CustomBeanLookup.find(bf, customDetectorBeanName, EncryptablePropertyDetector.class)
                         .map(tap(bean -> log.info("Found Custom Detector Bean {} with name: {}", bean, customDetectorBeanName)))
                         .orElseGet(() -> {
                             if(isCustom) {

@@ -42,7 +42,7 @@ class DecryptMojoTest extends MojoTestSupport {
      */
     @Test
     void failureSaysWhichValueCouldNotBeDecryptedAndWhatToCheck() throws Exception {
-        String foreign = TestEncryptors.withPassword("another-password").encrypt("s3cret");
+        String foreign = TestEncryptors.rejectedBy(TestEncryptors.withPassword(PASSWORD), TestEncryptors.withPassword("another-password"), "s3cret");
         Path file = file("application.properties", "password=ENC(" + foreign + ")\n");
 
         assertThatThrownBy(() -> execute(set(new DecryptMojo(), "path", location(file))))

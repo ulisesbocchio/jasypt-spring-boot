@@ -82,9 +82,14 @@ Implication:
 
 ### Security and logs
 - Don’t log secrets.
-  - `EncryptionService` currently logs replacements at `DEBUG` including matched plaintext; that’s risky in real builds.
-  - Avoid adding any new logging that prints plaintext or decrypted values.
-  - Prefer logging counts/paths and keep value-level logging disabled by default.
+  - `EncryptionService` conversion logs contain only simple key identifiers and line numbers, never matched or replacement values. Multiline/unsafe metadata falls back to a line number.
+  - `encrypt-value` does not echo its input. Plaintext is intentionally printed only as the result of `decrypt` and `decrypt-value`.
+  - Maven's own verbose diagnostics may expose command-line properties. Do not promise that `mvn -X` hides secrets supplied through arguments or other plugins.
+  - Extend `SecretsNotLoggedTest` and the real-Maven `debug-log` fixture for logging changes.
+  - Preserve the shipped first-suffix parser and its compatibility sweep. Do not silently restore greedy parsing or import the deferred delimiter prototype into a maintenance fix.
+
+### Wrong-password tests
+- Use `TestEncryptors.rejectedBy(reader, writer, plain)` for ciphertext that must fail to decrypt. AES-CBC can accept random wrong-key padding, so a freshly encrypted wrong-password value is not a deterministic negative fixture.
 
 ---
 

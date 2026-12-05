@@ -309,6 +309,19 @@ mvn jasypt:encrypt-value \
 Use the same provider and algorithm settings in your application. They can also be put in `application.properties`, where
 both the plugin and the application read them.
 
+## Logging and sensitive values
+
+The current development version does not echo input values in the plugin's conversion logs. DEBUG messages identify a
+simple property key and line number when available, otherwise only the line. `encrypt-value` prints its encrypted result
+without echoing the input. `decrypt` and `decrypt-value` intentionally print plaintext as their result; protect that output.
+
+This is a contract for the plugin's own messages, not a guarantee that Maven, other plugins, the shell or process listings
+hide command-line properties. Verbose Maven diagnostics can expose arguments supplied with `-D`, including credentials.
+Do not use real secrets in debug reproductions or assume this logging cleanup makes command-line arguments private.
+
+Placeholder boundaries are unchanged: the first suffix still ends a placeholder. For plaintext containing `)`, use
+non-colliding custom delimiters as documented above.
+
 ## Troubleshooting
 
 ### `Error Decrypting: could not decrypt '...'`

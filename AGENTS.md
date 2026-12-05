@@ -80,7 +80,7 @@ mvn -B -ntp -f ../jasypt-spring-boot-samples/pom.xml test "-Djasypt.spring.boot.
 
 ## Security and change discipline
 - Never print, commit, or copy real passwords, private keys, tokens, or decrypted configuration values. Use synthetic test fixtures and environment/secret-store inputs.
-- Sample runners and decrypt goals can print plaintext by design; plugin DEBUG logging can expose substitutions. Avoid running them with real secrets or enabling value-level debug logs.
+- Sample runners and decrypt goals can print plaintext by design. Plugin conversion logs omit input/replacement values, but Maven's own verbose diagnostics and command-line arguments can still expose secrets. Use synthetic fixtures for debugging and do not claim all `mvn -X` output is value-safe.
 - Do not run mutating encryption goals against user configuration without explicit approval; use disposable fixture copies.
 - Preserve module boundaries, public APIs, configuration names, and encryption defaults. Update relevant tests and public documentation for intentional behavior changes.
 - Do not deploy, publish, trigger a release, commit, or push unless explicitly requested. Read release workflow configuration before any release work.

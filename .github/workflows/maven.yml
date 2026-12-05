@@ -26,6 +26,8 @@ jobs:
       with:
         distribution: ${{ matrix.distribution }}
         java-version: ${{ matrix.java }}
+        # Downloads should be rare now that the Maven repository is cached, so log each one.
+        show-download-progress: true
 
     # Test against the samples branch with the same name as this one when it exists, otherwise against master.
     # The samples repo is public, so neither the lookup nor the checkout needs a token and this also works

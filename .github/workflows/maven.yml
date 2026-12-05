@@ -1,10 +1,8 @@
 name: Java CI
 
-# CHANGE 1: allow PRs (including forks)
 on: [push, pull_request]
 
 concurrency:
-  # CHANGE 2: better concurrency key for PRs (optional but safe)
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
@@ -12,15 +10,16 @@ jobs:
   build:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        java: [ '17', '18', '19', '21' ]
+        java: [ '17', '21', '25' ]
         distribution: [ 'zulu', 'temurin' ]
     name: Java ${{ matrix.java }} ${{ matrix.distribution }} build
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
 
     - name: Set up Java ${{ matrix.java }} ${{ matrix.distribution }}
-      uses: actions/setup-java@v4
+      uses: actions/setup-java@v6
       with:
         distribution: ${{ matrix.distribution }}
         java-version: ${{ matrix.java }}
@@ -31,39 +30,27 @@ jobs:
     - name: Install artifact locally
       run: mvn -B install -DskipTests --file pom.xml
 
-    - name: Extract branch name
-      id: extract_branch
-      run: echo "branch=${GITHUB_HEAD_REF:-${GITHUB_REF#refs/heads/}}" >> $GITHUB_OUTPUT
+    # Test against the samples branch with the same name as this one when it exists, otherwise against master.
+    # The samples repo is public, so neither the lookup nor the checkout needs a token and this also works
+    # for forks and Dependabot.
+    - name: Pick jasypt-spring-boot-samples branch
+      id: samples_ref
+      working-directory: ${{ runner.temp }}
+      env:
+        BRANCH: ${{ github.head_ref || github.ref_name }}
+      run: |
+        if git ls-remote --exit-code --heads https://github.com/ulisesbocchio/jasypt-spring-boot-samples.git "refs/heads/$BRANCH" > /dev/null; then
+          echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
+        else
+          echo "ref=master" >> "$GITHUB_OUTPUT"
+        fi
 
-    # CHANGE 3: only attempt PAT checkout when secrets are available
-    - name: Checkout jasypt-spring-boot-samples on branch ${{ steps.extract_branch.outputs.branch }}
-      id: checkout_samples_branch
-      if: github.event_name == 'push'
-      uses: actions/checkout@v4
+    - name: Checkout jasypt-spring-boot-samples on branch ${{ steps.samples_ref.outputs.ref }}
+      uses: actions/checkout@v7
       with:
         repository: ulisesbocchio/jasypt-spring-boot-samples
         path: jasypt-spring-boot-samples
-        ref: ${{ steps.extract_branch.outputs.branch }}
-        token: ${{ secrets.CHECKOUT_PAT }}
-      continue-on-error: true
-
-    - name: Checkout jasypt-spring-boot-samples on main branch (fallback)
-      if: github.event_name == 'push' && steps.checkout_samples_branch.outcome == 'failure'
-      uses: actions/checkout@v4
-      with:
-        repository: ulisesbocchio/jasypt-spring-boot-samples
-        path: jasypt-spring-boot-samples
-        ref: master
-        token: ${{ secrets.CHECKOUT_PAT }}
-
-    # CHANGE 4: PR-safe checkout (no secrets)
-    - name: Checkout jasypt-spring-boot-samples on main branch (PR)
-      if: github.event_name == 'pull_request'
-      uses: actions/checkout@v4
-      with:
-        repository: ulisesbocchio/jasypt-spring-boot-samples
-        path: jasypt-spring-boot-samples
-        ref: master
+        ref: ${{ steps.samples_ref.outputs.ref }}
 
     - name: Test sample projects
       run: >
@@ -85,7 +72,7 @@ jobs:
 
       # Create a deployment status to show release button in GitHub UI
       - name: Create deployment
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             await github.rest.repos.createDeployment({

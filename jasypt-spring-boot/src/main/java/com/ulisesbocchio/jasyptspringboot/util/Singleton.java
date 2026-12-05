@@ -1,22 +1,32 @@
 package com.ulisesbocchio.jasyptspringboot.util;
 
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * Singleton initializer class that uses an internal supplier to supply the singleton instance. The supplier
- * originally checks whether the instanceSupplier
- * has been initialized or not, but after initialization the instance supplier is changed to avoid extra logic
- * execution.
+ * Lazily supplies a single instance obtained from another supplier.
+ * <p>
+ * The first instance to be published is the only one {@link #get()} ever returns, to every thread, and the original
+ * supplier is not called again once an instance is published. When a single thread makes the first call, which is the
+ * normal case, the original supplier runs exactly once. If the original supplier throws, nothing is published and the
+ * next call tries again.
+ * <p>
+ * No lock is held while the original supplier runs, and no thread waits for another one to finish it. The suppliers
+ * used in this library look beans up in the bean factory, which may need Spring's singleton lock, while a thread that
+ * already owns that lock (because it is creating a bean) may be asking for this instance. Having either thread wait
+ * for the other at this point is a deadlock. So threads that race on the very first call each run the original
+ * supplier, and the results of all but the first to finish are discarded.
  *
  * @author Sergio.U.Bocchio
  * @version $Id: $Id
  */
 public final class Singleton<R> implements Supplier<R> {
 
-    private boolean initialized = false;
-    private volatile Supplier<R> instanceSupplier;
+    private final AtomicReference<Instance<R>> instance = new AtomicReference<>();
+    private volatile Supplier<R> original;
 
     /**
      * <p>from.</p>
@@ -91,21 +101,31 @@ public final class Singleton<R> implements Supplier<R> {
      * @param original a {@link java.util.function.Supplier} object
      */
     public Singleton(final Supplier<R> original) {
-        instanceSupplier = () -> {
-            synchronized (original) {
-                if (!initialized) {
-                    final R singletonInstance = original.get();
-                    instanceSupplier = () -> singletonInstance;
-                    initialized = true;
-                }
-                return instanceSupplier.get();
-            }
-        };
+        this.original = Objects.requireNonNull(original, "original");
     }
 
     /** {@inheritDoc} */
     @Override
     public R get() {
-        return instanceSupplier.get();
+        Instance<R> published = instance.get();
+        if (published == null) {
+            published = publish();
+        }
+        return published.value();
+    }
+
+    private Instance<R> publish() {
+        final Supplier<R> supplier = original;
+        // Cleared only after an instance is published, so when it is null there is one to return.
+        if (supplier != null) {
+            instance.compareAndSet(null, new Instance<>(supplier.get()));
+            // Not needed anymore, and it may reference configuration that holds secrets.
+            original = null;
+        }
+        return instance.get();
+    }
+
+    // Tells a published null apart from nothing published yet.
+    private record Instance<R>(R value) {
     }
 }

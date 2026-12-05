@@ -1,0 +1,84 @@
+# Agent guide
+
+## Scope and sources of truth
+This repository provides transparent decryption of Spring property sources, starter auto-configuration, and the `jasypt` Maven plugin. Keep changes focused on the requested behavior.
+
+- Read the root `pom.xml`, relevant module POM, and tests before changing behavior. POMs and source are authoritative for versions and defaults.
+- Consult `README.md` for the public configuration and compatibility contract.
+- Existing contributor guidance: `.github/copilot-instructions.md`.
+- Module playbooks: `.github/copilot-jasypt-spring-boot.md`, `.github/copilot-jasypt-spring-boot-starter.md`, and `.github/copilot-jasypt-maven-plugin.md`. Consult the relevant playbook; reconcile older descriptions with current source and tests.
+- `CLAUDE.md` imports this file. Keep shared instructions here rather than duplicating them.
+
+## Toolchain and compatibility
+- Maven multi-module build; use an installed Maven (`mvn`), not an assumed wrapper.
+- Java source/release baseline is 17. CI tests Java 17, 21, and 25 on Zulu and Temurin; a successful run on one JDK is not the full matrix.
+- At the time of writing, the parent is `5.0.1-SNAPSHOT`, built against Spring Boot `4.2.0`, Spring Cloud `2026.0.0`, and Jasypt `1.9.3`. Check the POM before relying on these versions.
+- The 5.x line targets Spring Boot 4; do not claim Boot 3 support. The 4.x line serves Boot 3.5.
+- Use BOM-managed dependencies and existing test utilities. Preserve Java 17 compatibility and the explicit annotation-processor configuration for newer JDKs.
+
+## Repository map
+- `jasypt-spring-boot/`: core package `com.ulisesbocchio.jasyptspringboot`; annotations, property-source conversion, wrappers/proxies, lazy resolution, caching, encryption, and environment initialization.
+- `jasypt-spring-boot-starter/`: package `com.ulisesbocchio.jasyptspringbootstarter`; Spring Boot auto-configuration and Spring Cloud bootstrap wiring.
+- `jasypt-maven-plugin/`: package `com.ulisesbocchio.jasyptmavenplugin`; Maven goals and their isolated Spring context. See its `README.md`.
+- Each module's unit tests live in `src/test`; real Maven plugin integration fixtures live in `jasypt-maven-plugin/src/it`.
+- The separate `../jasypt-spring-boot-samples` repository is the library's application-level integration-test suite, not merely optional examples. Its test projects exercise external dependencies, configuration flavors, and technologies that users integrate with the library. Read its `AGENTS.md` when working across repositories.
+
+## Coupled repositories and CI
+Both repositories are integral to library validation. Library unit tests alone are not sufficient evidence that application integrations work.
+
+- Library CI (`.github/workflows/maven.yml`) checks out the same-named samples branch when it exists, otherwise samples `master`. It runs library `verify` including the plugin fixtures, installs with `-DskipTests -Dinvoker.skip=true` to avoid repeating tests, then runs the samples against that exact build.
+- Samples CI (`../jasypt-spring-boot-samples/.github/workflows/test.yml`) builds library `master` for samples `master`. Other branches build a matching library branch if present, otherwise use the release in the parent POM. Selected library commits and versions are logged. Library unit tests remain enabled there, but Invoker fixtures are skipped because library CI owns that coverage.
+- Both workflows use Java 17, 21, and 25 on Zulu and Temurin. Matching branch names allow coordinated implementation and integration-regression changes to be tested together.
+- For changes affecting application behavior, validate the locally built library against the samples and extend the relevant integration test. Do not replace meaningful integration coverage with mocks or remove external dependencies just to make a build pass.
+- Keep application integration tests in the samples distinct from the Maven plugin's Invoker fixtures in `jasypt-maven-plugin/src/it`; both supply coverage, but run in different Maven phases.
+
+## Architecture and invariants
+- Activation comes from the starter, `@EnableEncryptableProperties`, individual `@EncryptablePropertySource` annotations, or a custom encryptable environment for early initialization.
+- `EncryptablePropertySourceConverter` decorates sources without changing precedence. Wrapper/proxy selection must preserve Spring source semantics; proxy mode falls back to wrappers for final and command-line sources.
+- Property reads pass through wrappers/interceptors, `CachingResolver`, the lazy resolver, and `DefaultPropertyResolver`. Only eligible string values are detected/unwrapped (normally `ENC(...)`) and decrypted.
+- Preserve placeholder resolution, circular-reference behavior, lazy bean lookup, raw-value-aware caching, cache invalidation, and refresh-event handling. Avoid eager bean initialization and bootstrap/decryption recursion.
+- Preserve the default skipped source types, including Spring's `DynamicValuesPropertySource`. In 5.x, values supplied by `@DynamicPropertySource` or `DynamicPropertyRegistrar` intentionally remain undecrypted.
+- Keep custom encryptor, detector, resolver, and filter SPIs and bean-name/property overrides stable. Preserve existing ciphertext compatibility; do not silently change algorithms, defaults, or key formats.
+- Preserve the `jasyptInitializer` property-source hook and `jasypt.initializer.instance` key used across bootstrap phases.
+- Keep `META-INF/spring.factories` and the starter's `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` consistent with the registered classes.
+- Bootstrap timing, logging reset (including its opt-out), JUL bridging, relaxed environment binding, and actuator behavior need regression coverage when affected.
+
+## Maven plugin contracts
+- Preserve goal names and parameters: `encrypt`, `decrypt`, `encrypt-value`, `decrypt-value`, `reencrypt`, `upgrade`, and `load`.
+- `encrypt`, `reencrypt`, and `upgrade` can modify input files. `decrypt` prints rather than rewriting the file; `load` populates Maven project properties.
+- File encoding follows `jasypt.plugin.encoding` / project source encoding with a UTF-8 fallback. Preserve strict decoding failures and no-op behavior that avoids needless rewrites.
+- Preserve literal delimiter escaping, multiline handling, and the existing first-closing-suffix behavior. Change parsing only with explicit scope, regression tests, and documentation.
+- Keep the plugin context lightweight and isolated from the application's `spring.main.*` and `logging.*`. Do not add logback/log4j implementations.
+
+## Build and validation
+Run from this repository root; `-B -ntp` makes output suitable for automation.
+
+```sh
+mvn -B -ntp test
+mvn -B -ntp -pl jasypt-spring-boot -am test
+mvn -B -ntp -pl jasypt-spring-boot-starter -am test
+mvn -B -ntp -pl jasypt-maven-plugin -am verify
+mvn -B -ntp verify
+```
+
+- Use focused tests while iterating, then validate all affected modules. Tests use JUnit 5 and AssertJ; follow nearby conventions.
+- `verify` runs the plugin's Maven Invoker fixtures in addition to unit tests. `test` and `package` do not provide that coverage. `install` also runs them; `-DskipTests` alone does not skip Invoker. Library CI runs them explicitly through `verify` on every matrix leg.
+- Invoker keeps an isolated `target/local-repo`, cached separately from `~/.m2/repository`. Never cache this build's installed `com.github.ulisesbocchio` artifacts or fixture workspaces. Nested Maven invocations have a 180-second timeout; investigate rate limits/timeouts rather than deleting fixtures or silently retrying.
+- To exercise a paired samples checkout against this exact library:
+
+```sh
+mvn -B -ntp install
+LIBRARY_VERSION=$(mvn -q -DforceStdout help:evaluate -Dexpression=project.version)
+mvn -B -ntp -f ../jasypt-spring-boot-samples/pom.xml test "-Djasypt.spring.boot.version=$LIBRARY_VERSION"
+```
+
+- Do not skip tests to report a passing build. Report exact commands, JDK, failures, skipped checks, and any dependency/network blockers.
+- There is no root `build.sh` or Maven wrapper in this checkout. Do not invent formatter/linter commands; inspect project configuration first.
+
+## Security and change discipline
+- Never print, commit, or copy real passwords, private keys, tokens, or decrypted configuration values. Use synthetic test fixtures and environment/secret-store inputs.
+- Sample runners and decrypt goals can print plaintext by design; plugin DEBUG logging can expose substitutions. Avoid running them with real secrets or enabling value-level debug logs.
+- Do not run mutating encryption goals against user configuration without explicit approval; use disposable fixture copies.
+- Preserve module boundaries, public APIs, configuration names, and encryption defaults. Update relevant tests and public documentation for intentional behavior changes.
+- Do not deploy, publish, trigger a release, commit, or push unless explicitly requested. Read release workflow configuration before any release work.
+- Finish with a concise summary of changes and actual validation. Never describe unrun tests as passing.

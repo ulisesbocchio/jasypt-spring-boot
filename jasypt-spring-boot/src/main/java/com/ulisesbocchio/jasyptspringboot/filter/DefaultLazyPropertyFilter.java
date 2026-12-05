@@ -3,11 +3,14 @@ package com.ulisesbocchio.jasyptspringboot.filter;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyFilter;
 import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
 import com.ulisesbocchio.jasyptspringboot.util.CustomBeanLookup;
+import com.ulisesbocchio.jasyptspringboot.util.EnvironmentBound;
 import com.ulisesbocchio.jasyptspringboot.util.Singleton;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.PropertySource;
+
+import java.util.function.Supplier;
 
 import static com.ulisesbocchio.jasyptspringboot.util.Functional.tap;
 
@@ -20,7 +23,7 @@ import static com.ulisesbocchio.jasyptspringboot.util.Functional.tap;
 @Slf4j
 public class DefaultLazyPropertyFilter implements EncryptablePropertyFilter {
 
-    private Singleton<EncryptablePropertyFilter> singleton;
+    private final Supplier<EncryptablePropertyFilter> filter;
 
     /**
      * <p>Constructor for DefaultLazyPropertyFilter.</p>
@@ -31,7 +34,7 @@ public class DefaultLazyPropertyFilter implements EncryptablePropertyFilter {
      * @param bf a {@link org.springframework.beans.factory.BeanFactory} object
      */
     public DefaultLazyPropertyFilter(ConfigurableEnvironment e, String customFilterBeanName, boolean isCustom, BeanFactory bf) {
-        singleton = new Singleton<>(() ->
+        filter = new Singleton<>(() ->
                 CustomBeanLookup.find(bf, customFilterBeanName, EncryptablePropertyFilter.class)
                         .map(tap(bean -> log.info("Found Custom Filter Bean {} with name: {}", bean, customFilterBeanName)))
                         .orElseGet(() -> {
@@ -45,12 +48,13 @@ public class DefaultLazyPropertyFilter implements EncryptablePropertyFilter {
     }
 
     /**
-     * <p>Constructor for DefaultLazyPropertyFilter.</p>
+     * Creates a filter that takes {@code jasypt.encryptor.property.filter.*} from the given environment, and takes
+     * it again whenever property sources are added to, removed from or replaced in it.
      *
      * @param environment a {@link org.springframework.core.env.ConfigurableEnvironment} object
      */
     public DefaultLazyPropertyFilter(ConfigurableEnvironment environment) {
-        singleton = new Singleton<>(() -> createDefault(environment));
+        filter = new EnvironmentBound<>(environment, this::createDefault);
     }
 
     private DefaultPropertyFilter createDefault(ConfigurableEnvironment environment) {
@@ -63,6 +67,6 @@ public class DefaultLazyPropertyFilter implements EncryptablePropertyFilter {
     /** {@inheritDoc} */
     @Override
     public boolean shouldInclude(PropertySource<?> source, String name) {
-        return singleton.get().shouldInclude(source, name);
+        return filter.get().shouldInclude(source, name);
     }
 }

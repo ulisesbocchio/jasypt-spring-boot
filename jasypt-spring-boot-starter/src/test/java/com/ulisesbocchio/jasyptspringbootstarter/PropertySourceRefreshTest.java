@@ -5,6 +5,8 @@ import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySourceConverter;
 import com.ulisesbocchio.jasyptspringboot.InterceptionMode;
 import com.ulisesbocchio.jasyptspringboot.encryptor.DefaultLazyEncryptor;
 import com.ulisesbocchio.jasyptspringboot.exception.DecryptionException;
+import org.jasypt.encryption.StringEncryptor;
+import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -27,8 +29,13 @@ import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.PropertySource;
+import org.springframework.core.env.PropertiesPropertySource;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.support.PropertiesLoaderUtils;
 import org.springframework.mock.env.MockEnvironment;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -143,7 +150,26 @@ class PropertySourceRefreshTest {
 
     private static String encryptedWithAnotherPassword() {
         MockEnvironment settings = new MockEnvironment().withProperty("jasypt.encryptor.password", "another password");
-        return "ENC(" + new DefaultLazyEncryptor(settings).encrypt("for another password") + ")";
+        StringEncryptor writer = new DefaultLazyEncryptor(settings);
+        MockEnvironment applicationSettings = new MockEnvironment();
+        try {
+            applicationSettings.getPropertySources().addFirst(new PropertiesPropertySource("test-application",
+                    PropertiesLoaderUtils.loadProperties(new ClassPathResource("application.properties"))));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        StringEncryptor reader = new DefaultLazyEncryptor(applicationSettings);
+        // AES-CBC can accept a wrong key when random bytes happen to form valid padding. Select a ciphertext
+        // that this application's actual settings reject, as the plugin's TestEncryptors.rejectedBy does.
+        for (int attempt = 0; attempt < 100; attempt++) {
+            String encrypted = writer.encrypt("for another password");
+            try {
+                reader.decrypt(encrypted);
+            } catch (EncryptionOperationNotPossibleException rejected) {
+                return "ENC(" + encrypted + ")";
+            }
+        }
+        throw new IllegalStateException("The application's encryptor did not reject the wrong-password fixture");
     }
 
     @Configuration

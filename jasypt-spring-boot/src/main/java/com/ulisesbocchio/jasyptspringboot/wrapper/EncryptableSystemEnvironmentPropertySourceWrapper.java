@@ -5,6 +5,7 @@ import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyResolver;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySource;
 import com.ulisesbocchio.jasyptspringboot.caching.CachingDelegateEncryptablePropertySource;
 import org.springframework.boot.origin.Origin;
+import org.springframework.boot.origin.OriginLookup;
 import org.springframework.boot.origin.SystemEnvironmentOrigin;
 import org.springframework.core.env.PropertySource;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
@@ -33,6 +34,19 @@ public class EncryptableSystemEnvironmentPropertySourceWrapper extends SystemEnv
     public EncryptableSystemEnvironmentPropertySourceWrapper(SystemEnvironmentPropertySource delegate, EncryptablePropertyResolver resolver, EncryptablePropertyFilter filter) {
         super(delegate.getName(), delegate.getSource());
         encryptableDelegate = new CachingDelegateEncryptablePropertySource<>(delegate, resolver, filter);
+        encryptableDelegate.setWrapGetSource(isRebuiltBySpringBoot(delegate));
+    }
+
+    /**
+     * Spring Boot resolves relaxed names such as {@code my.pwd} against a snapshot of {@link #getSource()} that it
+     * takes on the first lookup and never refreshes, so the map has to decrypt from the moment this wrapper is in the
+     * environment. The one reader that needs the raw map is Spring Boot's
+     * {@code SystemEnvironmentPropertySourceEnvironmentPostProcessor}, which rebuilds the system environment source on
+     * top of it. A delegate that implements {@link OriginLookup} is the result of that rebuild, so nothing will ask
+     * this wrapper for the raw map anymore.
+     */
+    private static boolean isRebuiltBySpringBoot(SystemEnvironmentPropertySource delegate) {
+        return delegate instanceof OriginLookup;
     }
 
     /**

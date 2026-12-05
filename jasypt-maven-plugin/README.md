@@ -388,6 +388,15 @@ run the goals of the freshly built plugin with a real Maven against small projec
 application whose own test reads the file the plugin encrypted. The integration tests need the Maven that runs the build
 and can be skipped with `-Dinvoker.skip=true`.
 
+`mvn install -DskipTests` still runs the Invoker tests: they are separate from Surefire unit tests. For an artifact-only
+installation after validation, use `mvn install -DskipTests -Dinvoker.skip=true`. Library CI runs the full `verify`
+coverage before that installation; samples CI does not repeat the plugin fixtures while preparing its library dependency.
+
+The fixture builds use the isolated `target/local-repo`, with the outer Maven repository as a file-based dependency
+source. CI caches the isolated dependency repository, excluding this build's own artifacts. Each nested Maven invocation
+has a 180-second timeout. If a fixture fails while downloading dependencies with HTTP 429, that is Maven Central rate
+limiting, not a reason to remove the fixture's assertions.
+
 ## Requirements
 
 - Java 17 or higher to run Maven (the plugin is tested on Java 17, 21 and 25)

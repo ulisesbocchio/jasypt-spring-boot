@@ -108,21 +108,18 @@ not written at all.
 
 #### Values that contain `)`
 
-A placeholder normally ends at the first suffix (`)`) after its prefix. A value that itself contains the suffix is
-supported when the placeholder closes its line, which is the usual `key=DEC(value)` and `key: DEC(value)` form:
-
-```properties
-password=DEC(aaa)bbb)
-```
+A placeholder ends at the first suffix (`)`) after its prefix, wherever it is on the line. What follows it, such as a
+closing quote, a comment or more text, is kept as it is:
 
 ```yaml
-password: "DEC(aaa)bbb)"   # the secret is aaa)bbb in both files
+password: "DEC(aaa)"   # rotate (monthly)
 ```
 
-"Closes its line" means that after the last `)` there is nothing but an optional closing quote and blanks, or a
-`#` comment. In any other position (several placeholders on one line, a placeholder followed by more text, a
-placeholder that spans several lines) the value ends at the first `)`. For such a value either put it on a line of its
-own or choose a prefix and suffix that cannot appear in your values, for example:
+becomes `password: "ENC(...)"   # rotate (monthly)`.
+
+A value that itself contains the suffix is therefore **not supported** with the default placeholders:
+`password=DEC(aaa)bbb)` is encrypted as the value `aaa`, and `bbb)` stays in the file in plain text. For such a value
+choose a prefix and suffix that cannot appear in your values, for example:
 
 ```bash
 mvn jasypt:encrypt -Djasypt.encryptor.password="mypassword" \

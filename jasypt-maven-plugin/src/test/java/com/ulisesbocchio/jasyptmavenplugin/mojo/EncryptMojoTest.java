@@ -51,17 +51,39 @@ class EncryptMojoTest extends MojoTestSupport {
     }
 
     /**
-     * https://github.com/ulisesbocchio/jasypt-spring-boot/issues/324
+     * As in version 4.0.4: a value ends at the first suffix, so what follows the placeholder is not touched, also
+     * when it contains the suffix.
      */
     @Test
-    void encryptsAValueThatContainsTheSuffix() throws Exception {
+    void quotesCommentsAndTextAfterAPlaceholderAreKept() throws Exception {
+        Path file = file("application.yml", "i: \"DEC(aaa)\" # note (x)\n"
+                + "j: DEC(aaa) (see docs)\n"
+                + "k: \"DEC(aaa)\"\n"
+                + "l: \"DEC(aaa)\" # note\n");
+
+        execute(mojoFor(file));
+
+        List<String> encrypted = TestEncryptors.encryptedValues(contents(file));
+        assertThat(encrypted).hasSize(4).extracting(encryptor::decrypt).containsOnly("aaa");
+        assertThat(contents(file)).isEqualTo("i: \"ENC(" + encrypted.get(0) + ")\" # note (x)\n"
+                + "j: ENC(" + encrypted.get(1) + ") (see docs)\n"
+                + "k: \"ENC(" + encrypted.get(2) + ")\"\n"
+                + "l: \"ENC(" + encrypted.get(3) + ")\" # note\n");
+    }
+
+    /**
+     * Not supported, see https://github.com/ulisesbocchio/jasypt-spring-boot/issues/324: a value that contains the
+     * suffix is cut at the first suffix.
+     */
+    @Test
+    void aValueThatContainsTheSuffixIsCutAtTheFirstSuffix() throws Exception {
         Path file = file("application.properties", "password=DEC(aaa)bbb)\n");
 
         execute(mojoFor(file));
 
         List<String> encrypted = TestEncryptors.encryptedValues(contents(file));
-        assertThat(contents(file)).isEqualTo("password=ENC(" + encrypted.get(0) + ")\n");
-        assertThat(encryptor.decrypt(encrypted.get(0))).isEqualTo("aaa)bbb");
+        assertThat(contents(file)).isEqualTo("password=ENC(" + encrypted.get(0) + ")bbb)\n");
+        assertThat(encryptor.decrypt(encrypted.get(0))).isEqualTo("aaa");
     }
 
     /**

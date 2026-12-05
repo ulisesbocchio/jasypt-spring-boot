@@ -157,7 +157,7 @@ class SecretsNotLoggedTest extends MojoTestSupport {
 
     @Test
     void aValueThatCannotBeDecryptedIsNamedByItsEncryptedForm() throws Exception {
-        String encryptedWithAnotherPassword = TestEncryptors.withPassword(OLD_PASSWORD).encrypt(SECRET);
+        String encryptedWithAnotherPassword = TestEncryptors.rejectedBy(encryptor, TestEncryptors.withPassword(OLD_PASSWORD), SECRET);
         Path file = file("application.properties", "password=ENC(" + encryptedWithAnotherPassword + ")\n");
 
         assertThatThrownBy(() -> execute(set(new DecryptMojo(), "path", location(file))))

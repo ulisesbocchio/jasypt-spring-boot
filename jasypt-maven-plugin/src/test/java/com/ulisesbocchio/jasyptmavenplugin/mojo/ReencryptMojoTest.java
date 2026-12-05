@@ -78,7 +78,7 @@ class ReencryptMojoTest extends MojoTestSupport {
 
     @Test
     void failsAndLeavesTheFileAloneWhenTheOldConfigurationDoesNotDecrypt() throws Exception {
-        Path file = file("application.properties", "a=ENC(" + newEncryptor.encrypt("one") + ")\n");
+        Path file = file("application.properties", "a=ENC(" + TestEncryptors.rejectedBy(oldEncryptor, newEncryptor, "one") + ")\n");
         String before = contents(file);
 
         assertThatThrownBy(() -> execute(mojoFor(file)))

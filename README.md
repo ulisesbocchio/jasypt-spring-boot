@@ -525,9 +525,10 @@ regular.property=example
 
 The file name and location can be customised.
 
-A value may contain `)` when the placeholder closes its line, as in `sensitive.password=DEC(secret)value)`. The exact
-rule, the file encoding (`-Djasypt.plugin.encoding`, UTF-8 unless the project says otherwise) and more options are
-described in the [plugin's README](jasypt-maven-plugin/README.md).
+A placeholder ends at the first `)`, so a value that contains `)` needs another prefix and suffix
+(`-Djasypt.plugin.decrypt.prefix`, `-Djasypt.plugin.decrypt.suffix`). That, the file encoding
+(`-Djasypt.plugin.encoding`, UTF-8 unless the project says otherwise) and more options are described in the
+[plugin's README](jasypt-maven-plugin/README.md).
 
 ### Decryption
 

@@ -2,14 +2,13 @@ package com.ulisesbocchio.jasyptspringboot.resolver;
 
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyDetector;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyResolver;
+import com.ulisesbocchio.jasyptspringboot.util.CustomBeanLookup;
 import com.ulisesbocchio.jasyptspringboot.util.Singleton;
 import lombok.extern.slf4j.Slf4j;
 import org.jasypt.encryption.StringEncryptor;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.PropertySource;
-
-import java.util.Optional;
 
 import static com.ulisesbocchio.jasyptspringboot.util.Functional.tap;
 
@@ -38,9 +37,7 @@ public class DefaultLazyPropertyResolver implements EncryptablePropertyResolver 
     public DefaultLazyPropertyResolver(EncryptablePropertyDetector propertyDetector, StringEncryptor encryptor, String customResolverBeanName, boolean isCustom, BeanFactory bf, Environment environment) {
         this.environment = environment;
         singleton = new Singleton<>(() ->
-                Optional.of(customResolverBeanName)
-                        .filter(bf::containsBean)
-                        .map(name -> (EncryptablePropertyResolver) bf.getBean(name))
+                CustomBeanLookup.find(bf, customResolverBeanName, EncryptablePropertyResolver.class)
                         .map(tap(bean -> log.info("Found Custom Resolver Bean {} with name: {}", bean, customResolverBeanName)))
                         .orElseGet(() -> {
                             if (isCustom) {

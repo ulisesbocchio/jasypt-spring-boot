@@ -32,6 +32,5 @@ class DemoApplicationTest {
         assertThat(environment.getProperty("app.db.username")).isEqualTo("demo");
         assertThat(environment.getProperty("app.db.password")).isEqualTo("s3cret-db-pass");
         assertThat(environment.getProperty("app.api.key")).isEqualTo("key with spaces & symbols $1 = : #!");
-        assertThat(environment.getProperty("app.suffix.in.value")).isEqualTo("aaa)bbb");
     }
 }

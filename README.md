@@ -296,6 +296,13 @@ jasypt:
       suffix: "]"
 ```
 
+The [custom environments](#custom-environment) read the prefix and suffix the same way, from `application.properties`
+or `application.yml` and from the files of the active profiles. Spring Boot reads the environment variables before it
+loads those files, so with a custom environment an environment variable is only decrypted with a custom prefix and suffix
+when they are given as system properties, command line arguments or environment variables themselves, or with a
+[custom `EncryptablePropertyDetector`](#provide-a-custom-encryptablepropertydetector) passed to
+`StandardEncryptableEnvironment#builder`.
+
 ### Provide a Custom `EncryptablePropertyResolver`
 
 You can override the default implementation by providing a Bean of type `EncryptablePropertyResolver` with name `encryptablePropertyResolver` or if you wanna provide
@@ -360,7 +367,11 @@ By default, the `DefaultPropertyResolver` uses `DefaultPropertyFilter`, which al
 * jasypt.encryptor.property.filter.include-sources: Specify the property sources name patterns to be included for decryption
 * jasypt.encryptor.property.filter.exclude-sources: Specify the property sources name patterns to be EXCLUDED for decryption
 * jasypt.encryptor.property.filter.include-names: Specify the property name patterns to be included for decryption
-* jasypt.encryptor.property.filter.exclude-names: Specify the property name patterns to be EXCLUDED for decryption
+* jasypt.encryptor.property.filter.exclude-names: Specify the property name patterns to be EXCLUDED for decryption. Defaults to `(?i)^jasypt[._]encryptor[._].*`
+
+Each pattern is a regular expression that has to match the whole source or property name. The default for `exclude-names`
+matches the configuration of this library, also when it is given as environment variables such as `JASYPT_ENCRYPTOR_PASSWORD`.
+Setting `exclude-names` replaces that default, so add it to your own list to keep the configuration of this library excluded.
 
 ### Provide a custom `EncryptablePropertyFilter`
 

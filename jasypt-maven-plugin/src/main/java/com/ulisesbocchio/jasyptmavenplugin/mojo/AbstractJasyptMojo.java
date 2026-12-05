@@ -7,7 +7,7 @@ import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.jasypt.encryption.StringEncryptor;
 import org.springframework.boot.Banner;
-import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.WebApplicationType;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.env.Environment;
 
@@ -15,7 +15,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * A mojo that spins up a Spring Boot application for any encrypt/decrypt function.
+ * A mojo that spins up a Spring Boot application for any encrypt/decrypt function. The application reads the
+ * project's configuration to find the <code>jasypt.encryptor.*</code> settings, and is closed when the goal ends.
  *
  * @author Rupert Madden-Abbott
  * @version $Id: $Id
@@ -65,19 +66,22 @@ public abstract class AbstractJasyptMojo extends AbstractMojo {
         Map<String, Object> defaultProperties = new HashMap<>();
         defaultProperties.put("spring.config.location", "optional:file:./src/main/resources/");
 
-        ConfigurableApplicationContext context = new SpringApplicationBuilder()
+        try (ConfigurableApplicationContext context = new PluginApplicationBuilder()
                 .sources(Application.class)
+                .web(WebApplicationType.NONE)
                 .bannerMode(Banner.Mode.OFF)
+                .registerShutdownHook(false)
                 .properties(defaultProperties)
-                .run();
+                .run()) {
 
-        this.environment = context.getEnvironment();
+            this.environment = context.getEnvironment();
 
-        String[] activeProfiles = context.getEnvironment().getActiveProfiles();
-        String profiles = activeProfiles.length != 0 ? String.join(",", activeProfiles) : "Default";
-        log.info("Active Profiles: {}", profiles);
-        StringEncryptor encryptor = context.getBean(StringEncryptor.class);
-        run(new EncryptionService(encryptor), context, encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix);
+            String[] activeProfiles = context.getEnvironment().getActiveProfiles();
+            String profiles = activeProfiles.length != 0 ? String.join(",", activeProfiles) : "Default";
+            log.info("Active Profiles: {}", profiles);
+            StringEncryptor encryptor = context.getBean(StringEncryptor.class);
+            run(new EncryptionService(encryptor), context, encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix);
+        }
     }
 
     /**

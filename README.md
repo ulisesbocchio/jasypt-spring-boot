@@ -193,6 +193,9 @@ Jasypt uses an `StringEncryptor` to decrypt properties. For all 3 methods, if no
       <tr>
           <td>jasypt.encryptor.skip-property-sources</td><td>False</td><td>empty list</td>
       </tr>
+      <tr>
+          <td>jasypt.encryptor.reset-logging-system</td><td>False</td><td>true</td>
+      </tr>
   </table>
 
 The only property required is the encryption password, the rest could be left to use default values. While all this properties could be declared in a properties file, the encryptor password should not be stored in a property file, it should rather be passed as system property, command line argument, or environment variable and as far as its name is `jasypt.encryptor.password` it'll work.<br/>
@@ -408,6 +411,16 @@ Should you need to register extra events that you would like to trigger an encry
 using the following property (separate by comma if more than one needed):
 ```properties
 jasypt.encryptor.refreshed-event-classes=org.springframework.boot.context.event.ApplicationStartedEvent
+```
+
+## Logging system reset
+Spring Boot initializes logging before `jasypt-spring-boot` makes the property sources encryptable. So that encrypted
+properties used in the logging configuration get decrypted, `jasypt-spring-boot` resets the logging system and lets Spring
+Boot initialize it again once the property sources are wrapped. Anything an application added to the logging system before
+the application context is refreshed (appenders or filters added from an `ApplicationContextInitializer`, for instance) is
+discarded by that reset. If your logging configuration uses no encrypted properties you can switch the reset off:
+```properties
+jasypt.encryptor.reset-logging-system=false
 ```
 
 ## Maven Plugin

@@ -2,6 +2,7 @@ package com.ulisesbocchio.jasyptspringboot.configuration;
 
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyResolver;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySourceConverter;
+import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
@@ -47,11 +48,13 @@ public class EnableEncryptablePropertiesBeanFactoryPostProcessor implements Bean
     }
 
     private void reinitializeLoggingSystem() {
-        String enabled = environment.getProperty("jasypt.encryptor.reset-logging-system");
-        if (enabled == null || Boolean.parseBoolean(enabled)) {
-            log.info("Re-initializing Logging System");
-            // Reinitialize logging system to pick up any encrypted properties used in logging configuration
-            LoggingApplicationListener loggingListener = ((AbstractApplicationContext) this.applicationContext)
+        if (!JasyptEncryptorConfigurationProperties.bindConfigProps(environment).isResetLoggingSystem()) {
+            log.info("Logging System left as is, jasypt.encryptor.reset-logging-system is false");
+            return;
+        }
+        log.info("Re-initializing Logging System");
+        // Reinitialize logging system to pick up any encrypted properties used in logging configuration
+        LoggingApplicationListener loggingListener = ((AbstractApplicationContext) this.applicationContext)
                 .getApplicationListeners()
                 .stream()
                 .filter(LoggingApplicationListener.class::isInstance)
@@ -59,18 +62,17 @@ public class EnableEncryptablePropertiesBeanFactoryPostProcessor implements Bean
                 .findFirst()
                 .orElse(null);
 
-            ApplicationEnvironmentPreparedEvent applicationEnvironmentPreparedEvent = BootstrapSpringApplicationListener.getApplicationEnvironmentPreparedEvent();
-            if (loggingListener != null && applicationEnvironmentPreparedEvent != null) {
-                LoggingSystem loggingSystem = LoggingSystem.get(applicationEnvironmentPreparedEvent.getSpringApplication().getClassLoader());
-                // Reset logging system
-                loggingSystem.cleanUp();
-                for (LoggingSystemProperty property : LoggingSystemProperty.values()) {
-                    System.clearProperty(property.getEnvironmentVariableName());
-                }
-                loggingSystem.beforeInitialize();
-                loggingListener.onApplicationEvent(applicationEnvironmentPreparedEvent);
-                log.info("Logging System re-initialized by LoggingApplicationListener");
+        ApplicationEnvironmentPreparedEvent applicationEnvironmentPreparedEvent = BootstrapSpringApplicationListener.getApplicationEnvironmentPreparedEvent();
+        if (loggingListener != null && applicationEnvironmentPreparedEvent != null) {
+            LoggingSystem loggingSystem = LoggingSystem.get(applicationEnvironmentPreparedEvent.getSpringApplication().getClassLoader());
+            // Reset logging system
+            loggingSystem.cleanUp();
+            for (LoggingSystemProperty property : LoggingSystemProperty.values()) {
+                System.clearProperty(property.getEnvironmentVariableName());
             }
+            loggingSystem.beforeInitialize();
+            loggingListener.onApplicationEvent(applicationEnvironmentPreparedEvent);
+            log.info("Logging System re-initialized by LoggingApplicationListener");
         }
     }
 

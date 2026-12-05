@@ -2,12 +2,14 @@ package com.ulisesbocchio.jasyptspringboot.detector;
 
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyDetector;
 import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
+import com.ulisesbocchio.jasyptspringboot.util.EnvironmentBound;
 import com.ulisesbocchio.jasyptspringboot.util.Singleton;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.core.env.ConfigurableEnvironment;
 
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import static com.ulisesbocchio.jasyptspringboot.util.Functional.tap;
 
@@ -21,7 +23,7 @@ import static com.ulisesbocchio.jasyptspringboot.util.Functional.tap;
 @Slf4j
 public class DefaultLazyPropertyDetector implements EncryptablePropertyDetector {
 
-    private Singleton<EncryptablePropertyDetector> singleton;
+    private final Supplier<EncryptablePropertyDetector> detector;
 
     /**
      * <p>Constructor for DefaultLazyPropertyDetector.</p>
@@ -32,7 +34,7 @@ public class DefaultLazyPropertyDetector implements EncryptablePropertyDetector 
      * @param bf a {@link org.springframework.beans.factory.BeanFactory} object
      */
     public DefaultLazyPropertyDetector(ConfigurableEnvironment environment, String customDetectorBeanName, boolean isCustom, BeanFactory bf) {
-        singleton = new Singleton<>(() ->
+        detector = new Singleton<>(() ->
                 Optional.of(customDetectorBeanName)
                         .filter(bf::containsBean)
                         .map(name -> (EncryptablePropertyDetector) bf.getBean(name))
@@ -47,12 +49,14 @@ public class DefaultLazyPropertyDetector implements EncryptablePropertyDetector 
     }
 
     /**
-     * <p>Constructor for DefaultLazyPropertyDetector.</p>
+     * Creates a detector that takes {@code jasypt.encryptor.property.prefix} and
+     * {@code jasypt.encryptor.property.suffix} from the given environment, and takes them again whenever property
+     * sources are added to, removed from or replaced in it.
      *
      * @param environment a {@link org.springframework.core.env.ConfigurableEnvironment} object
      */
     public DefaultLazyPropertyDetector(ConfigurableEnvironment environment) {
-        singleton = new Singleton<>(() -> createDefault(environment));
+        detector = new EnvironmentBound<>(environment, this::createDefault);
     }
 
     private DefaultPropertyDetector createDefault(ConfigurableEnvironment environment) {
@@ -63,12 +67,12 @@ public class DefaultLazyPropertyDetector implements EncryptablePropertyDetector 
     /** {@inheritDoc} */
     @Override
     public boolean isEncrypted(String property) {
-        return singleton.get().isEncrypted(property);
+        return detector.get().isEncrypted(property);
     }
 
     /** {@inheritDoc} */
     @Override
     public String unwrapEncryptedValue(String property) {
-        return singleton.get().unwrapEncryptedValue(property);
+        return detector.get().unwrapEncryptedValue(property);
     }
 }

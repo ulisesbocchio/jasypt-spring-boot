@@ -50,7 +50,7 @@ public class SimpleGCMConfig {
     private SecretKey actualKey = null;
     private SaltGenerator saltGenerator = null;
     private IvGenerator ivGenerator = null;
-    private String ivGeneratorClassName = "org.jasypt.iv.RandomIvGenerator";
+    private String ivGeneratorClassName = "com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomIvGenerator";
 
     private Resource loadResource(Resource asResource, String asString, String asLocation) {
         return Optional.ofNullable(asResource)

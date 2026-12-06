@@ -262,10 +262,10 @@ Jasypt uses an `StringEncryptor` to decrypt properties. For all 3 methods, if no
           <td>jasypt.encryptor.provider-class-name</td><td>False</td><td>null</td>
       </tr>
       <tr>
-          <td>jasypt.encryptor.salt-generator-classname</td><td>False</td><td>org.jasypt.salt.RandomSaltGenerator</td>
+          <td>jasypt.encryptor.salt-generator-classname</td><td>False</td><td>com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomSaltGenerator</td>
       </tr>
       <tr>
-          <td>jasypt.encryptor.iv-generator-classname</td><td>False</td><td>org.jasypt.iv.RandomIvGenerator</td>
+          <td>jasypt.encryptor.iv-generator-classname</td><td>False</td><td>com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomIvGenerator</td>
       </tr>
       <tr>
           <td>jasypt.encryptor.string-output-type</td><td>False</td><td>base64</td>
@@ -960,8 +960,9 @@ public class PropertyEncryptor {
 As of version 3.0.5, AES 256-GCM Encryption is supported. To use this type of encryption, set the property `jasypt.encryptor.gcm-secret-key-string`, `jasypt.encryptor.gcm-secret-key-location`, or `jasypt.encryptor.gcm-secret-key-password`.<br/>
 The underlying algorithm used is `AES/GCM/NoPadding` so make sure that's installed in your JDK.<br/>
 AES-GCM is authenticated: decrypting with a wrong key or password, or decrypting a value that was altered, always fails. The default password-based algorithm does not give that guarantee, see [Password-based Encryption Configuration](#password-based-encryption-configuration).<br/>
-The `SimpleGCMByteEncryptor` uses a `IVGenerator` to encrypt properties. You can configure that with property `jasypt.encryptor.iv-generator-classname` if you don't want to
-use the default implementation `RandomIvGenerator`
+The `SimpleGCMByteEncryptor` uses an `IvGenerator` to encrypt properties. You can configure that with property
+`jasypt.encryptor.iv-generator-classname` if you don't want to use the default implementation
+`SecureRandomIvGenerator`.
 ### Using a key
 When using a key via `jasypt.encryptor.gcm-secret-key-string` or `jasypt.encryptor.gcm-secret-key-location`, make sure you encode your key in base64.
 The base64 string value could set to `jasypt.encryptor.gcm-secret-key-string`, or just can save it in a file and use a spring resource locator to that file in property `jasypt.encryptor.gcm-secret-key-location`. For instance:
@@ -1164,12 +1165,12 @@ All properties of the library, as bound by `JasyptEncryptorConfigurationProperti
 |----------|---------|-------------|
 | `jasypt.encryptor.password` | - | Password of the default password-based encryptor |
 | `jasypt.encryptor.algorithm` | `PBEWITHHMACSHA512ANDAES_256` | Algorithm of the password-based encryptor |
-| `jasypt.encryptor.key-obtention-iterations` | `1000` | Hashing iterations used to obtain the key from the password |
+| `jasypt.encryptor.key-obtention-iterations` | `210000` (`600000` for non-HMAC-SHA512 algorithms) | Hashing iterations used to obtain the key from the password |
 | `jasypt.encryptor.pool-size` | `1` | Size of the encryptor pool |
 | `jasypt.encryptor.provider-name` | - | Name of the security provider |
 | `jasypt.encryptor.provider-class-name` | - | Class name of the security provider |
-| `jasypt.encryptor.salt-generator-classname` | `org.jasypt.salt.RandomSaltGenerator` | Salt generator |
-| `jasypt.encryptor.iv-generator-classname` | `org.jasypt.iv.RandomIvGenerator` | IV generator |
+| `jasypt.encryptor.salt-generator-classname` | `com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomSaltGenerator` | Salt generator |
+| `jasypt.encryptor.iv-generator-classname` | `com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomIvGenerator` | IV generator |
 | `jasypt.encryptor.string-output-type` | `base64` | Encoding of the encrypted text, `base64` or `hexadecimal` |
 | `jasypt.encryptor.private-key-string` | - | Private key for [asymmetric encryption](#asymmetric-encryption) |
 | `jasypt.encryptor.private-key-location` | - | Location of the private key, as a Spring resource |

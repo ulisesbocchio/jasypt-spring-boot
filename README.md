@@ -5,11 +5,13 @@
 
 | jasypt-spring-boot | Spring Boot | Java |
 |--------------------|-------------|------|
+| 6.0.x | 4.0, 4.1 and 4.2 (built against 4.2.0 and Spring Cloud 2026.0.0) | 17, 21 and 25 |
 | 5.0.x | 4.0, 4.1 and 4.2 (built against 4.2.0 and Spring Cloud 2026.0.0) | 17, 21 and 25 |
 | 4.0.x | 3.5 | 17 or later |
 
-Version 5.0.0 does not start on Spring Boot 3: use the 4.0.x line there. If you are coming from 4.x, read
-[Upgrading from 4.x to 5.0.0](#upgrading-from-4x-to-500).
+Versions 5.x and 6.x require Spring Boot 4: use the 4.0.x line on Spring Boot 3.5. Coming from 4.x, first read
+[Upgrading from 4.x to 5.0.0](#upgrading-from-4x-to-500), then
+[Upgrading from 5.0.x to 6.0.0](#upgrading-from-50x-to-600) for the changed encryption defaults.
 
 [![Java CI](https://github.com/ulisesbocchio/jasypt-spring-boot/actions/workflows/maven.yml/badge.svg?branch=master)](https://github.com/ulisesbocchio/jasypt-spring-boot/actions/workflows/maven.yml?query=branch%3Amaster)
 [![Gitter](https://badges.gitter.im/Join%20Chat.svg)](https://gitter.im/ulisesbocchio/jasypt-spring-boot?utm_source=badge&utm_medium=badge&utm_campaign=pr-badge)
@@ -31,6 +33,17 @@ There are 3 ways to integrate `jasypt-spring-boot` in your project:
 - Adding `jasypt-spring-boot` to your classpath and declaring individual encryptable property sources with `@EncryptablePropertySource`
 ## What's new?
 ### Go to [Releases](https://github.com/ulisesbocchio/jasypt-spring-boot/releases)
+
+### 6.0.0 highlights
+
+- Stronger password-derived key defaults and a versioned password-based AES-GCM format with stored, authenticated
+  salt and iteration metadata. Read the migration instructions before upgrading existing ciphertext.
+- Custom encryptor injection and early bean wiring fixes; custom environment prefix/suffix rebinding and working proxy mode.
+- Runtime refresh wrapping, including composite property-source discovery for Spring Cloud Kubernetes.
+- Configurable asymmetric cipher transformations and opt-in RSA-wrapped AES-GCM encryption for long values.
+- Platform-default `SecureRandom` salt/IV generators, multiline Base64 key-file handling, and custom AES-GCM providers.
+- Opt-in early property-source wrapping, runtime reflection hints, and a Maven plaintext Base64 marker for delimiter-containing values.
+- Maven plugin conversion logs omit plaintext values; decrypt goals still deliberately print plaintext.
 
 ## Upgrading from 4.x to 5.0.0
 
@@ -83,7 +96,6 @@ source.
 ### New in 5.0.0, nothing to do
 
 - `jasypt.encryptor.reset-logging-system`, see [Logging system reset](#logging-system-reset).
-- `jasypt.encryptor.early`, see [Early property-source wrapping](#early-property-source-wrapping).
 - Java 25 is supported.
 - A bean that re-installs `SLF4JBridgeHandler` to get `java.util.logging` output back after startup is no longer needed.
 
@@ -115,7 +127,7 @@ Use one of the following 3 methods (briefly explained above):
     <dependency>
             <groupId>com.github.ulisesbocchio</groupId>
             <artifactId>jasypt-spring-boot-starter</artifactId>
-            <version>5.0.0</version>
+            <version>6.0.0</version>
     </dependency>
 	```
 2. IF you don't use `@SpringBootApplication` or `@EnableAutoConfiguration` Auto Configuration annotations then add this dependency to your project:
@@ -124,7 +136,7 @@ Use one of the following 3 methods (briefly explained above):
     <dependency>
             <groupId>com.github.ulisesbocchio</groupId>
             <artifactId>jasypt-spring-boot</artifactId>
-            <version>5.0.0</version>
+            <version>6.0.0</version>
     </dependency>
 	```
 
@@ -291,11 +303,15 @@ The default algorithm, `PBEWITHHMACSHA512ANDAES_256`, is AES-256 in CBC mode wit
 
 With `provider-name` and `provider-class-name` left at `null` the JVM picks the security provider, which is `SunJCE` for the default algorithm.
 
-The last four properties are not encryptor settings. `skip-property-sources` is described in [Filter out `PropertySource` classes from being introspected](#filter-out-propertysource-classes-from-being-introspected), `reset-logging-system` in [Logging system reset](#logging-system-reset), and `early` in [Early property-source wrapping](#early-property-source-wrapping). Every property of the library is listed in the [Configuration properties reference](#configuration-properties-reference).
+`proxy-property-sources`, `skip-property-sources` and `reset-logging-system` control integration rather than cryptography.
+`skip-property-sources` is described in [Filter out `PropertySource` classes from being introspected](#filter-out-propertysource-classes-from-being-introspected),
+`reset-logging-system` in [Logging system reset](#logging-system-reset), and the additional `early` setting in
+[Early property-source wrapping](#early-property-source-wrapping). Every property is listed in the
+[Configuration properties reference](#configuration-properties-reference).
 
 `jasypt.encryptor.proxy-property-sources` tells `jasypt-spring-boot` how property values are intercepted for decryption. The default value, `false`, uses custom wrapper implementations of `PropertySource`, `EnumerablePropertySource`, and `MapPropertySource`. With `true` the interception mechanism uses CGLib proxies on each specific `PropertySource` implementation.
 
-Proxy mode is supported in the current `5.0.1-SNAPSHOT` development version, including Spring Boot 4.2 web startup and
+Proxy mode is supported in 6.0.0, including Spring Boot 4.2 web startup and
 relaxed environment-variable binding. On released 5.0.0, keep the default: proxy mode fails at startup with
 `IllegalArgumentException: object is not an instance of declaring class` when Spring Boot reads the proxied property sources.
 
@@ -510,7 +526,7 @@ configuration, including dotted names such as `jasypt.encryptor.password` and en
 while adding another pattern, use (in a `.properties` file, where a backslash is written twice):
 
 ```properties
-jasypt.encryptor.property.filter.exclude-names=^jasypt\\.encryptor\\..*
+jasypt.encryptor.property.filter.exclude-names=(?i)^jasypt[._]encryptor[._].*,^internal\\..*
 ```
 
 ### Provide a custom `EncryptablePropertyFilter`
@@ -562,9 +578,8 @@ public static final List<String> EVENT_CLASS_NAMES = Arrays.asList(
             "org.springframework.boot.web.server.servlet.context.ServletWebServerInitializedEvent"
     );
 ```
-A class that is not on the class path is ignored. The first two events belong to Spring Cloud. The third name is where
-`ServletWebServerInitializedEvent` was in Spring Boot 3; Spring Boot 4 has the class in
-`org.springframework.boot.web.server.servlet.context`, so on Spring Boot 4 that entry matches nothing.
+A class that is not on the class path is ignored. The first two events belong to Spring Cloud; the third is
+Spring Boot 4's servlet web-server initialization event.
 
 Should you need to register extra events that you would like to trigger an encrypted cache invalidation you can add them
 using the following property (separate by comma if more than one needed):
@@ -628,7 +643,7 @@ To use the plugin, just add the following to your pom.xml:
     <plugin>
       <groupId>com.github.ulisesbocchio</groupId>
       <artifactId>jasypt-maven-plugin</artifactId>
-      <version>5.0.0</version>
+      <version>6.0.0</version>
     </plugin>
   </plugins>
 </build>
@@ -677,8 +692,10 @@ regular.property=example
 
 The file name and location can be customised.
 
-A placeholder ends at the first `)`, so a value that contains `)` needs another prefix and suffix
-(`-Djasypt.plugin.decrypt.prefix`, `-Djasypt.plugin.decrypt.suffix`). That, the file encoding
+A placeholder ends at the first `)`. For a value containing `)`, use another prefix and suffix
+(`-Djasypt.plugin.decrypt.prefix`, `-Djasypt.plugin.decrypt.suffix`) or a UTF-8 Base64 plaintext marker:
+`DEC(base64:YWFhKWJiYg==)` encrypts `aaa)bbb`. Base64 is encoding, not protection; protect the plaintext file.
+These options, the file encoding
 (`-Djasypt.plugin.encoding`, UTF-8 unless the project says otherwise) and more options are described in the
 [plugin's README](jasypt-maven-plugin/README.md).
 
@@ -755,7 +772,7 @@ This will always default to the last major version where the configuration chang
           <td>5 (default), 4 or 3</td><td>The rest of your current configuration, with 1000 key obtention iterations unless <code>jasypt.encryptor.key-obtention-iterations</code> is set, and for AES-GCM with a password the format written before 6.0.0. See <a href="#upgrading-encrypted-values-to-60">Upgrading encrypted values to 6.0</a></td>
       </tr>
       <tr>
-          <td>2</td><td><code>PBEWithMD5AndDES</code>, 1000 key obtention iterations, no IV generator. Before 5.0.0 this was the default</td>
+          <td>2</td><td><code>PBEWithMD5AndDES</code>, 1000 key obtention iterations, no IV generator. This was the 2.x default</td>
       </tr>
   </table>
 
@@ -816,6 +833,11 @@ mvn jasypt:upgrade -Djasypt.plugin.path=file:server/src/test/resources/applicati
 ## Asymmetric Encryption
 `jasypt-spring-boot:2.1.1` introduces a new feature to encrypt/decrypt properties using asymmetric encryption with a pair of private/public keys
 in DER or PEM formats.
+
+For long values, set `jasypt.encryptor.asymmetric-hybrid=true`: a fresh AES-128 key encrypts the value with
+AES-GCM and is wrapped with RSA using `asymmetric-algorithm`. Decryption recognizes the hybrid envelope automatically
+and also reads existing raw-RSA values. Both sides must use the same RSA transformation. The default remains raw RSA;
+the hybrid option is not a change to the AES-256-GCM mode described below.
 
 ### Config Properties
 
@@ -1008,11 +1030,11 @@ public StringEncryptor stringEncryptor() {
 Alternatively, you can use a password to encrypt/decrypt properties using AES 256-GCM. The key is derived from the
 password with PBKDF2, a salt and a number of iterations. These are the properties you need to/can set:
 ```properties
-jasypt.encryptor.gcm-secret-key-password="chupacabras"
-#Optional, defaults to "600000"
-jasypt.encryptor.key-obtention-iterations="600000"
+jasypt.encryptor.gcm-secret-key-password=chupacabras
+#Optional, defaults to 600000
+jasypt.encryptor.key-obtention-iterations=600000
 #Optional, defaults to a random salt. If provided, specify 16 bytes in base64 format
-jasypt.encryptor.gcm-secret-key-salt="HrqoFr44GtkAhhYN+jP8Ag=="
+jasypt.encryptor.gcm-secret-key-salt=HrqoFr44GtkAhhYN+jP8Ag==
 #Optional, defaults to PBKDF2WithHmacSHA256
 jasypt.encryptor.gcm-secret-key-algorithm=PBKDF2WithHmacSHA256
 ```
@@ -1074,7 +1096,8 @@ You can use the [Maven Plugin](#maven-plugin) or follow a similar strategy as ex
 Version 6.0.0 changes how a password is turned into a key, to fix
 [CVE-2026-9370](https://nvd.nist.gov/vuln/detail/CVE-2026-9370). Values encrypted with a key
 (`gcm-secret-key-string`, `gcm-secret-key-location`) or with asymmetric encryption are not affected. Values encrypted
-with a password by an earlier version are, unless you already set the number of iterations yourself:
+with a password by an earlier version need the settings below. Explicitly pinning the old iteration count preserves
+PBE compatibility, but password-based AES-GCM also needs its legacy-format opt-in:
 
 <table border="1">
       <tr>
@@ -1205,6 +1228,7 @@ All properties of the library, as bound by `JasyptEncryptorConfigurationProperti
 | `jasypt.encryptor.gcm-secret-key-password` | - | Password to derive the AES 256-GCM key from |
 | `jasypt.encryptor.gcm-secret-key-salt` | - | Base64 salt used with `gcm-secret-key-password` |
 | `jasypt.encryptor.gcm-secret-key-algorithm` | `PBKDF2WithHmacSHA256` | Algorithm used with `gcm-secret-key-password` |
+| `jasypt.encryptor.gcm-legacy-decryption` | `false` | Temporarily allow pre-6.0 password-based AES-GCM values during migration |
 | `jasypt.encryptor.bean` | `jasyptStringEncryptor` | Name of a [custom `StringEncryptor` bean](#customEncryptor) |
 | `jasypt.encryptor.property.prefix` | `ENC(` | Prefix of an encrypted value |
 | `jasypt.encryptor.property.suffix` | `)` | Suffix of an encrypted value |
@@ -1224,6 +1248,20 @@ All properties of the library, as bound by `JasyptEncryptorConfigurationProperti
 
 When more than one kind of key is configured, `jasypt.encryptor.password` wins, then the asymmetric keys, then the AES
 256-GCM settings. `key-obtention-iterations` and `iv-generator-classname` also apply to AES 256-GCM.
+
+## Runtime reflection hints
+
+The library registers Spring AOT reflection hints for the built-in salt/IV generators and Jasypt normalization
+classes. These hints cover configuration-driven construction; applications using custom generators, providers,
+or resources may need their own hints. Validate your application's native executable separately.
+
+## Randomness and security providers
+
+The default salt and IV generators use the platform's `new SecureRandom()` selection rather than requesting
+`SHA1PRNG`. This lets the configured JCA provider choose its default random implementation. It is not FIPS
+certification: approved algorithms, provider configuration, and application deployment remain your responsibility.
+AES-GCM accepts `provider-name` or `provider-class-name`, including a provider configured as a plugin dependency.
+Base64 AES key files may include line breaks.
 
 
 [//]: # (## Flattr)

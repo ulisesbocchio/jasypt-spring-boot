@@ -5,6 +5,9 @@ import org.jasypt.encryption.StringEncryptor;
 import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 import org.jasypt.properties.EncryptableProperties;
 
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.function.Function;
@@ -157,7 +160,7 @@ public class EncryptionService {
      */
     public String encrypt(final String input, String encryptPrefix, String encryptSuffix, String decryptPrefix, String decryptSuffix) {
         return replaceAll(input, firstSuffixPattern(decryptPrefix, decryptSuffix), encryptPrefix, encryptSuffix,
-                value -> encryptor.encrypt(decodePlaintext(value)));
+                this::encryptValue);
     }
 
     private static String decodePlaintext(String value) {
@@ -165,8 +168,12 @@ public class EncryptionService {
             return value;
         }
         try {
-            return new String(Base64.getDecoder().decode(value.substring("base64:".length())), StandardCharsets.UTF_8);
-        } catch (IllegalArgumentException e) {
+            return StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(Base64.getDecoder().decode(value.substring("base64:".length()))))
+                    .toString();
+        } catch (IllegalArgumentException | CharacterCodingException e) {
             throw new IllegalArgumentException("Invalid base64 plaintext marker", e);
         }
     }
@@ -178,7 +185,7 @@ public class EncryptionService {
      * @return encrypted value
      */
     public String encryptValue(String value) {
-        return encryptor.encrypt(value);
+        return encryptor.encrypt(decodePlaintext(value));
     }
 
     /**

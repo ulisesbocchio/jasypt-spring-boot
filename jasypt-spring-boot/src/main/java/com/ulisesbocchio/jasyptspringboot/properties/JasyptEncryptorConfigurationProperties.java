@@ -256,7 +256,7 @@ public class JasyptEncryptorConfigurationProperties {
     /**
      * Specify a 16 byte salt as a base64 String to derive the key from the master password when using GCM encryption.
      * When not set, a random salt is generated. Either way the salt is stored in each encrypted value, so it is not
-     * needed to decrypt values written by version 5.0 or later.
+     * needed to decrypt values written by version 6.0 or later.
      *
      * @see com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMStringEncryptor
      * @see SimpleGCMConfig#getSecretKeySalt()

@@ -134,10 +134,13 @@ jobs:
           MAVEN_GPG_PASSPHRASE: ${{ secrets.OSSRH_GPG_SECRET_KEY_PASSWORD }}
           VERSION: ${{ steps.release.outputs.version }}
           TAG: ${{ steps.release.outputs.tag }}
-        run: >
-          mvn --batch-mode release:prepare
-          -DdryRun="$DRY_RUN" -DreleaseVersion="$VERSION" -Dtag="$TAG"
-          -Darguments="-Prelease"
+        run: |
+          attribution=$(printf '\n\nCo-Authored-By: Warp <agent@warp.dev>')
+          mvn --batch-mode release:prepare \
+          -DdryRun="$DRY_RUN" -DreleaseVersion="$VERSION" -Dtag="$TAG" \
+          -Darguments="-Prelease -Dinvoker.offline=true" \
+          -DscmReleaseCommitComment="[maven-release-plugin] prepare release @{releaseLabel}$attribution" \
+          -DscmDevelopmentCommitComment="[maven-release-plugin] prepare for next development iteration$attribution"
       # Builds the tag and uploads it. The tests already passed in the step above on the same commit, so they are not
       # run again: a failure here would leave a tag with nothing published.
       - name: Publish package

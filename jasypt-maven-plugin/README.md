@@ -24,7 +24,7 @@ Add the plugin to your `pom.xml`:
     <plugin>
       <groupId>com.github.ulisesbocchio</groupId>
       <artifactId>jasypt-maven-plugin</artifactId>
-      <version>5.0.0</version>
+      <version>6.0.0</version>
     </plugin>
   </plugins>
 </build>
@@ -64,8 +64,8 @@ not have to exist.
 | `jasypt.encryptor.pool-size` | Encryptor pool size | `1` |
 | `jasypt.encryptor.provider-name` | Security provider name | none (the JVM picks the provider) |
 | `jasypt.encryptor.provider-class-name` | Security provider class, see [Using Another Security Provider](#using-another-security-provider-bouncy-castle) | none |
-| `jasypt.encryptor.salt-generator-classname` | Salt generator class | `org.jasypt.salt.RandomSaltGenerator` |
-| `jasypt.encryptor.iv-generator-classname` | IV generator class | `org.jasypt.iv.RandomIvGenerator` |
+| `jasypt.encryptor.salt-generator-classname` | Salt generator class | `com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomSaltGenerator` |
+| `jasypt.encryptor.iv-generator-classname` | IV generator class | `com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomIvGenerator` |
 | `jasypt.encryptor.string-output-type` | Output encoding | `base64` |
 
 The defaults are those of jasypt-spring-boot 6.0.0. To read values written with 5.0.x defaults, use the `upgrade`
@@ -142,7 +142,10 @@ password=DEC(base64:YWFhKWJiYg==)
 ```
 
 The plugin decodes the `base64:` marker before encrypting, so this encrypts `aaa)bbb`. The marker is supported for
-`jasypt:encrypt` and `jasypt:encrypt-value`; invalid Base64 is rejected.
+`jasypt:encrypt` and `jasypt:encrypt-value`; invalid Base64 or malformed UTF-8 is rejected before writing.
+The decoded text is not decoded a second time. For literal text beginning with `base64:`, Base64-encode the whole
+literal string and use the marker once. Decryption and re-encryption of existing ciphertext do not interpret markers.
+Base64 is only encoding: the marked plaintext still needs protection.
 
 ### decrypt
 
@@ -325,7 +328,7 @@ both the plugin and the application read them.
 
 ## Logging and sensitive values
 
-The current development version does not echo input values in the plugin's conversion logs. DEBUG messages identify a
+Version 6.0.0 does not echo input values in the plugin's conversion logs. DEBUG messages identify a
 simple property key and line number when available, otherwise only the line. `encrypt-value` prints its encrypted result
 without echoing the input. `decrypt` and `decrypt-value` intentionally print plaintext as their result; protect that output.
 
@@ -334,7 +337,7 @@ hide command-line properties. Verbose Maven diagnostics can expose arguments sup
 Do not use real secrets in debug reproductions or assume this logging cleanup makes command-line arguments private.
 
 Placeholder boundaries are unchanged: the first suffix still ends a placeholder. For plaintext containing `)`, use
-non-colliding custom delimiters as documented above.
+non-colliding custom delimiters or the Base64 plaintext marker as documented above.
 
 ## Troubleshooting
 

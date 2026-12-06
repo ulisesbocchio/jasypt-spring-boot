@@ -175,6 +175,11 @@ public class AsymmetricCryptography {
         if (isHybrid(msg)) {
             return decryptHybrid(msg, key);
         }
+        return decryptRsa(msg, key);
+    }
+
+    @SneakyThrows
+    private byte[] decryptRsa(byte[] msg, PrivateKey key) {
         final Cipher cipher = Cipher.getInstance(algorithm);
         cipher.init(Cipher.DECRYPT_MODE, key);
         return cipher.doFinal(msg);
@@ -186,7 +191,8 @@ public class AsymmetricCryptography {
         format.position(HYBRID_HEADER.length);
         int encryptedKeyLength = format.getInt();
         int ivLength = format.getInt();
-        if (encryptedKeyLength <= 0 || ivLength != HYBRID_IV_LENGTH || format.remaining() <= encryptedKeyLength + ivLength) {
+        if (encryptedKeyLength <= 0 || ivLength != HYBRID_IV_LENGTH
+                || (long) encryptedKeyLength + ivLength + HYBRID_TAG_LENGTH / Byte.SIZE > format.remaining()) {
             throw new IllegalArgumentException("Invalid hybrid asymmetric ciphertext");
         }
         byte[] encryptedKey = new byte[encryptedKeyLength];
@@ -196,7 +202,7 @@ public class AsymmetricCryptography {
         byte[] encryptedMessage = new byte[format.remaining()];
         format.get(encryptedMessage);
 
-        SecretKey secretKey = new SecretKeySpec(decrypt(encryptedKey, key), "AES");
+        SecretKey secretKey = new SecretKeySpec(decryptRsa(encryptedKey, key), "AES");
         Cipher aes = Cipher.getInstance("AES/GCM/NoPadding");
         aes.init(Cipher.DECRYPT_MODE, secretKey, new GCMParameterSpec(HYBRID_TAG_LENGTH, iv));
         return aes.doFinal(encryptedMessage);

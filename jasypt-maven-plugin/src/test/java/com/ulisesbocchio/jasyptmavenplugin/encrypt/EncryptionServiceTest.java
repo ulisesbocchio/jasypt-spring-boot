@@ -162,6 +162,27 @@ class EncryptionServiceTest {
                 .hasMessage("Invalid base64 plaintext marker");
     }
 
+    @Test
+    void singleValueDecodesTheMarkerExactlyOnce() {
+        assertThat(service.encryptValue("base64:YWFhKWJiYg==")).isEqualTo(encryptor.encrypt("aaa)bbb"));
+        assertThat(service.encryptValue("base64:YmFzZTY0OllRPT0=")).isEqualTo(encryptor.encrypt("base64:YQ=="));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/w==", "wyg=", "4oI="})
+    void markerRejectsMalformedUtf8(String encoded) {
+        assertThatThrownBy(() -> service.encryptValue("base64:" + encoded))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Invalid base64 plaintext marker");
+        assertThatThrownBy(() -> encrypt("password=DEC(base64:" + encoded + ")\n"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Invalid base64 plaintext marker");
+    }
+
+    @Test
+    void reencryptDoesNotDecodeMarkersInExistingPlaintext() {
+        String input = enc("base64:YWFhKWJiYg==");
+        assertThat(service.reencrypt(input, service, "ENC(", ")")).isEqualTo(input);
+    }
+
     /**
      * The whole of 4.0.4's placeholder handling, copied from its EncryptionService, as the reference for what
      * <code>encrypt</code> and <code>decrypt</code> have to produce.

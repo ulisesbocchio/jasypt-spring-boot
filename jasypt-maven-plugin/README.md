@@ -135,6 +135,15 @@ The prefixes and suffixes of all goals can be changed with `jasypt.plugin.encryp
 `jasypt.plugin.decrypt.prefix` and `jasypt.plugin.decrypt.suffix`. If you change the encrypt prefix or suffix, configure
 your application with the same `jasypt.encryptor.property.prefix` and `jasypt.encryptor.property.suffix`.
 
+Alternatively, encode the plaintext as Base64 so the encoded value cannot contain the default suffix:
+
+```properties
+password=DEC(base64:YWFhKWJiYg==)
+```
+
+The plugin decodes the `base64:` marker before encrypting, so this encrypts `aaa)bbb`. The marker is supported for
+`jasypt:encrypt` and `jasypt:encrypt-value`; invalid Base64 is rejected.
+
 ### decrypt
 
 Decrypts properties marked with `ENC(...)` and displays the result (does not modify files).

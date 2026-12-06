@@ -36,6 +36,14 @@ class ValueMojosTest extends MojoTestSupport {
     }
 
     @Test
+    void encryptValueDecodesRawAndWrappedBase64Markers() throws Exception {
+        for (String value : List.of("base64:YWFhKWJiYg==", "DEC(base64:YWFhKWJiYg==)")) {
+            String log = execute(set(new EncryptValueMojo(), "value", value));
+            assertThat(encryptor.decrypt(TestEncryptors.encryptedValues(lastLine(log)).get(0))).isEqualTo("aaa)bbb");
+        }
+    }
+
+    @Test
     void encryptValueUsesTheConfiguredPrefixesAndSuffixes() throws Exception {
         EncryptValueMojo mojo = set(new EncryptValueMojo(), "value", "PLAIN[top secret]");
         set(mojo, "decryptPrefix", "PLAIN[");

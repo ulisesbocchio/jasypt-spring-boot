@@ -50,6 +50,17 @@ class EncryptMojoTest extends MojoTestSupport {
         assertThat(written).doesNotContain("DEC(").startsWith("mail:\n  username: ENC(").contains("  password: \"ENC(").contains("tokens: [ENC(");
     }
 
+    @Test
+    void malformedBase64Utf8LeavesTheEntireFileUntouched() throws Exception {
+        String original = "first=DEC(valid)\npassword=DEC(base64:/w==)\n";
+        Path file = file("application.properties", original);
+
+        assertThatThrownBy(() -> execute(mojoFor(file)))
+                .isInstanceOf(MojoExecutionException.class)
+                .hasMessageContaining("Invalid base64 plaintext marker");
+        assertThat(contents(file)).isEqualTo(original);
+    }
+
     /**
      * As in version 4.0.4: a value ends at the first suffix, so what follows the placeholder is not touched, also
      * when it contains the suffix.

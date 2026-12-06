@@ -12,8 +12,8 @@ This repository provides transparent decryption of Spring property sources, star
 ## Toolchain and compatibility
 - Maven multi-module build; use an installed Maven (`mvn`), not an assumed wrapper.
 - Java source/release baseline is 17. CI tests Java 17, 21, and 25 on Zulu and Temurin; a successful run on one JDK is not the full matrix.
-- At the time of writing, the parent is `5.0.1-SNAPSHOT`, built against Spring Boot `4.2.0`, Spring Cloud `2026.0.0`, and Jasypt `1.9.3`. Check the POM before relying on these versions.
-- The 5.x line targets Spring Boot 4; do not claim Boot 3 support. The 4.x line serves Boot 3.5.
+- The 6.x line builds against Spring Boot `4.2.0`, Spring Cloud `2026.0.0`, and Jasypt `1.9.3`. Check the POM for the exact project version.
+- The 5.x and 6.x lines target Spring Boot 4; do not claim Boot 3 support. The 4.x line serves Boot 3.5.
 - Use BOM-managed dependencies and existing test utilities. Preserve Java 17 compatibility and the explicit annotation-processor configuration for newer JDKs.
 
 ## Repository map
@@ -50,6 +50,7 @@ Both repositories are integral to library validation. Library unit tests alone a
 - `encrypt`, `reencrypt`, and `upgrade` can modify input files. `decrypt` prints rather than rewriting the file; `load` populates Maven project properties.
 - File encoding follows `jasypt.plugin.encoding` / project source encoding with a UTF-8 fallback. Preserve strict decoding failures and no-op behavior that avoids needless rewrites.
 - Preserve literal delimiter escaping, multiline handling, and the existing first-closing-suffix behavior. Change parsing only with explicit scope, regression tests, and documentation.
+- Encryption accepts a `base64:` UTF-8 plaintext marker, decoded once; malformed encoding must fail before writing. Do not interpret markers when decrypting or re-encrypting existing ciphertext.
 - Keep the plugin context lightweight and isolated from the application's `spring.main.*` and `logging.*`. Do not add logback/log4j implementations.
 
 ## Build and validation

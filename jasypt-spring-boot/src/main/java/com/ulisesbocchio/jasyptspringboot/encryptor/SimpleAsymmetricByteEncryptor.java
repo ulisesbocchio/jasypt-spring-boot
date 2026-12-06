@@ -19,6 +19,7 @@ public class SimpleAsymmetricByteEncryptor implements ByteEncryptor {
     private final AsymmetricCryptography crypto;
     private final Singleton<PublicKey> publicKey;
     private final Singleton<PrivateKey> privateKey;
+    private final boolean hybrid;
 
     /**
      * <p>Constructor for SimpleAsymmetricByteEncryptor.</p>
@@ -27,6 +28,7 @@ public class SimpleAsymmetricByteEncryptor implements ByteEncryptor {
      */
     public SimpleAsymmetricByteEncryptor(SimpleAsymmetricConfig config) {
         crypto = new AsymmetricCryptography(config.getResourceLoader(), config.getAlgorithm());
+        hybrid = config.isHybrid();
         privateKey = Singleton.fromLazy(crypto::getPrivateKey, config::loadPrivateKeyResource, config::getPrivateKeyFormat);
         publicKey = Singleton.fromLazy(crypto::getPublicKey, config::loadPublicKeyResource, config::getPublicKeyFormat);
     }
@@ -34,7 +36,9 @@ public class SimpleAsymmetricByteEncryptor implements ByteEncryptor {
     /** {@inheritDoc} */
     @Override
     public byte[] encrypt(byte[] message) {
-        return this.crypto.encrypt(message, publicKey.get());
+        return hybrid
+                ? this.crypto.encryptHybrid(message, publicKey.get())
+                : this.crypto.encrypt(message, publicKey.get());
     }
 
     /** {@inheritDoc} */

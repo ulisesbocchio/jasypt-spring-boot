@@ -102,6 +102,29 @@ public class StringEncryptorBuilderTest {
     }
 
     @Test
+    public void asymmetricHybridEncryptionSupportsValuesLongerThanRsaLimitAndKeepsRawDecryptCompatibility() throws Exception {
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        KeyPair keys = generator.generateKeyPair();
+        String longMessage = "x".repeat(1024);
+        StringEncryptor hybrid = build(properties -> {
+            properties.setPrivateKeyString(Base64.getEncoder().encodeToString(keys.getPrivate().getEncoded()));
+            properties.setPublicKeyString(Base64.getEncoder().encodeToString(keys.getPublic().getEncoded()));
+            properties.setAsymmetricHybrid(true);
+        });
+        StringEncryptor raw = build(properties -> {
+            properties.setPrivateKeyString(Base64.getEncoder().encodeToString(keys.getPrivate().getEncoded()));
+            properties.setPublicKeyString(Base64.getEncoder().encodeToString(keys.getPublic().getEncoded()));
+        });
+
+        String encrypted = hybrid.encrypt(longMessage);
+        String rawEncrypted = raw.encrypt(MESSAGE);
+
+        assertEquals(longMessage, hybrid.decrypt(encrypted));
+        assertEquals(MESSAGE, hybrid.decrypt(rawEncrypted));
+    }
+
+    @Test
     public void legacySettingsBindFromTheEnvironment() {
         StandardEnvironment environment = new StandardEnvironment();
         environment.getPropertySources().addFirst(new MapPropertySource("test", Map.of(

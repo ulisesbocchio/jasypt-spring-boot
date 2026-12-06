@@ -832,6 +832,9 @@ The following are the configuration properties you can use to config asymmetric 
       <tr>
           <td>jasypt.encryptor.asymmetric-algorithm</td><td>RSA</td><td>JCA cipher transformation, for example RSA/ECB/PKCS1Padding</td>
       </tr>
+      <tr>
+          <td>jasypt.encryptor.asymmetric-hybrid</td><td>false</td><td>Use a versioned RSA-wrapped AES-GCM format for long values</td>
+      </tr>
   </table>
   
   You should either use `private-key-string` or `private-key-location`, the String format takes precedence if set.
@@ -1182,6 +1185,7 @@ All properties of the library, as bound by `JasyptEncryptorConfigurationProperti
 | `jasypt.encryptor.public-key-location` | - | Location of the public key, as a Spring resource |
 | `jasypt.encryptor.public-key-format` | `DER` | `DER` or `PEM` |
 | `jasypt.encryptor.asymmetric-algorithm` | `RSA` | JCA cipher transformation for asymmetric encryption |
+| `jasypt.encryptor.asymmetric-hybrid` | `false` | Use versioned RSA-wrapped AES-GCM encryption for long values |
 | `jasypt.encryptor.gcm-secret-key-string` | - | Base64 key for [AES 256-GCM](#aes-256-gcm-encryption) |
 | `jasypt.encryptor.gcm-secret-key-location` | - | Location of the base64 key, as a Spring resource |
 | `jasypt.encryptor.gcm-secret-key-password` | - | Password to derive the AES 256-GCM key from |

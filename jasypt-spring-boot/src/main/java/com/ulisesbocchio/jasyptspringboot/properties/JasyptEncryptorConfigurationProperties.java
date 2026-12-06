@@ -106,6 +106,12 @@ public class JasyptEncryptorConfigurationProperties {
     private String asymmetricAlgorithm = "RSA";
 
     /**
+     * Whether asymmetric encryption should use the versioned RSA-wrapped AES-GCM format for values longer than RSA
+     * can encrypt directly. Existing raw-RSA ciphertext remains decryptable.
+     */
+    private boolean asymmetricHybrid = false;
+
+    /**
      * Number of hashing iterations used to derive the encryption key from the password. When not set, the default
      * depends on the hash the algorithm uses: {@code 210000} for algorithms based on HMAC-SHA512, such as the default
      * {@code PBEWITHHMACSHA512ANDAES_256}, and {@code 600000} otherwise, which includes AES-GCM with a password. Versions

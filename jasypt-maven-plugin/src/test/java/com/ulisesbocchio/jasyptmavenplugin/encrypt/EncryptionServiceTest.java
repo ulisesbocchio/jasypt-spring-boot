@@ -149,6 +149,19 @@ class EncryptionServiceTest {
         assertThat(service.encrypt("password=DEC[[aaa)bbb]]\n", "ENC(", ")", "DEC[[", "]]")).isEqualTo("password=" + enc("aaa)bbb") + "\n");
     }
 
+    @Test
+    void base64PlaintextMarkerAllowsAValueToContainTheSuffix() {
+        assertThat(encrypt("password=DEC(base64:YWFhKWJiYg==)\n"))
+                .isEqualTo("password=" + enc("aaa)bbb") + "\n");
+    }
+
+    @Test
+    void invalidBase64PlaintextMarkerFailsClearly() {
+        assertThatThrownBy(() -> encrypt("password=DEC(base64:not-base64)\n"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Invalid base64 plaintext marker");
+    }
+
     /**
      * The whole of 4.0.4's placeholder handling, copied from its EncryptionService, as the reference for what
      * <code>encrypt</code> and <code>decrypt</code> have to produce.

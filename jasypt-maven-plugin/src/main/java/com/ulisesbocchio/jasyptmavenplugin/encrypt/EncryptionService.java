@@ -5,6 +5,8 @@ import org.jasypt.encryption.StringEncryptor;
 import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 import org.jasypt.properties.EncryptableProperties;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -154,7 +156,19 @@ public class EncryptionService {
      * @param decryptSuffix a {@link java.lang.String} object
      */
     public String encrypt(final String input, String encryptPrefix, String encryptSuffix, String decryptPrefix, String decryptSuffix) {
-        return replaceAll(input, firstSuffixPattern(decryptPrefix, decryptSuffix), encryptPrefix, encryptSuffix, encryptor::encrypt);
+        return replaceAll(input, firstSuffixPattern(decryptPrefix, decryptSuffix), encryptPrefix, encryptSuffix,
+                value -> encryptor.encrypt(decodePlaintext(value)));
+    }
+
+    private static String decodePlaintext(String value) {
+        if (!value.startsWith("base64:")) {
+            return value;
+        }
+        try {
+            return new String(Base64.getDecoder().decode(value.substring("base64:".length())), StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Invalid base64 plaintext marker", e);
+        }
     }
 
     /**

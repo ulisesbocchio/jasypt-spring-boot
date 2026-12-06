@@ -101,6 +101,7 @@ public class StringEncryptorBuilder {
         config.setPublicKey(get(configProps::getPublicKeyString, propertyPrefix + ".public-key-string", null));
         config.setPublicKeyLocation(get(configProps::getPublicKeyLocation, propertyPrefix + ".public-key-location", null));
         config.setPublicKeyFormat(get(configProps::getPublicKeyFormat, propertyPrefix + ".public-key-format", AsymmetricCryptography.KeyFormat.DER));
+        config.setAlgorithm(get(configProps::getAsymmetricAlgorithm, propertyPrefix + ".asymmetric-algorithm", "RSA"));
         return new SimpleAsymmetricStringEncryptor(config);
     }
 

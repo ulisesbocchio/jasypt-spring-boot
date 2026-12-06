@@ -39,6 +39,7 @@ public class SimpleAsymmetricConfig {
     private ResourceLoader resourceLoader = new DefaultResourceLoader();
     private KeyFormat privateKeyFormat = KeyFormat.DER;
     private KeyFormat publicKeyFormat = KeyFormat.DER;
+    private String algorithm = "RSA";
 
     private Resource loadResource(Resource asResource, String asString, String asLocation, KeyFormat format, String type) {
         return Optional.ofNullable(asResource)

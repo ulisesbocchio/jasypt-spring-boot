@@ -26,7 +26,7 @@ public class SimpleAsymmetricByteEncryptor implements ByteEncryptor {
      * @param config a {@link com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricConfig} object
      */
     public SimpleAsymmetricByteEncryptor(SimpleAsymmetricConfig config) {
-        crypto = new AsymmetricCryptography(config.getResourceLoader());
+        crypto = new AsymmetricCryptography(config.getResourceLoader(), config.getAlgorithm());
         privateKey = Singleton.fromLazy(crypto::getPrivateKey, config::loadPrivateKeyResource, config::getPrivateKeyFormat);
         publicKey = Singleton.fromLazy(crypto::getPublicKey, config::loadPublicKeyResource, config::getPublicKeyFormat);
     }

@@ -27,6 +27,7 @@ public class AsymmetricCryptography {
     private static final String PRIVATE_KEY_FOOTER = "-----END PRIVATE KEY-----";
     private static final String PUBLIC_KEY_FOOTER = "-----END PUBLIC KEY-----";
     private final ResourceLoader resourceLoader;
+    private final String algorithm;
 
     /**
      * <p>Constructor for AsymmetricCryptography.</p>
@@ -34,7 +35,12 @@ public class AsymmetricCryptography {
      * @param resourceLoader a {@link org.springframework.core.io.ResourceLoader} object
      */
     public AsymmetricCryptography(ResourceLoader resourceLoader) {
+        this(resourceLoader, "RSA");
+    }
+
+    public AsymmetricCryptography(ResourceLoader resourceLoader, String algorithm) {
         this.resourceLoader = resourceLoader;
+        this.algorithm = algorithm;
     }
 
     @SneakyThrows
@@ -120,7 +126,7 @@ public class AsymmetricCryptography {
      */
     @SneakyThrows
     public byte[] encrypt(byte[] msg, PublicKey key) {
-        final Cipher cipher = Cipher.getInstance("RSA");
+        final Cipher cipher = Cipher.getInstance(algorithm);
         cipher.init(Cipher.ENCRYPT_MODE, key);
         return cipher.doFinal(msg);
     }
@@ -134,7 +140,7 @@ public class AsymmetricCryptography {
      */
     @SneakyThrows
     public byte[] decrypt(byte[] msg, PrivateKey key) {
-        final Cipher cipher = Cipher.getInstance("RSA");
+        final Cipher cipher = Cipher.getInstance(algorithm);
         cipher.init(Cipher.DECRYPT_MODE, key);
         return cipher.doFinal(msg);
     }

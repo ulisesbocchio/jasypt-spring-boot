@@ -39,10 +39,10 @@ import org.springframework.core.env.PropertySource;
  *         <td>jasypt.encryptor.providerName</td><td>False</td><td>SunJCE</td>
  *     </tr>
  *     <tr>
- *         <td>jasypt.encryptor.saltGeneratorClassname</td><td>False</td><td>org.jasypt.salt.RandomSaltGenerator</td>
+ *         <td>jasypt.encryptor.saltGeneratorClassname</td><td>False</td><td>com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomSaltGenerator</td>
  *     </tr>
  *     <tr>
- *         <td>jasypt.encryptor.ivGeneratorClassname</td><td>False</td><td>org.jasypt.iv.RandomIvGenerator</td>
+ *         <td>jasypt.encryptor.ivGeneratorClassname</td><td>False</td><td>com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomIvGenerator</td>
  *     </tr>
  *     <tr>
  *         <td>jasypt.encryptor.stringOutputType</td><td>False</td><td>base64</td>

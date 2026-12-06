@@ -3,6 +3,7 @@ package com.ulisesbocchio.jasyptspringboot.properties;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -12,6 +13,16 @@ public class JasyptEncryptorConfigurationPropertiesTest {
     public void resetLoggingSystemDefaultsToTrue() {
         assertTrue(new JasyptEncryptorConfigurationProperties().isResetLoggingSystem());
         assertTrue(JasyptEncryptorConfigurationProperties.bindConfigProps(new MockEnvironment()).isResetLoggingSystem());
+    }
+
+    @Test
+    public void randomGeneratorsUsePlatformSecureRandomByDefault() {
+        JasyptEncryptorConfigurationProperties properties = new JasyptEncryptorConfigurationProperties();
+
+        assertEquals("com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomSaltGenerator",
+                properties.getSaltGeneratorClassname());
+        assertEquals("com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomIvGenerator",
+                properties.getIvGeneratorClassname());
     }
 
     @Test

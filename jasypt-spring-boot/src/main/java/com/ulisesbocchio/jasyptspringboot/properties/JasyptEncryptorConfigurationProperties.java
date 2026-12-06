@@ -142,21 +142,21 @@ public class JasyptEncryptorConfigurationProperties {
 
     /**
      * A {@link org.jasypt.salt.SaltGenerator} implementation to be used by the encryptor. Default Value is
-     * {@code "org.jasypt.salt.RandomSaltGenerator"}.
+     * {@code "com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomSaltGenerator"}.
      *
      * @see org.jasypt.encryption.pbe.PBEStringEncryptor
      * @see org.jasypt.encryption.pbe.config.StringPBEConfig#getSaltGenerator()
      */
-    private String saltGeneratorClassname = "org.jasypt.salt.RandomSaltGenerator";
+    private String saltGeneratorClassname = "com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomSaltGenerator";
 
     /**
      * A {@link org.jasypt.iv.IvGenerator} implementation to be used by the encryptor. Default Value is
-     * {@code "org.jasypt.iv.RandomIvGenerator"}.
+     * {@code "com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomIvGenerator"}.
      *
      * @see org.jasypt.encryption.pbe.PBEStringEncryptor
      * @see org.jasypt.encryption.pbe.config.StringPBEConfig#getIvGenerator()
      */
-    private String ivGeneratorClassname = "org.jasypt.iv.RandomIvGenerator";
+    private String ivGeneratorClassname = "com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomIvGenerator";
 
     /**
      * Specify the form in which String output will be encoded. {@code "base64"} or {@code "hexadecimal"}. Default Value

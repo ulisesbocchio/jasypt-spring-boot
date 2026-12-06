@@ -12,6 +12,8 @@ import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.StandardEnvironment;
 
 import java.nio.ByteBuffer;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
 import java.util.Base64;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -83,6 +85,20 @@ public class StringEncryptorBuilderTest {
         assertNull(properties.getKeyObtentionIterations());
         assertNull(properties.getKeyObtentionIterationsInt());
         assertFalse(properties.getGcmLegacyDecryption());
+    }
+
+    @Test
+    public void asymmetricAlgorithmCanSpecifyAFullCipherTransformation() throws Exception {
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        KeyPair keys = generator.generateKeyPair();
+        StringEncryptor encryptor = build(properties -> {
+            properties.setPrivateKeyString(Base64.getEncoder().encodeToString(keys.getPrivate().getEncoded()));
+            properties.setPublicKeyString(Base64.getEncoder().encodeToString(keys.getPublic().getEncoded()));
+            properties.setAsymmetricAlgorithm("RSA/ECB/PKCS1Padding");
+        });
+
+        assertEquals(MESSAGE, encryptor.decrypt(encryptor.encrypt(MESSAGE)));
     }
 
     @Test

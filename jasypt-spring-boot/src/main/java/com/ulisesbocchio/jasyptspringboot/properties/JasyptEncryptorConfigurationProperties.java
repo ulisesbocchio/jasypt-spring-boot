@@ -100,6 +100,12 @@ public class JasyptEncryptorConfigurationProperties {
     private String algorithm = "PBEWITHHMACSHA512ANDAES_256";
 
     /**
+     * Cipher transformation for asymmetric encryption. Defaults to {@code RSA}, preserving the historical provider
+     * default. A full transformation such as {@code RSA/ECB/PKCS1Padding} can be supplied for portability.
+     */
+    private String asymmetricAlgorithm = "RSA";
+
+    /**
      * Number of hashing iterations used to derive the encryption key from the password. When not set, the default
      * depends on the hash the algorithm uses: {@code 210000} for algorithms based on HMAC-SHA512, such as the default
      * {@code PBEWITHHMACSHA512ANDAES_256}, and {@code 600000} otherwise, which includes AES-GCM with a password. Versions

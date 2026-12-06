@@ -83,6 +83,7 @@ source.
 ### New in 5.0.0, nothing to do
 
 - `jasypt.encryptor.reset-logging-system`, see [Logging system reset](#logging-system-reset).
+- `jasypt.encryptor.early`, see [Early property-source wrapping](#early-property-source-wrapping).
 - Java 25 is supported.
 - A bean that re-installs `SLF4JBridgeHandler` to get `java.util.logging` output back after startup is no longer needed.
 
@@ -290,13 +291,26 @@ The default algorithm, `PBEWITHHMACSHA512ANDAES_256`, is AES-256 in CBC mode wit
 
 With `provider-name` and `provider-class-name` left at `null` the JVM picks the security provider, which is `SunJCE` for the default algorithm.
 
-The last three properties are not encryptor settings. `skip-property-sources` is described in [Filter out `PropertySource` classes from being introspected](#filter-out-propertysource-classes-from-being-introspected) and `reset-logging-system` in [Logging system reset](#logging-system-reset). Every property of the library is listed in the [Configuration properties reference](#configuration-properties-reference).
+The last four properties are not encryptor settings. `skip-property-sources` is described in [Filter out `PropertySource` classes from being introspected](#filter-out-propertysource-classes-from-being-introspected), `reset-logging-system` in [Logging system reset](#logging-system-reset), and `early` in [Early property-source wrapping](#early-property-source-wrapping). Every property of the library is listed in the [Configuration properties reference](#configuration-properties-reference).
 
 `jasypt.encryptor.proxy-property-sources` tells `jasypt-spring-boot` how property values are intercepted for decryption. The default value, `false`, uses custom wrapper implementations of `PropertySource`, `EnumerablePropertySource`, and `MapPropertySource`. With `true` the interception mechanism uses CGLib proxies on each specific `PropertySource` implementation.
 
 Proxy mode is supported in the current `5.0.1-SNAPSHOT` development version, including Spring Boot 4.2 web startup and
 relaxed environment-variable binding. On released 5.0.0, keep the default: proxy mode fails at startup with
 `IllegalArgumentException: object is not an instance of declaring class` when Spring Boot reads the proxied property sources.
+
+## <a name="early-property-source-wrapping"></a>Early property-source wrapping
+
+Most applications should use the default lifecycle. If an integration reads encrypted values from a
+`BeanDefinitionRegistryPostProcessor`, before the normal Jasypt `BeanFactoryPostProcessor` runs, opt in with:
+
+```properties
+jasypt.encryptor.early=true
+```
+
+This wraps the property sources during Spring Boot environment preparation, before bean definition post-processors run.
+The early phase uses the built-in encryptor, detector, filter, and resolver; custom Jasypt beans cannot be relied on there.
+Use this only for integrations that require the earlier lifecycle, and keep `false` (the default) otherwise.
 
 ## <a name="customEncryptor"></a>Use you own Custom Encryptor
 For custom configuration of the encryptor and the source of the encryptor password you can always define your own StringEncryptor bean in your Spring Context, and the default encryptor will be ignored. For instance:
@@ -1205,6 +1219,7 @@ All properties of the library, as bound by `JasyptEncryptorConfigurationProperti
 | `jasypt.encryptor.skip-property-sources` | empty | `PropertySource` classes that are not wrapped |
 | `jasypt.encryptor.refreshed-event-classes` | empty | Extra events that clear the cache of decrypted values |
 | `jasypt.encryptor.reset-logging-system` | `true` | See [Logging system reset](#logging-system-reset) |
+| `jasypt.encryptor.early` | `false` | Wrap property sources during environment preparation for integrations that read them before bean factory post-processing |
 | `jasypt.encryptor.bootstrap` | `true` | Starter only: enables encryptable properties in a Spring Cloud bootstrap context |
 
 When more than one kind of key is configured, `jasypt.encryptor.password` wins, then the asymmetric keys, then the AES

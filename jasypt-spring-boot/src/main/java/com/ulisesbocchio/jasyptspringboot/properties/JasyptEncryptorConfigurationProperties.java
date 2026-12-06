@@ -297,6 +297,13 @@ public class JasyptEncryptorConfigurationProperties {
      */
     private boolean resetLoggingSystem = true;
 
+    /**
+     * Whether to wrap property sources during Spring Boot environment preparation, before bean definition post-processors run.
+     * This is an opt-in integration for clients that read encrypted values from a {@code BeanDefinitionRegistryPostProcessor}.
+     * It uses the built-in encryptor, detector, filter, and resolver; custom beans must not be relied on in this phase.
+     */
+    private boolean early = false;
+
     @NestedConfigurationProperty
     private PropertyConfigurationProperties property = new PropertyConfigurationProperties();
 

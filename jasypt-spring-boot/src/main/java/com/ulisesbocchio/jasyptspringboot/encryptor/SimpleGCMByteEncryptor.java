@@ -20,12 +20,15 @@ import javax.crypto.spec.SecretKeySpec;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.security.Provider;
 import java.security.SecureRandom;
 import java.security.spec.KeySpec;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * AES-GCM encryptor that takes its key from a base64 encoded key or derives it from a password.
@@ -64,6 +67,7 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
     private final Singleton<KeySource> keySource;
     private final String algorithm;
     private final Singleton<IvGenerator> ivGenerator;
+    private final Supplier<Cipher> cipherSupplier;
 
     /** {@inheritDoc} */
     @SneakyThrows
@@ -91,7 +95,7 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
     private byte[] encrypt(SecretKey key, byte[] header, byte[] message) throws GeneralSecurityException {
         byte[] iv = this.ivGenerator.get().generateIv(GCM_IV_LENGTH);
 
-        Cipher cipher = Cipher.getInstance(this.algorithm);
+        Cipher cipher = cipherSupplier.get();
         cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_LENGTH, iv));
         if (header.length > 0) {
             cipher.updateAAD(header);
@@ -106,7 +110,7 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
     }
 
     private byte[] decrypt(SecretKey key, byte[] encryptedMessage, int headerLength) throws GeneralSecurityException {
-        Cipher cipher = Cipher.getInstance(this.algorithm);
+        Cipher cipher = cipherSupplier.get();
         cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_LENGTH, encryptedMessage, headerLength, GCM_IV_LENGTH));
         if (headerLength > 0) {
             cipher.updateAAD(encryptedMessage, 0, headerLength);
@@ -256,6 +260,27 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
         this.keySource = Singleton.from(this::loadKeySource, config);
         this.ivGenerator = Singleton.from(config::getActualIvGenerator);
         this.algorithm = config.getAlgorithm();
+        this.cipherSupplier = config.getActualProvider()
+                .<Supplier<Cipher>>map(provider -> () -> instantiateCipher(provider))
+                .orElseGet(() -> Optional.ofNullable(config.getProviderName())
+                        .filter(name -> !name.trim().isEmpty())
+                        .<Supplier<Cipher>>map(name -> () -> instantiateCipher(name))
+                        .orElseGet(() -> this::instantiateCipher));
+    }
+
+    @SneakyThrows
+    private Cipher instantiateCipher(Provider provider) {
+        return Cipher.getInstance(algorithm, provider);
+    }
+
+    @SneakyThrows
+    private Cipher instantiateCipher(String providerName) {
+        return Cipher.getInstance(algorithm, providerName);
+    }
+
+    @SneakyThrows
+    private Cipher instantiateCipher() {
+        return Cipher.getInstance(algorithm);
     }
 
     /** Either a key that was given as such, or the means to derive keys from a password. */

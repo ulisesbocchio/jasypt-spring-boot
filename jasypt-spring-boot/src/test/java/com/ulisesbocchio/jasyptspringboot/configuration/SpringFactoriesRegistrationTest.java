@@ -30,6 +30,7 @@ class SpringFactoriesRegistrationTest {
 
         assertThat(processors).hasAtLeastOneElementOfType(EncryptableLoggingEnvironmentListener.class);
         assertThat(processors).hasAtLeastOneElementOfType(EncryptableSystemEnvironmentPropertySourceWrapperGetSourceWrapperEnvironmentListener.class);
+        assertThat(processors).hasAtLeastOneElementOfType(EarlyEncryptablePropertySourcesEnvironmentPostProcessor.class);
     }
 
     @Test

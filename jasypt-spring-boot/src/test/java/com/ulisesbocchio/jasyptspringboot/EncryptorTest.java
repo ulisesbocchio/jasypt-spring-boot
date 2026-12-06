@@ -13,6 +13,7 @@ import org.springframework.util.FileCopyUtils;
 
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.security.NoSuchProviderException;
 import java.security.Provider;
 import java.security.SecureRandom;
 import java.security.Security;
@@ -26,6 +27,7 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 public class EncryptorTest {
 
@@ -323,6 +325,27 @@ public class EncryptorTest {
         final String ciphertext = encryptor.encrypt(message);
 
         assertEquals(message, encryptor.decrypt(ciphertext));
+    }
+
+    @Test
+    public void test_GcmKeyEncryptor_withProviderName() {
+        final String message = "This is the secret message... BOOHOOO!";
+        SimpleGCMConfig config = new SimpleGCMConfig();
+        config.setSecretKey(gcmKey);
+        config.setProviderName("SunJCE");
+        SimpleGCMStringEncryptor encryptor = new SimpleGCMStringEncryptor(config);
+
+        assertEquals(message, encryptor.decrypt(encryptor.encrypt(message)));
+    }
+
+    @Test
+    public void test_GcmKeyEncryptor_withUnknownProviderName() {
+        SimpleGCMConfig config = new SimpleGCMConfig();
+        config.setSecretKey(gcmKey);
+        config.setProviderName("unknown-provider");
+        SimpleGCMStringEncryptor encryptor = new SimpleGCMStringEncryptor(config);
+
+        assertThrows(NoSuchProviderException.class, () -> encryptor.encrypt("message"));
     }
 
     @Test

@@ -13,6 +13,7 @@ import org.springframework.core.io.ResourceLoader;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.security.Provider;
 import java.util.Optional;
 
 /**
@@ -51,6 +52,8 @@ public class SimpleGCMConfig {
     private SaltGenerator saltGenerator = null;
     private IvGenerator ivGenerator = null;
     private String ivGeneratorClassName = "com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomIvGenerator";
+    private String providerName;
+    private String providerClassName;
 
     private Resource loadResource(Resource asResource, String asString, String asLocation) {
         return Optional.ofNullable(asResource)
@@ -107,6 +110,17 @@ public class SimpleGCMConfig {
      */
     public SaltGenerator getLegacySecretKeySaltGenerator() {
         return Optional.ofNullable(getConfiguredSaltGenerator()).orElseGet(ZeroSaltGenerator::new);
+    }
+
+    @SneakyThrows
+    private Provider instantiateProvider(String className) {
+        return (Provider) Class.forName(className).getDeclaredConstructor().newInstance();
+    }
+
+    public Optional<Provider> getActualProvider() {
+        return Optional.ofNullable(providerClassName)
+                .filter(name -> !name.trim().isEmpty())
+                .map(this::instantiateProvider);
     }
 
     @SneakyThrows

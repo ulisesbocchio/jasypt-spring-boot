@@ -127,7 +127,7 @@ Use one of the following 3 methods (briefly explained above):
     <dependency>
             <groupId>com.github.ulisesbocchio</groupId>
             <artifactId>jasypt-spring-boot-starter</artifactId>
-            <version>6.0.0</version>
+            <version>6.1.0</version>
     </dependency>
 	```
 2. IF you don't use `@SpringBootApplication` or `@EnableAutoConfiguration` Auto Configuration annotations then add this dependency to your project:
@@ -667,7 +667,7 @@ For environments without Maven, the `jasypt-cli` module produces an executable j
 encryption configuration and placeholder behavior as the plugin:
 
 ```bash
-java -jar jasypt-cli-6.0.0.jar encrypt \
+java -jar jasypt-cli-6.1.0.jar encrypt \
   --file ./config/application.properties \
   --password "the password"
 ```
@@ -676,7 +676,7 @@ The CLI supports `encrypt`, `decrypt`, `encrypt-value`, `decrypt-value`, `reencr
 updates the file in place; file decryption prints the decrypted content without changing the file. Use `--config` to
 load a Spring configuration location, `--algorithm` and `--password` for direct encryptor settings, and `--encoding`
 for a non-UTF-8 file.
-Run `java -jar jasypt-cli-6.0.0.jar --help` for the complete option list. The password may be supplied through a
+Run `java -jar jasypt-cli-6.1.0.jar --help` for the complete option list. The password may be supplied through a
 configuration file instead of the command line.
 
 ### Encryption

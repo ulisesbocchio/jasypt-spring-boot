@@ -661,6 +661,24 @@ bean then this will not be picked up.
 
 In general, it is recommended to just rely on the secure default configuration.
 
+### Standalone CLI
+
+For environments without Maven, the `jasypt-cli` module produces an executable jar with the same Spring Boot
+encryption configuration and placeholder behavior as the plugin:
+
+```bash
+java -jar jasypt-cli-6.0.0.jar encrypt \
+  --file ./config/application.properties \
+  --password "the password"
+```
+
+The CLI supports `encrypt`, `decrypt`, `encrypt-value`, `decrypt-value`, `reencrypt`, and `upgrade`. File encryption
+updates the file in place; file decryption prints the decrypted content without changing the file. Use `--config` to
+load a Spring configuration location, `--algorithm` and `--password` for direct encryptor settings, and `--encoding`
+for a non-UTF-8 file.
+Run `java -jar jasypt-cli-6.0.0.jar --help` for the complete option list. The password may be supplied through a
+configuration file instead of the command line.
+
 ### Encryption
 
 To encrypt a single value run:

@@ -23,6 +23,7 @@
         <module>jasypt-spring-boot</module>
         <module>jasypt-spring-boot-starter</module>
         <module>jasypt-maven-plugin</module>
+        <module>jasypt-cli</module>
     </modules>
 
     <issueManagement>

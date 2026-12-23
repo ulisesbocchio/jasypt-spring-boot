@@ -23,7 +23,7 @@ import java.util.stream.Collectors;
  *     Maven has discarded the plugin's class loader.</li>
  * </ul>
  */
-class PluginApplicationBuilder extends SpringApplicationBuilder {
+public class PluginApplicationBuilder extends SpringApplicationBuilder {
 
     @Override
     protected SpringApplication createSpringApplication(ResourceLoader resourceLoader, Class<?>... sources) {

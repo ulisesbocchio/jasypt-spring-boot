@@ -24,7 +24,7 @@ Add the plugin to your `pom.xml`:
     <plugin>
       <groupId>com.github.ulisesbocchio</groupId>
       <artifactId>jasypt-maven-plugin</artifactId>
-      <version>6.1.0</version>
+      <version>6.1.1</version>
     </plugin>
   </plugins>
 </build>

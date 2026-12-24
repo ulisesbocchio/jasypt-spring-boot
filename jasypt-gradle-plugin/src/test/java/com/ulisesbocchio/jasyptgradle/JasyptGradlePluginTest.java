@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -51,9 +52,14 @@ class JasyptGradlePluginTest {
         List<File> pluginClasspath = Arrays.stream(System.getProperty("java.class.path").split(File.pathSeparator))
                 .map(File::new)
                 .toList();
-        return GradleRunner.create()
+        GradleRunner runner = GradleRunner.create()
                 .withGradleVersion("8.10")
                 .withProjectDir(projectDir.toFile())
                 .withPluginClasspath(pluginClasspath);
+        String testKitJavaHome = System.getenv("GRADLE_TESTKIT_JAVA_HOME");
+        if (testKitJavaHome != null && !testKitJavaHome.isBlank()) {
+            runner = runner.withEnvironment(Map.of("JAVA_HOME", testKitJavaHome));
+        }
+        return runner;
     }
 }

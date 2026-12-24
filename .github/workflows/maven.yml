@@ -33,6 +33,25 @@ jobs:
         # Downloads should be rare now that the Maven repository is cached, so log each one.
         show-download-progress: true
 
+    - name: Preserve Java 25 for Maven
+      if: matrix.java == '25'
+      run: echo "BUILD_JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+
+    - name: Set up Java 17 for Gradle TestKit
+      if: matrix.java == '25'
+      uses: actions/setup-java@v6
+      with:
+        distribution: ${{ matrix.distribution }}
+        java-version: '17'
+        # Gradle 8.10 does not support running on Java 25.
+        show-download-progress: true
+
+    - name: Configure Gradle TestKit Java
+      if: matrix.java == '25'
+      run: |
+        echo "GRADLE_TESTKIT_JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+        echo "JAVA_HOME=$BUILD_JAVA_HOME" >> "$GITHUB_ENV"
+
     # Test against the samples branch with the same name as this one when it exists, otherwise against master.
     # The samples repo is public, so neither the lookup nor the checkout needs a token and this also works
     # for forks and Dependabot.

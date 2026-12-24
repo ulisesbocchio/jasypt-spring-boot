@@ -52,7 +52,7 @@ public final class JasyptCli {
         }
     }
 
-    static int run(String[] args, PrintStream output, PrintStream error) {
+    public static int run(String[] args, PrintStream output, PrintStream error) {
         Arguments arguments = Arguments.parse(args);
         if (arguments.help()) {
             output.println(Arguments.usage());

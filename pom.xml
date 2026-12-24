@@ -24,6 +24,8 @@
         <module>jasypt-spring-boot-starter</module>
         <module>jasypt-maven-plugin</module>
         <module>jasypt-cli</module>
+        <module>jasypt-gradle-plugin</module>
+        <module>jasypt-gradle-plugin-marker</module>
     </modules>
 
     <issueManagement>

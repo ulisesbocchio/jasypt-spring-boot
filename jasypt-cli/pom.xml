@@ -38,6 +38,7 @@
                 <version>${spring.boot.version}</version>
                 <configuration>
                     <mainClass>com.ulisesbocchio.jasyptcli.JasyptCli</mainClass>
+                    <classifier>exec</classifier>
                 </configuration>
                 <executions>
                     <execution>

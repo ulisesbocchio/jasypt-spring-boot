@@ -3,6 +3,7 @@ package com.ulisesbocchio.jasyptgradle;
 import org.gradle.testkit.runner.GradleRunner;
 import org.gradle.testkit.runner.BuildResult;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
@@ -10,7 +11,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -20,6 +20,8 @@ class JasyptGradlePluginTest {
 
     @Test
     void encryptsAndDecryptsAConfiguredFile() throws Exception {
+        Assumptions.assumeTrue(Runtime.version().feature() < 25,
+                "Gradle 8.10 TestKit does not support running on Java 25");
         Files.writeString(projectDir.resolve("settings.gradle"), "rootProject.name = 'jasypt-fixture'\n");
         Files.writeString(projectDir.resolve("build.gradle"), """
                 plugins {
@@ -52,14 +54,9 @@ class JasyptGradlePluginTest {
         List<File> pluginClasspath = Arrays.stream(System.getProperty("java.class.path").split(File.pathSeparator))
                 .map(File::new)
                 .toList();
-        GradleRunner runner = GradleRunner.create()
+        return GradleRunner.create()
                 .withGradleVersion("8.10")
                 .withProjectDir(projectDir.toFile())
                 .withPluginClasspath(pluginClasspath);
-        String testKitJavaHome = System.getenv("GRADLE_TESTKIT_JAVA_HOME");
-        if (testKitJavaHome != null && !testKitJavaHome.isBlank()) {
-            runner = runner.withEnvironment(Map.of("JAVA_HOME", testKitJavaHome));
-        }
-        return runner;
     }
 }

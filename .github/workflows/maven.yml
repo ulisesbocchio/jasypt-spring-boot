@@ -38,6 +38,7 @@ jobs:
       run: echo "BUILD_JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
 
     - name: Set up Java 17 for Gradle TestKit
+      id: gradle_java
       if: matrix.java == '25'
       uses: actions/setup-java@v6
       with:
@@ -49,7 +50,7 @@ jobs:
     - name: Configure Gradle TestKit Java
       if: matrix.java == '25'
       run: |
-        echo "GRADLE_TESTKIT_JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+        echo "GRADLE_TESTKIT_JAVA_HOME=${{ steps.gradle_java.outputs.path }}" >> "$GITHUB_ENV"
         echo "JAVA_HOME=$BUILD_JAVA_HOME" >> "$GITHUB_ENV"
 
     # Test against the samples branch with the same name as this one when it exists, otherwise against master.

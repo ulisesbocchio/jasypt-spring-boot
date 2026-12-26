@@ -36,6 +36,13 @@ class ValueMojosTest extends MojoTestSupport {
     }
 
     @Test
+    void encryptValuePreservesAValueWithOnlyThePrefix() throws Exception {
+        String log = execute(set(new EncryptValueMojo(), "value", "DEC(abc"));
+
+        assertThat(encryptor.decrypt(TestEncryptors.encryptedValues(lastLine(log)).get(0))).isEqualTo("DEC(abc");
+    }
+
+    @Test
     void encryptValueDecodesRawAndWrappedBase64Markers() throws Exception {
         for (String value : List.of("base64:YWFhKWJiYg==", "DEC(base64:YWFhKWJiYg==)")) {
             String log = execute(set(new EncryptValueMojo(), "value", value));
@@ -64,6 +71,14 @@ class ValueMojosTest extends MojoTestSupport {
 
         assertThat(lastLine(wrapped)).isEqualTo("s3cret one");
         assertThat(lastLine(raw)).isEqualTo("s3cret two");
+    }
+
+    @Test
+    void decryptValueDoesNotStripAnUnclosedPrefix() {
+        assertThatThrownBy(() -> execute(set(new DecryptValueMojo(), "value", "ENC(")))
+                .isInstanceOf(MojoExecutionException.class)
+                .hasMessageContaining("Error Decrypting: could not decrypt")
+                .hasMessageNotContaining("Range");
     }
 
     @Test

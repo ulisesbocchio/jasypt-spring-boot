@@ -195,6 +195,9 @@ mvn jasypt:encrypt-value -Djasypt.encryptor.password="mypassword" -Djasypt.plugi
 **Parameters:**
 - `jasypt.plugin.value` - The value to encrypt (required)
 
+If the value starts with the configured plaintext prefix, it is unwrapped only when it
+also ends with the configured plaintext suffix; otherwise the value is encrypted unchanged.
+
 **Example:**
 ```bash
 mvn jasypt:encrypt-value -Djasypt.encryptor.password="mypassword" -Djasypt.plugin.value="mysecretpassword"
@@ -211,6 +214,9 @@ mvn jasypt:decrypt-value -Djasypt.encryptor.password="mypassword" -Djasypt.plugi
 
 **Parameters:**
 - `jasypt.plugin.value` - The encrypted value to decrypt (required)
+
+The encrypted prefix and suffix are removed only when both are present; an unclosed prefix
+is treated as part of the value.
 
 ### reencrypt
 

@@ -322,6 +322,9 @@ public final class JasyptCli {
                 return new Arguments("", Map.of(), true);
             }
             String command = args[0];
+            if (command.equals("-h") || command.equals("--help")) {
+                return new Arguments("", Map.of(), true);
+            }
             Map<String, String> options = new HashMap<>();
             boolean help = false;
             for (int i = 1; i < args.length; i++) {

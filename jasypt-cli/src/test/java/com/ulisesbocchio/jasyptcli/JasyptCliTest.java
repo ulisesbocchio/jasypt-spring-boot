@@ -76,4 +76,18 @@ class JasyptCliTest {
                 new PrintStream(decryptedOutput), System.err);
         assertThat(decryptedOutput.toString(StandardCharsets.UTF_8)).isEqualTo("secret=DEC(plain)\n");
     }
+
+    @Test
+    void printsUsageWhenHelpIsTheFirstArgument() {
+        for (String helpOption : new String[]{"-h", "--help"}) {
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+
+            int exitCode = JasyptCli.run(new String[]{helpOption},
+                    new PrintStream(output), System.err);
+
+            assertThat(exitCode).isZero();
+            assertThat(output.toString(StandardCharsets.UTF_8))
+                    .startsWith("Usage: java -jar jasypt-cli.jar");
+        }
+    }
 }

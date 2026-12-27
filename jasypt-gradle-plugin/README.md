@@ -61,7 +61,9 @@ extension property:
 `jasyptEncrypt` encrypts `DEC(...)` values without re-encrypting existing `ENC(...)` values. Ensure the selected
 password and settings match the existing ciphertext and the receiving application, or the file may require different
 passwords for different values. For rotation, back up the file and use `jasyptReencrypt` with the effective old
-password and settings, then verify the result with the receiving application.
+password and algorithm, then verify the result with the receiving application. The Gradle task does not expose
+other old-encryptor settings. For example, when the old key-obtention iteration count is nondefault, use the
+standalone CLI's `reencrypt` command with `--old-key-obtention-iterations`.
 
 ```groovy
 jasypt {

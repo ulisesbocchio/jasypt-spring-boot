@@ -11,7 +11,6 @@ import org.springframework.boot.WebApplicationType;
 import org.springframework.beans.BeanUtils;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.env.ConfigurableEnvironment;
-import org.springframework.core.env.MapPropertySource;
 
 import java.io.PrintStream;
 import java.io.IOException;
@@ -96,11 +95,8 @@ public final class JasyptCli {
 
         PluginApplicationBuilder builder = new PluginApplicationBuilder();
         if (password != null) {
-            // Environment-selected passwords are literal; legacy --password is resolved by Spring.
-            Object selectedPassword = arguments.has("password-env") ? new StringBuilder(password) : password;
-            builder.initializers(context -> context.getEnvironment().getPropertySources().addFirst(
-                    new MapPropertySource("jasyptCliPassword",
-                            Map.of("jasypt.encryptor.password", selectedPassword))));
+            properties.put(CliPasswordEnvironmentPostProcessor.PASSWORD_PROPERTY, password);
+            properties.put(CliPasswordEnvironmentPostProcessor.LITERAL_PROPERTY, arguments.has("password-env"));
         }
         try (ConfigurableApplicationContext context = builder
                 .sources(Application.class)

@@ -682,7 +682,8 @@ environment or secret manager and name that variable with `--password-env`. `ree
 `--old-password-env` for its previous password. Each environment-variable option is mutually exclusive with its
 matching legacy password option (`--password` or `--old-password`); those existing options remain supported.
 An explicitly selected `--password-env` or `--password` value takes precedence over Spring configuration, system
-properties, and other environment variables. Spring placeholders in legacy `--password` values are still resolved.
+properties, and other environment variables. Spring placeholders in legacy `--password` values are resolved against the
+loaded configuration before the override is applied; unresolved placeholders are rejected.
 Environment variables can still be inherited or inspected according to the operating system's process controls.
 
 **Important:** `--password-env` and `--old-password-env` use the environment value literally, including `${...}`.

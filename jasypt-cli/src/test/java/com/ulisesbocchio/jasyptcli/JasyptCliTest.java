@@ -262,6 +262,34 @@ class JasyptCliTest {
     }
 
     @Test
+    void legacyPasswordCanResolveTheConfiguredPasswordBeforeEarlyWrapping() throws Exception {
+        Path config = tempDir.resolve("self-referencing-legacy-password.properties");
+        Files.writeString(config, "jasypt.encryptor.password=config-password\n"
+                + "jasypt.encryptor.early=true\n", StandardCharsets.UTF_8);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        int exit = run(new String[]{"encrypt-value", "--config", config.toUri().toString(),
+                        "--password=${jasypt.encryptor.password}", "--value", "plain"},
+                output, new ByteArrayOutputStream(), Map.of());
+
+        assertThat(exit).isZero();
+        assertThat(decryptWithPassword(output, "config-password")).isEqualTo("plain");
+    }
+
+    @Test
+    void legacyPasswordRejectsUnresolvedPlaceholdersWithoutEchoingThem() {
+        String unresolved = "${missing.cli.password}";
+        ByteArrayOutputStream error = new ByteArrayOutputStream();
+
+        int exit = run(new String[]{"encrypt-value", "--password", unresolved, "--value", "plain"},
+                new ByteArrayOutputStream(), error, Map.of());
+
+        assertThat(exit).isNotZero();
+        assertThat(error.toString(StandardCharsets.UTF_8))
+                .contains("Unable to resolve --password placeholder")
+                .doesNotContain(unresolved);
+    }
+
+    @Test
     void configurationPasswordIsUsedWhenNoPasswordOptionIsProvided() throws Exception {
         Path config = tempDir.resolve("configured-password.properties");
         Files.writeString(config, "jasypt.encryptor.password=config-password\n", StandardCharsets.UTF_8);

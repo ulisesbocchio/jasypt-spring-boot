@@ -684,6 +684,14 @@ matching legacy password option (`--password` or `--old-password`); those existi
 An explicitly selected `--password-env` value takes precedence over Spring configuration, system properties, and
 other environment variables; the legacy `--password` retains its existing default-property precedence.
 Environment variables can still be inherited or inspected according to the operating system's process controls.
+
+**Important:** `--password-env` and `--old-password-env` use the environment value literally, including `${...}`.
+An ordinary Spring application may resolve `${...}` in its environment-supplied password while binding configuration,
+so its effective password can differ and it may be unable to decrypt CLI ciphertext. Avoid placeholder syntax in
+these passwords, or verify interoperability with the actual application before modifying files. Keep a backup before
+using an in-place operation. For `reencrypt`, `--old-password-env` must contain the **effective password used to
+create the existing ciphertext**, which may be the expanded value rather than the original environment string.
+
 Run the CLI with `--help` for the complete option list. A configuration file can also provide
 the current password.
 

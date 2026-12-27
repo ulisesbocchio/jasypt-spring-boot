@@ -1,11 +1,19 @@
 package com.ulisesbocchio.jasyptcli;
 
+import com.ulisesbocchio.jasyptmavenplugin.mojo.Application;
 import com.ulisesbocchio.jasyptspringboot.configuration.StringEncryptorBuilder;
 import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
+import org.jasypt.encryption.StringEncryptor;
+import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.api.parallel.Resources;
+import org.springframework.boot.Banner;
+import org.springframework.boot.WebApplicationType;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.core.env.SystemEnvironmentPropertySource;
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
@@ -75,6 +83,45 @@ class JasyptCliTest {
                 decryptedOutput, error, Map.of("CURRENT_SECRET", password));
         assertThat(decryptExit).isZero();
         assertThat(decryptedOutput.toString(StandardCharsets.UTF_8).trim()).isEqualTo("plain");
+    }
+
+    @Test
+    void springApplicationExpandsEnvironmentPasswordButCliUsesItLiterally() {
+        String password = "test-${cli.test.absent:fallback}";
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        int exit = run(new String[]{"encrypt-value", "--password-env", "CURRENT_SECRET", "--value", "plain"},
+                output, new ByteArrayOutputStream(), Map.of("CURRENT_SECRET", password));
+        assertThat(exit).isZero();
+        assertThat(decryptWithPassword(output, password)).isEqualTo("plain");
+
+        try (ConfigurableApplicationContext context = ordinaryApplication(password)) {
+            assertThat(JasyptEncryptorConfigurationProperties.bindConfigProps(context.getEnvironment()).getPassword())
+                    .isEqualTo("test-fallback");
+            String encrypted = output.toString(StandardCharsets.UTF_8).trim();
+            try {
+                String result = context.getBean(StringEncryptor.class).decrypt(encrypted.substring(4, encrypted.length() - 1));
+                assertThat(result).isNotEqualTo("plain");
+            } catch (EncryptionOperationNotPossibleException expected) {
+                // Wrong-password decryption can either fail or return a different value.
+            }
+        }
+    }
+
+    @Test
+    void springApplicationDecryptsCliCiphertextWithMatchingEnvironmentPassword() {
+        String password = "ordinary-test-password";
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        int exit = run(new String[]{"encrypt-value", "--password-env", "CURRENT_SECRET", "--value", "plain"},
+                output, new ByteArrayOutputStream(), Map.of("CURRENT_SECRET", password));
+        assertThat(exit).isZero();
+
+        try (ConfigurableApplicationContext context = ordinaryApplication(password)) {
+            assertThat(JasyptEncryptorConfigurationProperties.bindConfigProps(context.getEnvironment()).getPassword())
+                    .isEqualTo(password);
+            String encrypted = output.toString(StandardCharsets.UTF_8).trim();
+            assertThat(context.getBean(StringEncryptor.class).decrypt(encrypted.substring(4, encrypted.length() - 1)))
+                    .isEqualTo("plain");
+        }
     }
 
     @Test
@@ -427,6 +474,17 @@ class JasyptCliTest {
     private static int run(String[] args, ByteArrayOutputStream output, ByteArrayOutputStream error,
                            Map<String, String> environment) {
         return JasyptCli.run(args, new PrintStream(output), new PrintStream(error), environment);
+    }
+
+    private static ConfigurableApplicationContext ordinaryApplication(String password) {
+        return new SpringApplicationBuilder(Application.class)
+                .web(WebApplicationType.NONE)
+                .bannerMode(Banner.Mode.OFF)
+                .registerShutdownHook(false)
+                .initializers(context -> context.getEnvironment().getPropertySources().addFirst(
+                        new SystemEnvironmentPropertySource("cliTest-systemEnvironment",
+                                Map.of("JASYPT_ENCRYPTOR_PASSWORD", password))))
+                .run();
     }
 
     private static String decryptWithPassword(ByteArrayOutputStream output, String password) {

@@ -58,6 +58,11 @@ The default file is `src/main/resources/application.properties`. File encryption
 the content changes; decryption prints the result without modifying the file. Value operations use the `value`
 extension property:
 
+`jasyptEncrypt` encrypts `DEC(...)` values without re-encrypting existing `ENC(...)` values. Ensure the selected
+password and settings match the existing ciphertext and the receiving application, or the file may require different
+passwords for different values. For rotation, back up the file and use `jasyptReencrypt` with the effective old
+password and settings, then verify the result with the receiving application.
+
 ```groovy
 jasypt {
     password = 'the password'

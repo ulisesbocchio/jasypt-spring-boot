@@ -77,6 +77,39 @@ jobs:
       # and its cached file fallback, avoiding repeated remote metadata checks in every fixture.
       run: mvn -B verify -Dinvoker.offline=true --file pom.xml
 
+    - name: Verify Maven and Gradle plugin coverage ran
+      run: |
+        python3 - <<'PY'
+        import xml.etree.ElementTree as ET
+        from pathlib import Path
+
+        report = ET.parse("jasypt-gradle-plugin/target/surefire-reports/TEST-com.ulisesbocchio.jasyptgradle.JasyptGradlePluginTest.xml").getroot()
+        tests = int(report.attrib["tests"])
+        skipped = int(report.attrib["skipped"])
+        if tests < 5 or skipped:
+            raise SystemExit(f"Gradle TestKit coverage incomplete: {tests} tests, {skipped} skipped")
+        print(f"Gradle TestKit: {tests} tests, none skipped")
+
+        reports = Path("jasypt-maven-plugin/target/surefire-reports")
+        for suite in ("EncryptMojoTest", "DecryptMojoTest", "ValueMojosTest",
+                      "ReencryptMojoTest", "UpgradeMojoTest", "LoadMojoTest"):
+            path = reports / f"TEST-com.ulisesbocchio.jasyptmavenplugin.mojo.{suite}.xml"
+            report = ET.parse(path).getroot()
+            if int(report.attrib["tests"]) < 1 or int(report.attrib["skipped"]):
+                raise SystemExit(f"Maven plugin coverage incomplete: {suite}")
+
+        fixtures = {p.name for p in Path("jasypt-maven-plugin/src/it").iterdir()
+                    if p.is_dir() and (p / "invoker.properties").is_file()}
+        required = {"spring-boot-app", "value-goals", "reencrypt", "upgrade", "load", "no-project"}
+        if len(fixtures) < 16 or not required.issubset(fixtures):
+            raise SystemExit("Maven plugin integration fixtures are incomplete")
+        for fixture in fixtures:
+            path = Path("jasypt-maven-plugin/target/invoker-reports") / f"BUILD-{fixture}.xml"
+            if ET.parse(path).getroot().attrib.get("result") != "success":
+                raise SystemExit(f"Maven plugin integration fixture failed: {fixture}")
+        print(f"Maven plugin: 6 goal test suites and {len(fixtures)} integration fixtures passed")
+        PY
+
     - name: Install artifact locally
       run: mvn -B install -DskipTests -Dinvoker.skip=true --file pom.xml
 

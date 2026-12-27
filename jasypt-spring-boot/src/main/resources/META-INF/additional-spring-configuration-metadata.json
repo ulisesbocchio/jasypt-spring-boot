@@ -41,6 +41,19 @@
           "description": "leave the logging system as Spring Boot initialized it. Encrypted properties in the logging configuration are not decrypted."
         }
       ]
+    },
+    {
+      "name": "jasypt.encryptor.property.decrypt-embedded",
+      "values": [
+        {
+          "value": false,
+          "description": "decrypt only when the entire trimmed property value is wrapped with the configured prefix and suffix."
+        },
+        {
+          "value": true,
+          "description": "decrypt one or more prefix/suffix encrypted fragments embedded inside larger single-line or multi-line property values while preserving surrounding text and line breaks."
+        }
+      ]
     }
   ]
 }

@@ -52,4 +52,22 @@ public class DefaultPropertyDetector implements EncryptablePropertyDetector {
                 prefix.length(),
                 (property.length() - suffix.length()));
     }
+
+    /**
+     * Returns the configured prefix used to detect encrypted values.
+     *
+     * @return the prefix string
+     */
+    public String getPrefix() {
+        return prefix;
+    }
+
+    /**
+     * Returns the configured suffix used to detect encrypted values.
+     *
+     * @return the suffix string
+     */
+    public String getSuffix() {
+        return suffix;
+    }
 }

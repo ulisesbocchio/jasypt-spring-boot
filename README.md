@@ -441,6 +441,43 @@ jasypt:
       suffix: "]"
 ```
 
+### Decrypting Encrypted Fragments Inside Larger Values
+
+By default, `jasypt-spring-boot` decrypts a property only when its entire trimmed value is wrapped with the configured
+prefix and suffix (for example, `ENC(...)`). Some integrations—such as Redisson's `spring.redis.redisson.config`—accept
+an embedded YAML, JSON, or connection string as a single property value. To decrypt one or more encrypted fragments
+embedded inside larger single-line or multi-line property values while preserving surrounding text and line breaks,
+opt in with:
+
+```YAML
+jasypt:
+  encryptor:
+    property:
+      decrypt-embedded: true
+
+spring:
+  redis:
+    redisson:
+      config: |
+        singleServerConfig:
+          address: redis://localhost:6379
+          password: ENC(<ciphertext>)
+```
+
+Behavior and constraints when `jasypt.encryptor.property.decrypt-embedded=true`:
+
+* Whole-value properties (`ENC(...)`) continue to decrypt as before.
+* Each fragment starts at the configured `prefix` and ends at the first matching `suffix`, supporting multiple fragments
+  within a single-line or multi-line value.
+* Requires the default delimiter-based detector (`DefaultPropertyDetector`) with a non-empty `prefix` and a non-empty
+  `suffix`. Enabling `decrypt-embedded` with a custom `EncryptablePropertyDetector` bean or an empty `prefix`/`suffix`
+  fails with an `IllegalStateException`.
+* Unterminated fragments (missing closing suffix), empty fragments (`ENC()`), or fragments that fail decryption throw a
+  `DecryptionException` rather than silently returning ciphertext.
+* If an application also has properties containing literal text that resembles `ENC(...)`, either exclude those property
+  names with [Using Filters](#using-filters) (keeping the default `(?i)^jasypt[._]encryptor[._].*` exclusion) or choose
+  custom `prefix`/`suffix` delimiters that do not collide with literal text.
+
 ### Provide a Custom `EncryptablePropertyResolver`
 
 You can override the default implementation by providing a Bean of type `EncryptablePropertyResolver` with name `encryptablePropertyResolver` or if you wanna provide
@@ -1291,6 +1328,7 @@ All properties of the library, as bound by `JasyptEncryptorConfigurationProperti
 | `jasypt.encryptor.bean` | `jasyptStringEncryptor` | Name of a [custom `StringEncryptor` bean](#customEncryptor) |
 | `jasypt.encryptor.property.prefix` | `ENC(` | Prefix of an encrypted value |
 | `jasypt.encryptor.property.suffix` | `)` | Suffix of an encrypted value |
+| `jasypt.encryptor.property.decrypt-embedded` | `false` | Decrypt prefix/suffix encrypted fragments embedded inside larger single-line or multi-line property values |
 | `jasypt.encryptor.property.detector-bean` | `encryptablePropertyDetector` | Name of a custom `EncryptablePropertyDetector` bean |
 | `jasypt.encryptor.property.resolver-bean` | `encryptablePropertyResolver` | Name of a custom `EncryptablePropertyResolver` bean |
 | `jasypt.encryptor.property.filter-bean` | `encryptablePropertyFilter` | Name of a custom `EncryptablePropertyFilter` bean |

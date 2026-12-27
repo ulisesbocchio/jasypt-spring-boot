@@ -372,6 +372,15 @@ public class JasyptEncryptorConfigurationProperties {
          */
         private String suffix = ")";
 
+        /**
+         * Whether to decrypt encrypted fragments (such as {@code ENC(...)}) embedded within larger single-line or
+         * multi-line property values while preserving surrounding text and line breaks. Requires a delimiter-based
+         * {@link com.ulisesbocchio.jasyptspringboot.detector.DefaultPropertyDetector} with non-empty prefix and suffix.
+         * Default value is {@code false}, which decrypts only when the entire property value is wrapped by the
+         * configured detector.
+         */
+        private boolean decryptEmbedded = false;
+
         @NestedConfigurationProperty
         private FilterConfigurationProperties filter = new FilterConfigurationProperties();
 

@@ -5,6 +5,7 @@ import static java.util.Objects.requireNonNull;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyDetector;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyResolver;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySource;
+import com.ulisesbocchio.jasyptspringboot.detector.DefaultLazyPropertyDetector;
 import com.ulisesbocchio.jasyptspringboot.detector.DefaultPropertyDetector;
 import com.ulisesbocchio.jasyptspringboot.exception.DecryptionException;
 import org.jasypt.encryption.StringEncryptor;
@@ -15,6 +16,7 @@ import org.springframework.core.env.PropertySource;
 import org.springframework.util.PlaceholderResolutionException;
 
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * <p>DefaultPropertyResolver class.</p>
@@ -32,6 +34,7 @@ public class DefaultPropertyResolver implements EncryptablePropertyResolver {
     private final Environment environment;
     private final StringEncryptor encryptor;
     private final EncryptablePropertyDetector detector;
+    private final Supplier<Boolean> decryptEmbedded;
     private final ThreadLocal<Boolean> isResolving = ThreadLocal.withInitial(() -> false);
 
     /**
@@ -41,7 +44,7 @@ public class DefaultPropertyResolver implements EncryptablePropertyResolver {
      * @param environment a {@link org.springframework.core.env.Environment} object
      */
     public DefaultPropertyResolver(StringEncryptor encryptor, Environment environment) {
-        this(encryptor, new DefaultPropertyDetector(), environment);
+        this(encryptor, new DefaultPropertyDetector(), environment, () -> false);
     }
 
     /**
@@ -52,32 +55,150 @@ public class DefaultPropertyResolver implements EncryptablePropertyResolver {
      * @param environment a {@link org.springframework.core.env.Environment} object
      */
     public DefaultPropertyResolver(StringEncryptor encryptor, EncryptablePropertyDetector detector, Environment environment) {
+        this(encryptor, detector, environment, () -> false);
+    }
+
+    /**
+     * <p>Constructor for DefaultPropertyResolver.</p>
+     *
+     * @param encryptor a {@link org.jasypt.encryption.StringEncryptor} object
+     * @param detector a {@link com.ulisesbocchio.jasyptspringboot.EncryptablePropertyDetector} object
+     * @param environment a {@link org.springframework.core.env.Environment} object
+     * @param decryptEmbedded whether to decrypt encrypted fragments embedded in larger property values
+     */
+    public DefaultPropertyResolver(StringEncryptor encryptor, EncryptablePropertyDetector detector, Environment environment, boolean decryptEmbedded) {
+        this(encryptor, detector, environment, () -> decryptEmbedded);
+    }
+
+    /**
+     * <p>Constructor for DefaultPropertyResolver.</p>
+     *
+     * @param encryptor a {@link org.jasypt.encryption.StringEncryptor} object
+     * @param detector a {@link com.ulisesbocchio.jasyptspringboot.EncryptablePropertyDetector} object
+     * @param environment a {@link org.springframework.core.env.Environment} object
+     * @param decryptEmbedded supplier indicating whether to decrypt encrypted fragments embedded in larger property values
+     */
+    public DefaultPropertyResolver(StringEncryptor encryptor, EncryptablePropertyDetector detector, Environment environment, Supplier<Boolean> decryptEmbedded) {
         this.encryptor = requireNonNull(encryptor, "encryptor can't be null");
         this.detector = requireNonNull(detector, "detector can't be null");
         this.environment = requireNonNull(environment, "environment can't be null");
+        this.decryptEmbedded = requireNonNull(decryptEmbedded, "decryptEmbedded can't be null");
     }
 
     /** {@inheritDoc} */
     @Override
     public String resolvePropertyValue(String value) {
-        return Optional.ofNullable(value)
+        if (value == null) {
+            return null;
+        }
+        if (!Boolean.TRUE.equals(decryptEmbedded.get())) {
+            return resolveWholeValue(value);
+        }
+        DefaultPropertyDetector delimiterDetector = resolveDelimiterDetector();
+        String prefix = delimiterDetector.getPrefix();
+        String suffix = delimiterDetector.getSuffix();
+        if (prefix.isEmpty() || suffix.isEmpty()) {
+            throw new IllegalStateException("Embedded encrypted fragment decryption requires non-empty prefix and suffix");
+        }
+        String resolvedValue = resolvePlaceholders(value);
+        if (isSingleWholeValue(resolvedValue, prefix, suffix)) {
+            return decryptWholeValue(value, resolvedValue, delimiterDetector);
+        }
+        return resolveEmbeddedFragments(value, resolvedValue, prefix, suffix);
+    }
+
+    private String resolveWholeValue(String value) {
+        return Optional.of(value)
                 .map(this::resolvePlaceholders)
                 .filter(detector::isEncrypted)
-                .map(resolvedValue -> {
-                    try {
-                        String unwrappedProperty = detector.unwrapEncryptedValue(resolvedValue.trim());
-                        if (isResolving.get() && unwrappedProperty.contains("${")) {
-                            // Read again while one of its own placeholders is being resolved: leave it for the outer call.
-                            return value;
-                        }
-                        String resolvedProperty = resolvePlaceholders(unwrappedProperty);
-                        return encryptor.decrypt(resolvedProperty);
-                    } catch (EncryptionOperationNotPossibleException e) {
-                        throw new DecryptionException("Unable to decrypt property: " + value + " resolved to: " + resolvedValue + ". Decryption of Properties failed,  make sure encryption/decryption " +
-                                "passwords match", e);
-                    }
-                })
+                .map(resolvedValue -> decryptWholeValue(value, resolvedValue, detector))
                 .orElse(value);
+    }
+
+    private String decryptWholeValue(String originalValue, String resolvedValue, EncryptablePropertyDetector activeDetector) {
+        try {
+            String unwrappedProperty = activeDetector.unwrapEncryptedValue(resolvedValue.trim());
+            if (isResolving.get() && unwrappedProperty.contains("${")) {
+                // Read again while one of its own placeholders is being resolved: leave it for the outer call.
+                return originalValue;
+            }
+            String resolvedProperty = resolvePlaceholders(unwrappedProperty);
+            return encryptor.decrypt(resolvedProperty);
+        } catch (EncryptionOperationNotPossibleException e) {
+            throw new DecryptionException("Unable to decrypt property: " + originalValue + " resolved to: " + resolvedValue + ". Decryption of Properties failed,  make sure encryption/decryption " +
+                    "passwords match", e);
+        }
+    }
+
+    private DefaultPropertyDetector resolveDelimiterDetector() {
+        EncryptablePropertyDetector current = detector;
+        while (current instanceof DefaultLazyPropertyDetector) {
+            EncryptablePropertyDetector delegate = ((DefaultLazyPropertyDetector) current).getDelegate();
+            if (delegate == null || delegate == current) {
+                break;
+            }
+            current = delegate;
+        }
+        if (current instanceof DefaultPropertyDetector) {
+            return (DefaultPropertyDetector) current;
+        }
+        throw new IllegalStateException("Embedded encrypted fragment decryption requires DefaultPropertyDetector, "
+                + "but configured detector is " + current.getClass().getName()
+                + ". Configure jasypt.encryptor.property.prefix/suffix or provide a custom EncryptablePropertyResolver.");
+    }
+
+    private static boolean isSingleWholeValue(String resolvedValue, String prefix, String suffix) {
+        String trimmed = resolvedValue.trim();
+        if (trimmed.length() < prefix.length() + suffix.length()
+                || !trimmed.startsWith(prefix)
+                || !trimmed.endsWith(suffix)) {
+            return false;
+        }
+        int contentStart = prefix.length();
+        int firstSuffix = trimmed.indexOf(suffix, contentStart);
+        return firstSuffix == trimmed.length() - suffix.length()
+                && !trimmed.substring(contentStart, firstSuffix).trim().isEmpty();
+    }
+
+    private String resolveEmbeddedFragments(String originalValue, String resolvedValue, String prefix, String suffix) {
+        int firstPrefix = resolvedValue.indexOf(prefix);
+        if (firstPrefix < 0) {
+            return originalValue;
+        }
+        StringBuilder result = new StringBuilder(resolvedValue.length());
+        int cursor = 0;
+        int prefixIndex = firstPrefix;
+        while (prefixIndex >= 0) {
+            result.append(resolvedValue, cursor, prefixIndex);
+            int contentStart = prefixIndex + prefix.length();
+            int suffixIndex = resolvedValue.indexOf(suffix, contentStart);
+            if (suffixIndex < 0) {
+                throw new DecryptionException("Unable to decrypt property: unterminated encrypted fragment starting with '"
+                        + prefix + "' (missing closing '" + suffix + "')");
+            }
+            String unwrapped = resolvedValue.substring(contentStart, suffixIndex);
+            if (unwrapped.trim().isEmpty()) {
+                throw new DecryptionException("Unable to decrypt property: empty encrypted fragment '" + prefix + suffix + "'");
+            }
+            if (isResolving.get() && unwrapped.contains("${")) {
+                // Read again while one of its own placeholders is being resolved: leave it for the outer call.
+                return originalValue;
+            }
+            String resolvedFragment = resolvePlaceholders(unwrapped);
+            if (resolvedFragment.trim().isEmpty()) {
+                throw new DecryptionException("Unable to decrypt property: empty encrypted fragment '" + prefix + suffix + "'");
+            }
+            try {
+                result.append(encryptor.decrypt(resolvedFragment));
+            } catch (EncryptionOperationNotPossibleException e) {
+                throw new DecryptionException("Unable to decrypt embedded property fragment: " + prefix + resolvedFragment + suffix
+                        + ". Decryption of Properties failed, make sure encryption/decryption passwords match", e);
+            }
+            cursor = suffixIndex + suffix.length();
+            prefixIndex = resolvedValue.indexOf(prefix, cursor);
+        }
+        result.append(resolvedValue, cursor, resolvedValue.length());
+        return result.toString();
     }
 
     /** {@inheritDoc} */

@@ -44,8 +44,27 @@ public class JasyptEncryptorConfigurationPropertiesTest {
         assertTrue(bindResetLoggingSystem("jasypt.encryptor.reset-logging-system", "sometimes"));
     }
 
+    @Test
+    public void decryptEmbeddedDefaultsToFalse() {
+        assertFalse(new JasyptEncryptorConfigurationProperties().getProperty().isDecryptEmbedded());
+        assertFalse(JasyptEncryptorConfigurationProperties.bindConfigProps(new MockEnvironment()).getProperty().isDecryptEmbedded());
+    }
+
+    @Test
+    public void decryptEmbeddedBindsBooleanAndRelaxedNames() {
+        assertTrue(bindDecryptEmbedded("jasypt.encryptor.property.decrypt-embedded", "true"));
+        assertTrue(bindDecryptEmbedded("jasypt.encryptor.property.decryptEmbedded", "true"));
+        assertTrue(bindDecryptEmbedded("jasypt.encryptor.property.decrypt_embedded", "true"));
+        assertFalse(bindDecryptEmbedded("jasypt.encryptor.property.decrypt-embedded", "false"));
+    }
+
     private static boolean bindResetLoggingSystem(String name, String value) {
         MockEnvironment environment = new MockEnvironment().withProperty(name, value);
         return JasyptEncryptorConfigurationProperties.bindConfigProps(environment).isResetLoggingSystem();
+    }
+
+    private static boolean bindDecryptEmbedded(String name, String value) {
+        MockEnvironment environment = new MockEnvironment().withProperty(name, value);
+        return JasyptEncryptorConfigurationProperties.bindConfigProps(environment).getProperty().isDecryptEmbedded();
     }
 }

@@ -1,8 +1,12 @@
 package com.ulisesbocchio.jasyptspringboot.resolver;
 
+import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyDetector;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyFilter;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyResolver;
+import com.ulisesbocchio.jasyptspringboot.detector.DefaultLazyPropertyDetector;
 import com.ulisesbocchio.jasyptspringboot.detector.DefaultPropertyDetector;
+import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMConfig;
+import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMStringEncryptor;
 import com.ulisesbocchio.jasyptspringboot.exception.DecryptionException;
 import com.ulisesbocchio.jasyptspringboot.wrapper.EncryptableMapPropertySourceWrapper;
 import org.jasypt.encryption.StringEncryptor;
@@ -251,9 +255,301 @@ class DefaultPropertyResolverTest {
                 .isInstanceOf(NullPointerException.class).hasMessageContaining("detector");
         assertThatThrownBy(() -> new DefaultPropertyResolver(ENCRYPTOR, detector, null))
                 .isInstanceOf(NullPointerException.class).hasMessageContaining("environment");
+        assertThatThrownBy(() -> new DefaultPropertyResolver(ENCRYPTOR, detector, environment, null))
+                .isInstanceOf(NullPointerException.class).hasMessageContaining("decryptEmbedded");
+    }
+
+    // #333: embedded encrypted fragments
+
+    @Test
+    void embeddedFragmentsAreLeftUntouchedWhenFeatureIsDisabledByDefault() {
+        String config = "singleServerConfig:\n  address: redis://localhost:6379\n  password: ENC(enc:secret)\n";
+        assertThat(resolver(new MockEnvironment()).resolvePropertyValue(config)).isEqualTo(config);
+        assertThat(resolver(new MockEnvironment()).resolvePropertyValue("Use ENC(example) or ENC(unterminated")).isEqualTo("Use ENC(example) or ENC(unterminated");
+    }
+
+    @Test
+    void embeddedModePreservesWholeValueDecryptionAndTrimming() {
+        DefaultPropertyResolver resolver = embeddedResolver(new MockEnvironment());
+        assertThat(resolver.resolvePropertyValue("ENC(enc:secret)")).isEqualTo("secret");
+        assertThat(resolver.resolvePropertyValue("  ENC(enc:secret)  ")).isEqualTo("secret");
+    }
+
+    @Test
+    void embeddedModeDecryptsSingleAndMultipleFragmentsInSingleLine() {
+        DefaultPropertyResolver resolver = embeddedResolver(new MockEnvironment());
+        assertThat(resolver.resolvePropertyValue("jdbc:postgresql://localhost:5432/db?password=ENC(enc:pw1)"))
+                .isEqualTo("jdbc:postgresql://localhost:5432/db?password=pw1");
+        assertThat(resolver.resolvePropertyValue("jdbc:postgresql://localhost:5432/db?user=ENC(enc:u1)&password=ENC(enc:pw1)"))
+                .isEqualTo("jdbc:postgresql://localhost:5432/db?user=u1&password=pw1");
+        assertThat(resolver.resolvePropertyValue("ENC(enc:a)ENC(enc:b)")).isEqualTo("ab");
+        assertThat(resolver.resolvePropertyValue("ENC(enc:a) and ENC(enc:b)")).isEqualTo("a and b");
+        assertThat(resolver.resolvePropertyValue("ENC(enc:a) (trailing note)")).isEqualTo("a (trailing note)");
+        assertThat(resolver.resolvePropertyValue("fn(ENC(enc:a))")).isEqualTo("fn(a)");
+    }
+
+    @Test
+    void embeddedModeDecryptsMultipleFragmentsInMultilineStringsPreservingLineBreaks() {
+        DefaultPropertyResolver resolver = embeddedResolver(new MockEnvironment());
+
+        String unixYaml = "singleServerConfig:\n"
+                + "  address: redis://localhost:6379\n"
+                + "  username: ENC(enc:redis-user)\n"
+                + "  password: ENC(enc:redis-pass)\n";
+        assertThat(resolver.resolvePropertyValue(unixYaml))
+                .isEqualTo("singleServerConfig:\n"
+                        + "  address: redis://localhost:6379\n"
+                        + "  username: redis-user\n"
+                        + "  password: redis-pass\n");
+
+        String crlfYaml = "singleServerConfig:\r\n"
+                + "  address: redis://localhost:6379\r\n"
+                + "  password: ENC(enc:redis-pass)\r\n";
+        assertThat(resolver.resolvePropertyValue(crlfYaml))
+                .isEqualTo("singleServerConfig:\r\n"
+                        + "  address: redis://localhost:6379\r\n"
+                        + "  password: redis-pass\r\n");
+
+        String multiStartWithEnc = "ENC(enc:first)\nENC(enc:second)\n";
+        assertThat(resolver.resolvePropertyValue(multiStartWithEnc)).isEqualTo("first\nsecond\n");
+    }
+
+    @Test
+    void embeddedModeLeavesNullPlainTextAndUnencryptedPlaceholdersCompatible() {
+        Environment environment = mock(Environment.class);
+        DefaultPropertyResolver mockEnvResolver = embeddedResolver(environment);
+
+        assertThat(mockEnvResolver.resolvePropertyValue(null)).isNull();
+        assertThat(mockEnvResolver.resolvePropertyValue("plain\nmultiline\ntext")).isEqualTo("plain\nmultiline\ntext");
+        verifyNoInteractions(environment);
+
+        MockEnvironment placeholderEnv = new MockEnvironment().withProperty("greeting", "hello");
+        assertThat(embeddedResolver(placeholderEnv).resolvePropertyValue("${greeting} world")).isEqualTo("${greeting} world");
+    }
+
+    @Test
+    void embeddedModeResolvesPlaceholdersAlongsideAndInsideFragments() {
+        MockEnvironment environment = new MockEnvironment()
+                .withProperty("redis.host", "localhost")
+                .withProperty("redis.payload", "enc:secret-pass")
+                .withProperty("redis.wrapped", "ENC(enc:from-ref)");
+
+        DefaultPropertyResolver resolver = embeddedResolver(environment);
+
+        String yaml = "singleServerConfig:\n"
+                + "  address: redis://${redis.host}:6379\n"
+                + "  password: ENC(${redis.payload})\n"
+                + "  replicaPassword: ${redis.wrapped}\n";
+        assertThat(resolver.resolvePropertyValue(yaml))
+                .isEqualTo("singleServerConfig:\n"
+                        + "  address: redis://localhost:6379\n"
+                        + "  password: secret-pass\n"
+                        + "  replicaPassword: from-ref\n");
+    }
+
+    @Test
+    void embeddedModeDefersNestedPlaceholderInsideFragmentToOuterCall() {
+        Environment environment = mock(Environment.class);
+        AtomicReference<DefaultPropertyResolver> resolver = new AtomicReference<>();
+        AtomicReference<String> nestedResult = new AtomicReference<>();
+        when(environment.resolvePlaceholders("prefix ENC(${payload})")).thenAnswer(invocation -> {
+            nestedResult.set(resolver.get().resolvePropertyValue("prefix ENC(${payload})"));
+            return "prefix ENC(enc:secret)";
+        });
+        resolver.set(embeddedResolver(environment));
+
+        assertThat(resolver.get().resolvePropertyValue("prefix ENC(${payload})")).isEqualTo("prefix secret");
+        assertThat(nestedResult.get()).isEqualTo("prefix ENC(${payload})");
+        verify(environment, times(1)).resolvePlaceholders("prefix ENC(${payload})");
+    }
+
+    @Test
+    void embeddedModePreservesSpecialCharactersAndDoesNotReDecryptPlaintext() {
+        DefaultPropertyResolver resolver = embeddedResolver(new MockEnvironment());
+        assertThat(resolver.resolvePropertyValue("password: ENC(enc:p$1\\2ENC(literal))"))
+                .isEqualTo("password: p$1\\2ENC(literal)");
+    }
+
+    @Test
+    void embeddedModeSupportsCustomDelimitersIncludingIdenticalPrefixAndSuffix() {
+        DefaultPropertyResolver bracketResolver = new DefaultPropertyResolver(
+                ENCRYPTOR, new DefaultPropertyDetector("ENC@[", "]"), new MockEnvironment(), true);
+        assertThat(bracketResolver.resolvePropertyValue("user=ENC@[enc:alice],pass=ENC@[enc:bob]"))
+                .isEqualTo("user=alice,pass=bob");
+
+        DefaultPropertyResolver symmetricResolver = new DefaultPropertyResolver(
+                ENCRYPTOR, new DefaultPropertyDetector("##", "##"), new MockEnvironment(), true);
+        assertThat(symmetricResolver.resolvePropertyValue("user=##enc:alice##,pass=##enc:bob##"))
+                .isEqualTo("user=alice,pass=bob");
+        assertThatThrownBy(() -> symmetricResolver.resolvePropertyValue("##"))
+                .isInstanceOf(DecryptionException.class)
+                .hasMessageContaining("unterminated encrypted fragment");
+    }
+
+    @Test
+    void embeddedModeUnwrapsLazyPropertyDetectorAndPicksUpReboundDelimiters() {
+        StandardEnvironment environment = new StandardEnvironment();
+        DefaultLazyPropertyDetector lazyDetector = new DefaultLazyPropertyDetector(environment);
+        DefaultPropertyResolver resolver = new DefaultPropertyResolver(ENCRYPTOR, lazyDetector, environment, true);
+
+        assertThat(resolver.resolvePropertyValue("pass: ENC(enc:one)")).isEqualTo("pass: one");
+
+        environment.getPropertySources().addLast(new MapPropertySource("custom", Map.of(
+                "jasypt.encryptor.property.prefix", "ENC@[",
+                "jasypt.encryptor.property.suffix", "]")));
+
+        assertThat(resolver.resolvePropertyValue("pass: ENC@[enc:two]")).isEqualTo("pass: two");
+        assertThat(resolver.resolvePropertyValue("pass: ENC(enc:one)")).isEqualTo("pass: ENC(enc:one)");
+    }
+
+    @Test
+    void embeddedModeFailsOnMalformedAndUnterminatedFragments() {
+        DefaultPropertyResolver resolver = embeddedResolver(new MockEnvironment());
+
+        assertThatThrownBy(() -> resolver.resolvePropertyValue("password: ENC(enc:secret"))
+                .isInstanceOf(DecryptionException.class)
+                .hasMessageContaining("unterminated encrypted fragment");
+
+        assertThatThrownBy(() -> resolver.resolvePropertyValue("password: ENC()"))
+                .isInstanceOf(DecryptionException.class)
+                .hasMessageContaining("empty encrypted fragment");
+
+        assertThatThrownBy(() -> resolver.resolvePropertyValue("password: ENC(   )"))
+                .isInstanceOf(DecryptionException.class)
+                .hasMessageContaining("empty encrypted fragment");
+
+        assertThatThrownBy(() -> resolver.resolvePropertyValue("ENC()"))
+                .isInstanceOf(DecryptionException.class)
+                .hasMessageContaining("empty encrypted fragment");
+
+        assertThatThrownBy(() -> resolver.resolvePropertyValue("ENC(   )"))
+                .isInstanceOf(DecryptionException.class)
+                .hasMessageContaining("empty encrypted fragment");
+
+        assertThatThrownBy(() -> resolver.resolvePropertyValue("username: ENC(unterminated\npassword: ENC(enc:secret)"))
+                .isInstanceOf(DecryptionException.class)
+                .hasCauseInstanceOf(EncryptionOperationNotPossibleException.class);
+
+        assertThatThrownBy(() -> resolver.resolvePropertyValue("password: ENC(ENC(enc:secret))"))
+                .isInstanceOf(DecryptionException.class)
+                .hasCauseInstanceOf(EncryptionOperationNotPossibleException.class);
+    }
+
+    @Test
+    void embeddedModeFailsDeterministicallyOnWrongPasswordWithAuthenticatedGcmEncryptor() {
+        SimpleGCMConfig encryptConfig = new SimpleGCMConfig();
+        encryptConfig.setSecretKeyPassword("correct-synthetic-password");
+        encryptConfig.setSecretKeyIterations(1000);
+        StringEncryptor encryptor = new SimpleGCMStringEncryptor(encryptConfig);
+        String ciphertext = encryptor.encrypt("synthetic-redis-secret");
+
+        SimpleGCMConfig wrongConfig = new SimpleGCMConfig();
+        wrongConfig.setSecretKeyPassword("wrong-synthetic-password");
+        wrongConfig.setSecretKeyIterations(1000);
+        StringEncryptor wrongEncryptor = new SimpleGCMStringEncryptor(wrongConfig);
+
+        DefaultPropertyResolver resolver = new DefaultPropertyResolver(wrongEncryptor, new DefaultPropertyDetector(), new MockEnvironment(), true);
+        String yaml = "singleServerConfig:\n  password: ENC(" + ciphertext + ")\n";
+
+        assertThatThrownBy(() -> resolver.resolvePropertyValue(yaml))
+                .isInstanceOf(DecryptionException.class)
+                .hasCauseInstanceOf(EncryptionOperationNotPossibleException.class)
+                .hasMessageNotContaining("synthetic-redis-secret");
+    }
+
+    @Test
+    void embeddedModeDoesNotLeakEarlierDecryptedSecretsInFailureMessages() {
+        MockEnvironment environment = new MockEnvironment().withProperty("already.resolved", "super-secret-from-placeholder");
+        DefaultPropertyResolver resolver = embeddedResolver(environment);
+
+        assertThatThrownBy(() -> resolver.resolvePropertyValue("a=ENC(enc:first-secret)&b=ENC(corrupted)"))
+                .isInstanceOf(DecryptionException.class)
+                .hasMessageContaining("ENC(corrupted)")
+                .hasMessageNotContaining("first-secret");
+
+        assertThatThrownBy(() -> resolver.resolvePropertyValue("a=${already.resolved}&b=ENC(corrupted)"))
+                .isInstanceOf(DecryptionException.class)
+                .hasMessageContaining("ENC(corrupted)")
+                .hasMessageNotContaining("super-secret-from-placeholder");
+
+        assertThatThrownBy(() -> resolver.resolvePropertyValue("a=ENC(enc:first-secret)&b=ENC(unterminated"))
+                .isInstanceOf(DecryptionException.class)
+                .hasMessageContaining("unterminated encrypted fragment")
+                .hasMessageNotContaining("first-secret");
+    }
+
+    @Test
+    void embeddedModeRejectsCustomNonDelimiterDetectorWhilePreservingDefaultMode() {
+        EncryptablePropertyDetector customDetector = new EncryptablePropertyDetector() {
+            @Override
+            public boolean isEncrypted(String property) {
+                return property != null && property.startsWith("CUSTOM:");
+            }
+
+            @Override
+            public String unwrapEncryptedValue(String property) {
+                return property.substring("CUSTOM:".length());
+            }
+        };
+
+        DefaultPropertyResolver defaultResolver = new DefaultPropertyResolver(ENCRYPTOR, customDetector, new MockEnvironment(), false);
+        assertThat(defaultResolver.resolvePropertyValue("CUSTOM:enc:secret")).isEqualTo("secret");
+
+        DefaultPropertyResolver embedded = new DefaultPropertyResolver(ENCRYPTOR, customDetector, new MockEnvironment(), true);
+        assertThatThrownBy(() -> embedded.resolvePropertyValue("prefix CUSTOM:enc:secret"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("DefaultPropertyDetector");
+
+        DefaultListableBeanFactory beanFactory = new DefaultListableBeanFactory();
+        beanFactory.registerSingleton("customDetector", customDetector);
+        DefaultLazyPropertyDetector lazyCustomDetector = new DefaultLazyPropertyDetector(
+                new StandardEnvironment(), "customDetector", true, beanFactory);
+        DefaultPropertyResolver embeddedLazy = new DefaultPropertyResolver(ENCRYPTOR, lazyCustomDetector, new MockEnvironment(), true);
+        assertThatThrownBy(() -> embeddedLazy.resolvePropertyValue("prefix CUSTOM:enc:secret"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("DefaultPropertyDetector");
+    }
+
+    @Test
+    void embeddedModeRejectsEmptyPrefixOrSuffixWhilePreservingDefaultMode() {
+        DefaultPropertyDetector emptySuffixDetector = new DefaultPropertyDetector("ENC://", "");
+        DefaultPropertyResolver defaultResolver = new DefaultPropertyResolver(ENCRYPTOR, emptySuffixDetector, new MockEnvironment(), false);
+        assertThat(defaultResolver.resolvePropertyValue("ENC://enc:secret")).isEqualTo("secret");
+
+        DefaultPropertyResolver embeddedEmptySuffix = new DefaultPropertyResolver(ENCRYPTOR, emptySuffixDetector, new MockEnvironment(), true);
+        assertThatThrownBy(() -> embeddedEmptySuffix.resolvePropertyValue("password: ENC://enc:secret"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("non-empty prefix and suffix");
+
+        DefaultPropertyResolver embeddedEmptyPrefix = new DefaultPropertyResolver(
+                ENCRYPTOR, new DefaultPropertyDetector("", ")"), new MockEnvironment(), true);
+        assertThatThrownBy(() -> embeddedEmptyPrefix.resolvePropertyValue("password: enc:secret)"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("non-empty prefix and suffix");
+    }
+
+    @Test
+    void lazyResolverRebindsDecryptEmbeddedWhenPropertySourcesChange() {
+        StandardEnvironment environment = new StandardEnvironment();
+        DefaultLazyPropertyDetector detector = new DefaultLazyPropertyDetector(environment);
+        DefaultLazyPropertyResolver lazyResolver = new DefaultLazyPropertyResolver(detector, ENCRYPTOR, environment, environment);
+
+        String config = "password: ENC(enc:secret)";
+        assertThat(lazyResolver.resolvePropertyValue(config)).isEqualTo(config);
+
+        environment.getPropertySources().addLast(new MapPropertySource("app", Map.of(
+                "jasypt.encryptor.property.decrypt-embedded", "true")));
+        assertThat(lazyResolver.resolvePropertyValue(config)).isEqualTo("password: secret");
+
+        environment.getPropertySources().remove("app");
+        assertThat(lazyResolver.resolvePropertyValue(config)).isEqualTo(config);
     }
 
     private static DefaultPropertyResolver resolver(Environment environment) {
         return new DefaultPropertyResolver(ENCRYPTOR, new DefaultPropertyDetector(), environment);
+    }
+
+    private static DefaultPropertyResolver embeddedResolver(Environment environment) {
+        return new DefaultPropertyResolver(ENCRYPTOR, new DefaultPropertyDetector(), environment, true);
     }
 }

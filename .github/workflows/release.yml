@@ -91,7 +91,7 @@ jobs:
             [ "$DRY_RUN" != "true" ] || fail "dry_run and resume_tag cannot be combined."
             tag="$RESUME_TAG"
             version="${tag#jasypt-spring-boot-parent-}"
-            [ "$version" != "$tag" ] || fail "resume_tag must look like jasypt-spring-boot-parent-<version>, got '$tag'."
+            [ "$version" != "$tag" ] || fail "resume_tag must look like jasypt-spring-boot-parent-<version>."
           else
             pom_version=$(mvn --batch-mode -q help:evaluate -Dexpression=project.version -DforceStdout)
             version="${pom_version%-SNAPSHOT}"

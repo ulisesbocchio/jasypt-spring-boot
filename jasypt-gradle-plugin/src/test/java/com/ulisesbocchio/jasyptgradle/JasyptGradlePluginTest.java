@@ -1,9 +1,10 @@
 package com.ulisesbocchio.jasyptgradle;
 
-import org.gradle.testkit.runner.GradleRunner;
 import org.gradle.testkit.runner.BuildResult;
+import org.gradle.testkit.runner.GradleRunner;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
@@ -15,13 +16,21 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class JasyptGradlePluginTest {
+    private static final String LEGACY_VALUE =
+            "C6tC9vpXqcuvX04bGNTE1qQK2FjAyCmFqPabbd1ZIAROoRDTR36MO0D+Te/Vw1FkpqV4vFB1+Ew9aLRDgISl9g==";
+
+    private static final Path TEST_KIT_DIR = Path.of("target", "gradle-test-kit").toAbsolutePath();
+
     @TempDir
     Path projectDir;
 
-    @Test
-    void encryptsAndDecryptsAConfiguredFile() throws Exception {
-        Assumptions.assumeTrue(Runtime.version().feature() < 25,
-                "Gradle 8.10 TestKit does not support running on Java 25");
+    @BeforeAll
+    static void createTestKitDirectory() throws Exception {
+        Files.createDirectories(TEST_KIT_DIR);
+    }
+
+    @BeforeEach
+    void setUp() throws Exception {
         Files.writeString(projectDir.resolve("settings.gradle"), "rootProject.name = 'jasypt-fixture'\n");
         Files.writeString(projectDir.resolve("build.gradle"), """
                 plugins {
@@ -29,18 +38,30 @@ class JasyptGradlePluginTest {
                 }
 
                 jasypt {
-                    password = 'test-password'
+                    password = providers.gradleProperty('fixturePassword').orElse('test-password')
+                    oldPassword = providers.gradleProperty('fixtureOldPassword')
+                    value = providers.gradleProperty('fixtureValue')
+                }
+
+                tasks.register('verifyTestRuntime') {
+                    doLast { println "FIXTURE_JAVA=${JavaVersion.current().majorVersion}" }
                 }
                 """);
         Path file = projectDir.resolve("src/main/resources/application.properties");
         Files.createDirectories(file.getParent());
         Files.writeString(file, "secret=DEC(plain)\n");
+    }
+
+    @Test
+    void encryptsAndDecryptsAConfiguredFile() throws Exception {
+        Path file = file();
 
         BuildResult encryptResult = runner()
-                .withArguments("jasyptEncrypt")
+                .withArguments("verifyTestRuntime", "jasyptEncrypt")
                 .build();
 
         assertThat(encryptResult.getOutput()).contains("BUILD SUCCESSFUL");
+        assertThat(encryptResult.getOutput()).contains("FIXTURE_JAVA=" + Runtime.version().feature());
         assertThat(Files.readString(file)).startsWith("secret=ENC(");
 
         BuildResult decryptResult = runner()
@@ -48,15 +69,87 @@ class JasyptGradlePluginTest {
                 .build();
 
         assertThat(decryptResult.getOutput()).contains("secret=DEC(plain)");
+        assertThat(Files.readString(file)).startsWith("secret=ENC(");
+    }
+
+    @Test
+    void encryptsAndDecryptsAValue() {
+        String output = runner().withArguments("jasyptEncryptValue", "-PfixtureValue=plain-value").build().getOutput();
+        int start = output.indexOf("ENC(");
+        assertThat(start).isNotNegative();
+        int end = output.indexOf(')', start);
+        assertThat(end).isGreaterThan(start);
+        String encrypted = output.substring(start, end + 1);
+
+        assertThat(runner().withArguments("jasyptDecryptValue", "-PfixtureValue=" + encrypted).build().getOutput())
+                .contains("plain-value");
+    }
+
+    @Test
+    void reencryptsWithAChangedPassword() throws Exception {
+        runner().withArguments("jasyptEncrypt", "-PfixturePassword=old-password").build();
+        String before = Files.readString(file());
+
+        runner().withArguments("jasyptReencrypt", "-PfixtureOldPassword=old-password",
+                "-PfixturePassword=new-password").build();
+
+        assertThat(Files.readString(file())).isNotEqualTo(before);
+        assertThat(runner().withArguments("jasyptDecrypt", "-PfixturePassword=new-password").build().getOutput())
+                .contains("secret=DEC(plain)");
+    }
+
+    @Test
+    void upgradesLegacyCiphertext() throws Exception {
+        Files.writeString(file(), "secret=ENC(" + LEGACY_VALUE + ")\n");
+
+        runner().withArguments("jasyptUpgrade", "-PfixturePassword=legacy-password").build();
+
+        assertThat(Files.readString(file())).doesNotContain(LEGACY_VALUE).startsWith("secret=ENC(");
+        assertThat(runner().withArguments("jasyptDecrypt", "-PfixturePassword=legacy-password").build().getOutput())
+                .contains("secret=DEC(legacy secret value)");
+    }
+
+    @Test
+    void resolvesPublishedPluginMarkerFromMavenCentral() throws Exception {
+        Files.writeString(projectDir.resolve("settings.gradle"), """
+                pluginManagement {
+                    repositories { mavenCentral() }
+                }
+                rootProject.name = 'published-jasypt-fixture'
+                """);
+        Files.writeString(projectDir.resolve("build.gradle"), """
+                plugins {
+                    id 'com.github.ulisesbocchio.jasypt' version '6.1.3'
+                }
+                jasypt { password = 'test-password' }
+                """);
+
+        publishedRunner().withArguments("jasyptEncrypt").build();
+
+        assertThat(Files.readString(file())).startsWith("secret=ENC(");
+        assertThat(publishedRunner().withArguments("jasyptDecrypt").build().getOutput())
+                .contains("secret=DEC(plain)");
+    }
+
+    private Path file() {
+        return projectDir.resolve("src/main/resources/application.properties");
     }
 
     private GradleRunner runner() {
+        // Gradle provides its own API and Groovy; injecting Maven's copies breaks newer distributions.
         List<File> pluginClasspath = Arrays.stream(System.getProperty("java.class.path").split(File.pathSeparator))
                 .map(File::new)
+                .filter(file -> !file.getName().startsWith("gradle-api-"))
+                .filter(file -> !file.getName().startsWith("gradle-test-kit-"))
+                .filter(file -> !file.getName().startsWith("groovy-"))
                 .toList();
+        return publishedRunner().withPluginClasspath(pluginClasspath);
+    }
+
+    private GradleRunner publishedRunner() {
         return GradleRunner.create()
-                .withGradleVersion("8.10")
-                .withProjectDir(projectDir.toFile())
-                .withPluginClasspath(pluginClasspath);
+                .withGradleVersion(Runtime.version().feature() >= 24 ? "9.1.0" : "8.10")
+                .withTestKitDir(TEST_KIT_DIR.toFile())
+                .withProjectDir(projectDir.toFile());
     }
 }

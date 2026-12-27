@@ -1,7 +1,8 @@
 # Agent guide
 
 ## Scope and sources of truth
-This repository provides transparent decryption of Spring property sources, starter auto-configuration, and the `jasypt` Maven plugin. Keep changes focused on the requested behavior.
+This repository provides transparent decryption of Spring property sources, starter auto-configuration, a Maven plugin,
+an executable CLI, and a Gradle plugin. Keep changes focused on the requested behavior.
 
 - Read the root `pom.xml`, relevant module POM, and tests before changing behavior. POMs and source are authoritative for versions and defaults.
 - Consult `README.md` for the public configuration and compatibility contract.
@@ -20,6 +21,8 @@ This repository provides transparent decryption of Spring property sources, star
 - `jasypt-spring-boot/`: core package `com.ulisesbocchio.jasyptspringboot`; annotations, property-source conversion, wrappers/proxies, lazy resolution, caching, encryption, and environment initialization.
 - `jasypt-spring-boot-starter/`: package `com.ulisesbocchio.jasyptspringbootstarter`; Spring Boot auto-configuration and Spring Cloud bootstrap wiring.
 - `jasypt-maven-plugin/`: package `com.ulisesbocchio.jasyptmavenplugin`; Maven goals and their isolated Spring context. See its `README.md`.
+- `jasypt-cli/`: standalone executable and shared operations used by the Gradle plugin; its executable jar uses the `exec` classifier.
+- `jasypt-gradle-plugin/` and `jasypt-gradle-plugin-marker/`: Gradle tasks, extension, and plugin marker for Maven Central resolution. See the Gradle plugin README.
 - Each module's unit tests live in `src/test`; real Maven plugin integration fixtures live in `jasypt-maven-plugin/src/it`.
 - The separate `../jasypt-spring-boot-samples` repository is the library's application-level integration-test suite, not merely optional examples. Its test projects exercise external dependencies, configuration flavors, and technologies that users integrate with the library. Read its `AGENTS.md` when working across repositories.
 
@@ -61,10 +64,13 @@ mvn -B -ntp test
 mvn -B -ntp -pl jasypt-spring-boot -am test
 mvn -B -ntp -pl jasypt-spring-boot-starter -am test
 mvn -B -ntp -pl jasypt-maven-plugin -am verify
+mvn -B -ntp -pl jasypt-gradle-plugin -am test
 mvn -B -ntp verify
 ```
 
 - Use focused tests while iterating, then validate all affected modules. Tests use JUnit 5 and AssertJ; follow nearby conventions.
+- The Gradle TestKit suite exercises all six tasks with the current reactor classes and separately resolves a pinned released plugin marker from Maven Central. It uses Gradle 8.10 on Java 17/21 and Gradle 9.1 on Java 25; CI verifies that at least five tests ran with none skipped on each JDK. Gradle supplies its own API and Groovy, so the injected plugin classpath must not include Maven's Gradle API, TestKit, or Groovy jars.
+- CI also checks that the Maven goal test suites and every configured Maven Invoker fixture ran successfully on each JDK. Keep coverage for all seven Maven goals and update the CI gate when intentionally changing the fixture inventory.
 - `verify` runs the plugin's Maven Invoker fixtures in addition to unit tests. `test` and `package` do not provide that coverage. `install` also runs them; `-DskipTests` alone does not skip Invoker. Library CI runs them explicitly through `verify` on every matrix leg.
 - Invoker keeps an isolated `target/local-repo`, cached separately from `~/.m2/repository`. Never cache this build's installed `com.github.ulisesbocchio` artifacts or fixture workspaces. Nested Maven invocations have a 180-second timeout; investigate rate limits/timeouts rather than deleting fixtures or silently retrying.
 - Library CI passes `-Dinvoker.offline=true`: the outer build and Invoker preparation still resolve dependencies online, while child Maven builds use the isolated repository and cached file fallback. If a new fixture needs another external artifact, prepare it explicitly rather than silently skipping the fixture or relying on network access in every child process.

@@ -328,23 +328,68 @@ class DefaultPropertyResolverTest {
     }
 
     @Test
-    void embeddedModeResolvesPlaceholdersAlongsideAndInsideFragments() {
+    void embeddedModeResolvesPlaceholdersInsideFragmentsAndPreservesExternalPlaceholdersForSpring() {
         MockEnvironment environment = new MockEnvironment()
                 .withProperty("redis.host", "localhost")
-                .withProperty("redis.payload", "enc:secret-pass")
-                .withProperty("redis.wrapped", "ENC(enc:from-ref)");
+                .withProperty("redis.payload", "enc:secret-pass");
 
         DefaultPropertyResolver resolver = embeddedResolver(environment);
 
         String yaml = "singleServerConfig:\n"
                 + "  address: redis://${redis.host}:6379\n"
-                + "  password: ENC(${redis.payload})\n"
-                + "  replicaPassword: ${redis.wrapped}\n";
+                + "  password: ENC(${redis.payload})\n";
         assertThat(resolver.resolvePropertyValue(yaml))
                 .isEqualTo("singleServerConfig:\n"
-                        + "  address: redis://localhost:6379\n"
-                        + "  password: secret-pass\n"
-                        + "  replicaPassword: from-ref\n");
+                        + "  address: redis://${redis.host}:6379\n"
+                        + "  password: secret-pass\n");
+    }
+
+    @Test
+    void embeddedModeDoesNotRescanAlreadyDecryptedPlaceholderPlaintext() {
+        StringEncryptor opaqueEncryptor = new StringEncryptor() {
+            @Override
+            public String encrypt(String message) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public String decrypt(String encryptedMessage) {
+                if ("opaque-literal".equals(encryptedMessage)) {
+                    return "p$1\\2ENC(literal)";
+                }
+                if ("opaque-second".equals(encryptedMessage)) {
+                    return "second-secret";
+                }
+                throw new EncryptionOperationNotPossibleException();
+            }
+        };
+
+        // Direct callback-environment probe (uncached nested lookup returning plaintext containing ENC(...))
+        Environment callbackEnv = mock(Environment.class);
+        AtomicReference<DefaultPropertyResolver> callbackResolver = new AtomicReference<>();
+        when(callbackEnv.resolvePlaceholders("password: ${stored}")).thenAnswer(invocation ->
+                "password: " + callbackResolver.get().resolvePropertyValue("ENC(opaque-literal)"));
+        when(callbackEnv.resolvePlaceholders("${stored}")).thenAnswer(invocation ->
+                callbackResolver.get().resolvePropertyValue("ENC(opaque-literal)"));
+        callbackResolver.set(new DefaultPropertyResolver(opaqueEncryptor, new DefaultPropertyDetector(), callbackEnv, true));
+
+        assertThat(callbackResolver.get().resolvePropertyValue("password: ${stored}")).isEqualTo("password: ${stored}");
+        assertThat(callbackResolver.get().resolvePropertyValue("${stored}")).isEqualTo("${stored}");
+
+        // End-to-end wrapped StandardEnvironment (both uncached and cached lookups)
+        StandardEnvironment env = new StandardEnvironment();
+        DefaultPropertyResolver envResolver = new DefaultPropertyResolver(opaqueEncryptor, new DefaultPropertyDetector(), env, true);
+        MapPropertySource source = new MapPropertySource("props", Map.of(
+                "stored", "ENC(opaque-literal)",
+                "refOnly", "password: ${stored}",
+                "mixed", "user: ${stored}\npass: ENC(opaque-second)"
+        ));
+        env.getPropertySources().addFirst(new EncryptableMapPropertySourceWrapper(source, envResolver, (s, n) -> true));
+
+        // Populate cache first, then resolve referencing properties
+        assertThat(env.getProperty("stored")).isEqualTo("p$1\\2ENC(literal)");
+        assertThat(env.getProperty("refOnly")).isEqualTo("password: p$1\\2ENC(literal)");
+        assertThat(env.getProperty("mixed")).isEqualTo("user: p$1\\2ENC(literal)\npass: second-secret");
     }
 
     @Test
@@ -352,21 +397,35 @@ class DefaultPropertyResolverTest {
         Environment environment = mock(Environment.class);
         AtomicReference<DefaultPropertyResolver> resolver = new AtomicReference<>();
         AtomicReference<String> nestedResult = new AtomicReference<>();
-        when(environment.resolvePlaceholders("prefix ENC(${payload})")).thenAnswer(invocation -> {
+        when(environment.resolvePlaceholders("${payload}")).thenAnswer(invocation -> {
             nestedResult.set(resolver.get().resolvePropertyValue("prefix ENC(${payload})"));
-            return "prefix ENC(enc:secret)";
+            return "enc:secret";
         });
         resolver.set(embeddedResolver(environment));
 
         assertThat(resolver.get().resolvePropertyValue("prefix ENC(${payload})")).isEqualTo("prefix secret");
         assertThat(nestedResult.get()).isEqualTo("prefix ENC(${payload})");
-        verify(environment, times(1)).resolvePlaceholders("prefix ENC(${payload})");
+        verify(environment, times(1)).resolvePlaceholders("${payload}");
     }
 
     @Test
     void embeddedModePreservesSpecialCharactersAndDoesNotReDecryptPlaintext() {
-        DefaultPropertyResolver resolver = embeddedResolver(new MockEnvironment());
-        assertThat(resolver.resolvePropertyValue("password: ENC(enc:p$1\\2ENC(literal))"))
+        StringEncryptor opaqueEncryptor = new StringEncryptor() {
+            @Override
+            public String encrypt(String message) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public String decrypt(String encryptedMessage) {
+                if ("opaque-cipher".equals(encryptedMessage)) {
+                    return "p$1\\2ENC(literal)";
+                }
+                throw new EncryptionOperationNotPossibleException();
+            }
+        };
+        DefaultPropertyResolver resolver = new DefaultPropertyResolver(opaqueEncryptor, new DefaultPropertyDetector(), new MockEnvironment(), true);
+        assertThat(resolver.resolvePropertyValue("password: ENC(opaque-cipher)"))
                 .isEqualTo("password: p$1\\2ENC(literal)");
     }
 
@@ -428,11 +487,19 @@ class DefaultPropertyResolverTest {
 
         assertThatThrownBy(() -> resolver.resolvePropertyValue("username: ENC(unterminated\npassword: ENC(enc:secret)"))
                 .isInstanceOf(DecryptionException.class)
-                .hasCauseInstanceOf(EncryptionOperationNotPossibleException.class);
+                .hasMessageContaining("nested 'ENC('");
 
         assertThatThrownBy(() -> resolver.resolvePropertyValue("password: ENC(ENC(enc:secret))"))
                 .isInstanceOf(DecryptionException.class)
-                .hasCauseInstanceOf(EncryptionOperationNotPossibleException.class);
+                .hasMessageContaining("nested 'ENC('");
+
+        assertThatThrownBy(() -> resolver.resolvePropertyValue("password: ENC(enc:ENC(enc:secret))"))
+                .isInstanceOf(DecryptionException.class)
+                .hasMessageContaining("nested 'ENC('");
+
+        assertThatThrownBy(() -> resolver.resolvePropertyValue("ENC(enc:ENC(enc:secret))"))
+                .isInstanceOf(DecryptionException.class)
+                .hasMessageContaining("nested 'ENC('");
     }
 
     @Test
@@ -458,19 +525,32 @@ class DefaultPropertyResolverTest {
     }
 
     @Test
-    void embeddedModeDoesNotLeakEarlierDecryptedSecretsInFailureMessages() {
-        MockEnvironment environment = new MockEnvironment().withProperty("already.resolved", "super-secret-from-placeholder");
+    void embeddedModeDoesNotLeakSecretsInFailureMessages() {
+        MockEnvironment environment = new MockEnvironment()
+                .withProperty("already.resolved", "super-secret-from-placeholder")
+                .withProperty("secret.payload", "referenced-secret-payload");
         DefaultPropertyResolver resolver = embeddedResolver(environment);
 
         assertThatThrownBy(() -> resolver.resolvePropertyValue("a=ENC(enc:first-secret)&b=ENC(corrupted)"))
                 .isInstanceOf(DecryptionException.class)
-                .hasMessageContaining("ENC(corrupted)")
-                .hasMessageNotContaining("first-secret");
+                .hasCauseInstanceOf(EncryptionOperationNotPossibleException.class)
+                .hasMessageNotContaining("first-secret")
+                .hasMessageNotContaining("corrupted");
 
         assertThatThrownBy(() -> resolver.resolvePropertyValue("a=${already.resolved}&b=ENC(corrupted)"))
                 .isInstanceOf(DecryptionException.class)
-                .hasMessageContaining("ENC(corrupted)")
+                .hasCauseInstanceOf(EncryptionOperationNotPossibleException.class)
                 .hasMessageNotContaining("super-secret-from-placeholder");
+
+        assertThatThrownBy(() -> resolver.resolvePropertyValue("a=ENC(${secret.payload})"))
+                .isInstanceOf(DecryptionException.class)
+                .hasCauseInstanceOf(EncryptionOperationNotPossibleException.class)
+                .hasMessageNotContaining("referenced-secret-payload");
+
+        assertThatThrownBy(() -> resolver.resolvePropertyValue("ENC(${secret.payload})"))
+                .isInstanceOf(DecryptionException.class)
+                .hasCauseInstanceOf(EncryptionOperationNotPossibleException.class)
+                .hasMessageNotContaining("referenced-secret-payload");
 
         assertThatThrownBy(() -> resolver.resolvePropertyValue("a=ENC(enc:first-secret)&b=ENC(unterminated"))
                 .isInstanceOf(DecryptionException.class)
@@ -479,7 +559,7 @@ class DefaultPropertyResolverTest {
     }
 
     @Test
-    void embeddedModeRejectsCustomNonDelimiterDetectorWhilePreservingDefaultMode() {
+    void embeddedModeRejectsCustomDetectorAndDefaultDetectorSubclassesWhilePreservingDefaultMode() {
         EncryptablePropertyDetector customDetector = new EncryptablePropertyDetector() {
             @Override
             public boolean isEncrypted(String property) {
@@ -492,11 +572,26 @@ class DefaultPropertyResolverTest {
             }
         };
 
+        DefaultPropertyDetector customSubclass = new DefaultPropertyDetector() {
+            @Override
+            public boolean isEncrypted(String property) {
+                return false;
+            }
+        };
+
         DefaultPropertyResolver defaultResolver = new DefaultPropertyResolver(ENCRYPTOR, customDetector, new MockEnvironment(), false);
         assertThat(defaultResolver.resolvePropertyValue("CUSTOM:enc:secret")).isEqualTo("secret");
 
+        DefaultPropertyResolver defaultSubclassResolver = new DefaultPropertyResolver(ENCRYPTOR, customSubclass, new MockEnvironment(), false);
+        assertThat(defaultSubclassResolver.resolvePropertyValue("ENC(enc:secret)")).isEqualTo("ENC(enc:secret)");
+
         DefaultPropertyResolver embedded = new DefaultPropertyResolver(ENCRYPTOR, customDetector, new MockEnvironment(), true);
         assertThatThrownBy(() -> embedded.resolvePropertyValue("prefix CUSTOM:enc:secret"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("DefaultPropertyDetector");
+
+        DefaultPropertyResolver embeddedSubclass = new DefaultPropertyResolver(ENCRYPTOR, customSubclass, new MockEnvironment(), true);
+        assertThatThrownBy(() -> embeddedSubclass.resolvePropertyValue("ENC(enc:secret)"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("DefaultPropertyDetector");
 

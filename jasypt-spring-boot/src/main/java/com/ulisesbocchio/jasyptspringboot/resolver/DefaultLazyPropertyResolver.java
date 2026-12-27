@@ -2,6 +2,7 @@ package com.ulisesbocchio.jasyptspringboot.resolver;
 
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyDetector;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyResolver;
+import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySource;
 import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
 import com.ulisesbocchio.jasyptspringboot.util.CustomBeanLookup;
 import com.ulisesbocchio.jasyptspringboot.util.EnvironmentBound;
@@ -12,6 +13,7 @@ import org.springframework.beans.factory.BeanFactory;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.PropertySource;
+import org.springframework.core.env.StandardEnvironment;
 
 import java.util.function.Supplier;
 
@@ -25,6 +27,9 @@ import static com.ulisesbocchio.jasyptspringboot.util.Functional.tap;
  */
 @Slf4j
 public class DefaultLazyPropertyResolver implements EncryptablePropertyResolver {
+
+    private static final String CONFIGURATION_PROPERTIES_SOURCE_CLASS =
+            "org.springframework.boot.context.properties.source.ConfigurationPropertySourcesPropertySource";
 
     private Singleton<EncryptablePropertyResolver> singleton;
     private final Environment environment;
@@ -93,10 +98,38 @@ public class DefaultLazyPropertyResolver implements EncryptablePropertyResolver 
     }
 
     private DefaultPropertyResolver createDefault(EncryptablePropertyDetector propertyDetector, StringEncryptor encryptor, Environment environment, ConfigurableEnvironment configEnvironment) {
-        Supplier<Boolean> decryptEmbedded = configEnvironment == null
+        ConfigurableEnvironment sourceEnvironment = environment instanceof ConfigurableEnvironment
+                ? (ConfigurableEnvironment) environment
+                : configEnvironment;
+        Supplier<Boolean> decryptEmbedded = sourceEnvironment == null
                 ? () -> false
-                : new EnvironmentBound<>(configEnvironment, env -> JasyptEncryptorConfigurationProperties.bindConfigProps(env).getProperty().isDecryptEmbedded());
+                : new EnvironmentBound<>(sourceEnvironment, DefaultLazyPropertyResolver::isDecryptEmbedded);
         return new DefaultPropertyResolver(encryptor, propertyDetector, environment, decryptEmbedded);
+    }
+
+    private static boolean isDecryptEmbedded(ConfigurableEnvironment environment) {
+        StandardEnvironment unwrapped = new StandardEnvironment();
+        unwrapped.getPropertySources().remove(StandardEnvironment.SYSTEM_PROPERTIES_PROPERTY_SOURCE_NAME);
+        unwrapped.getPropertySources().remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME);
+        for (PropertySource<?> candidate : environment.getPropertySources()) {
+            PropertySource<?> original = unwrap(candidate);
+            if (!CONFIGURATION_PROPERTIES_SOURCE_CLASS.equals(original.getClass().getName())) {
+                unwrapped.getPropertySources().addLast(original);
+            }
+        }
+        return JasyptEncryptorConfigurationProperties.bindConfigProps(unwrapped).getProperty().isDecryptEmbedded();
+    }
+
+    private static PropertySource<?> unwrap(PropertySource<?> source) {
+        PropertySource<?> original = source;
+        while (original instanceof EncryptablePropertySource) {
+            PropertySource<?> delegate = ((EncryptablePropertySource<?>) original).getDelegate();
+            if (delegate == null || delegate == original) {
+                break;
+            }
+            original = delegate;
+        }
+        return original;
     }
 
     /** {@inheritDoc} */

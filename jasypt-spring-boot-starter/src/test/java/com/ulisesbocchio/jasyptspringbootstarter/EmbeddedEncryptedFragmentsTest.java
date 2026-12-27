@@ -12,6 +12,7 @@ import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.cloud.context.environment.EnvironmentChangeEvent;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -19,6 +20,8 @@ import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.MapPropertySource;
 
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -117,20 +120,113 @@ class EmbeddedEncryptedFragmentsTest {
     }
 
     @Test
-    void standardEncryptableEnvironmentPicksUpDecryptEmbeddedFromAddedPropertySources() {
-        StringEncryptor encryptor = gcmEncryptor(GCM_PASSWORD);
-        String encryptedPassword = encryptor.encrypt("synthetic-redis-pass");
+    void standardEncryptableEnvironmentInvalidatesCacheWhenDecryptEmbeddedChangesAndPreservesCacheOtherwise() {
+        StringEncryptor baseEncryptor = gcmEncryptor(GCM_PASSWORD);
+        AtomicInteger decryptCalls = new AtomicInteger();
+        StringEncryptor countingEncryptor = new StringEncryptor() {
+            @Override
+            public String encrypt(String message) {
+                return baseEncryptor.encrypt(message);
+            }
+
+            @Override
+            public String decrypt(String encryptedMessage) {
+                decryptCalls.incrementAndGet();
+                return baseEncryptor.decrypt(encryptedMessage);
+            }
+        };
+        String encryptedPassword = baseEncryptor.encrypt("synthetic-redis-pass");
+        String rawConfig = "singleServerConfig:\n  password: ENC(" + encryptedPassword + ")\n";
 
         StandardEncryptableEnvironment environment = StandardEncryptableEnvironment.builder()
-                .encryptor(encryptor)
+                .encryptor(countingEncryptor)
                 .build();
         environment.getPropertySources().addFirst(new MapPropertySource("app", Map.of(
-                "jasypt.encryptor.property.decrypt-embedded", "true",
-                "spring.redis.redisson.config", "singleServerConfig:\n  password: ENC(" + encryptedPassword + ")\n"
+                "spring.redis.redisson.config", rawConfig
         )));
 
+        // Read before enabling decrypt-embedded: cached as raw ciphertext
+        assertThat(environment.getProperty("spring.redis.redisson.config")).isEqualTo(rawConfig);
+        assertThat(decryptCalls.get()).isZero();
+
+        // Enable decrypt-embedded via a separate source: cache is invalidated and value decrypts
+        environment.getPropertySources().addFirst(new MapPropertySource("flag", Map.of(
+                "jasypt.encryptor.property.decrypt-embedded", "true"
+        )));
         assertThat(environment.getProperty("spring.redis.redisson.config"))
                 .isEqualTo("singleServerConfig:\n  password: synthetic-redis-pass\n");
+        assertThat(decryptCalls.get()).isEqualTo(1);
+
+        // Adding an unrelated source preserves the cached decrypted value (no extra decryption)
+        environment.getPropertySources().addLast(new MapPropertySource("unrelated", Map.of("other.key", "value")));
+        assertThat(environment.getProperty("spring.redis.redisson.config"))
+                .isEqualTo("singleServerConfig:\n  password: synthetic-redis-pass\n");
+        assertThat(decryptCalls.get()).isEqualTo(1);
+
+        // Removing the flag source invalidates the cache and returns raw ciphertext again
+        environment.getPropertySources().remove("flag");
+        assertThat(environment.getProperty("spring.redis.redisson.config")).isEqualTo(rawConfig);
+        assertThat(decryptCalls.get()).isEqualTo(1);
+    }
+
+    @Test
+    void starterRefreshesDecryptEmbeddedSettingFromLiveEnvironmentOnRefreshEvent() {
+        StringEncryptor encryptor = gcmEncryptor(GCM_PASSWORD);
+        String encryptedPassword = encryptor.encrypt("synthetic-redis-pass");
+        String rawConfig = "singleServerConfig:\n  password: ENC(" + encryptedPassword + ")\n";
+
+        try (ConfigurableApplicationContext context = new SpringApplicationBuilder(StarterConfig.class)
+                .web(WebApplicationType.NONE)
+                .properties(
+                        "spring.config.name=nonexistent-embedded-test",
+                        "jasypt.encryptor.gcm-secret-key-password=" + GCM_PASSWORD,
+                        "jasypt.encryptor.key-obtention-iterations=1000",
+                        "jasypt.encryptor.reset-logging-system=false",
+                        "spring.redis.redisson.config=" + rawConfig
+                )
+                .run()) {
+            ConfigurableEnvironment env = context.getEnvironment();
+            assertThat(env.getProperty("spring.redis.redisson.config")).isEqualTo(rawConfig);
+
+            env.getPropertySources().addFirst(new MapPropertySource("dynamic-flag", Map.of(
+                    "jasypt.encryptor.property.decrypt-embedded", "true"
+            )));
+            context.publishEvent(new EnvironmentChangeEvent(context, Set.of("jasypt.encryptor.property.decrypt-embedded")));
+
+            assertThat(env.getProperty("spring.redis.redisson.config"))
+                    .isEqualTo("singleServerConfig:\n  password: synthetic-redis-pass\n");
+
+            env.getPropertySources().remove("dynamic-flag");
+            context.publishEvent(new EnvironmentChangeEvent(context, Set.of("jasypt.encryptor.property.decrypt-embedded")));
+
+            assertThat(env.getProperty("spring.redis.redisson.config")).isEqualTo(rawConfig);
+        }
+    }
+
+    @Test
+    void doesNotRescanDecryptedPlaceholderPlaintextContainingEncMarkerInStarterContext() {
+        StringEncryptor encryptor = gcmEncryptor(GCM_PASSWORD);
+        String encryptedLiteral = encryptor.encrypt("p$1\\2ENC(literal)");
+        String encryptedSecond = encryptor.encrypt("synthetic-second-secret");
+
+        try (ConfigurableApplicationContext context = new SpringApplicationBuilder(StarterConfig.class)
+                .web(WebApplicationType.NONE)
+                .properties(
+                        "spring.config.name=nonexistent-embedded-test",
+                        "jasypt.encryptor.gcm-secret-key-password=" + GCM_PASSWORD,
+                        "jasypt.encryptor.key-obtention-iterations=1000",
+                        "jasypt.encryptor.property.decrypt-embedded=true",
+                        "jasypt.encryptor.reset-logging-system=false",
+                        "stored.secret=ENC(" + encryptedLiteral + ")",
+                        "ref.only=password: ${stored.secret}",
+                        "ref.mixed=user: ${stored.secret}\npass: ENC(" + encryptedSecond + ")"
+                )
+                .run()) {
+            ConfigurableEnvironment env = context.getEnvironment();
+            assertThat(env.getProperty("stored.secret")).isEqualTo("p$1\\2ENC(literal)");
+            assertThat(env.getProperty("ref.only")).isEqualTo("password: p$1\\2ENC(literal)");
+            assertThat(env.getProperty("ref.mixed")).isEqualTo("user: p$1\\2ENC(literal)\npass: synthetic-second-secret");
+        }
     }
 
     @Test

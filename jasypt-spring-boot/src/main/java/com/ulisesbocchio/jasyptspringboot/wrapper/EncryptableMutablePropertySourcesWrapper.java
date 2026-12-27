@@ -3,6 +3,8 @@ package com.ulisesbocchio.jasyptspringboot.wrapper;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySource;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySourceConverter;
 import com.ulisesbocchio.jasyptspringboot.configuration.EnvCopy;
+import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
+import org.springframework.core.env.CompositePropertySource;
 import org.springframework.core.env.MutablePropertySources;
 import org.springframework.core.env.PropertySource;
 import org.springframework.core.env.PropertySources;
@@ -47,52 +49,88 @@ public class EncryptableMutablePropertySourcesWrapper extends MutablePropertySou
         return propertyConverter.makeEncryptable(propertySource);
     }
 
+    private boolean isDecryptEmbedded() {
+        return envCopy != null && JasyptEncryptorConfigurationProperties.bindConfigProps(envCopy.get()).getProperty().isDecryptEmbedded();
+    }
+
+    private void refreshCachesIfPolicyChanged(boolean decryptEmbeddedBefore) {
+        if (decryptEmbeddedBefore != isDecryptEmbedded()) {
+            for (PropertySource<?> source : this) {
+                refreshPropertySource(source);
+            }
+        }
+    }
+
+    private static void refreshPropertySource(PropertySource<?> propertySource) {
+        if (propertySource instanceof EncryptablePropertySource) {
+            ((EncryptablePropertySource<?>) propertySource).refresh();
+        }
+        if (propertySource instanceof CompositePropertySource) {
+            ((CompositePropertySource) propertySource).getPropertySources()
+                    .forEach(EncryptableMutablePropertySourcesWrapper::refreshPropertySource);
+        }
+    }
+
     /** {@inheritDoc} */
     @Override
     public void addFirst(PropertySource<?> propertySource) {
+        boolean before = isDecryptEmbedded();
         envCopy.addFirst(propertySource);
         super.addFirst(makeEncryptable(propertySource));
+        refreshCachesIfPolicyChanged(before);
     }
 
     /** {@inheritDoc} */
     @Override
     public void addLast(PropertySource<?> propertySource) {
+        boolean before = isDecryptEmbedded();
         envCopy.addLast(propertySource);
         super.addLast(makeEncryptable(propertySource));
+        refreshCachesIfPolicyChanged(before);
     }
 
     /** {@inheritDoc} */
     public void addLastClean(PropertySource<?> propertySource) {
+        boolean before = isDecryptEmbedded();
         envCopy.addLast(propertySource);
         super.addLast(propertySource);
+        refreshCachesIfPolicyChanged(before);
     }
 
     /** {@inheritDoc} */
     @Override
     public void addBefore(String relativePropertySourceName, PropertySource<?> propertySource) {
+        boolean before = isDecryptEmbedded();
         envCopy.addBefore(relativePropertySourceName, propertySource);
         super.addBefore(relativePropertySourceName, makeEncryptable(propertySource));
+        refreshCachesIfPolicyChanged(before);
     }
 
     /** {@inheritDoc} */
     @Override
     public void addAfter(String relativePropertySourceName, PropertySource<?> propertySource) {
+        boolean before = isDecryptEmbedded();
         envCopy.addAfter(relativePropertySourceName, propertySource);
         super.addAfter(relativePropertySourceName, makeEncryptable(propertySource));
+        refreshCachesIfPolicyChanged(before);
     }
 
     /** {@inheritDoc} */
     @Override
     public void replace(String name, PropertySource<?> propertySource) {
+        boolean before = isDecryptEmbedded();
         envCopy.replace(name, propertySource);
         super.replace(name, makeEncryptable(propertySource));
+        refreshCachesIfPolicyChanged(before);
     }
 
     /** {@inheritDoc} */
     @Override
     public PropertySource<?> remove(String name) {
+        boolean before = isDecryptEmbedded();
         envCopy.remove(name);
         PropertySource<?> ps = super.remove(name);
+        refreshCachesIfPolicyChanged(before);
         // Return the original source unwrapping the Encryptable wrappers. Spring boot does some weird things
         // with property sources by type on its initialization. In particular, BootstrapApplicationListener
         // reorders property sources by removing sources by name and applies type checks which break when

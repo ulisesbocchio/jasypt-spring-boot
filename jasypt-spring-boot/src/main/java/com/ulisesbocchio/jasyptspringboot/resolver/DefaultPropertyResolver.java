@@ -36,6 +36,7 @@ public class DefaultPropertyResolver implements EncryptablePropertyResolver {
     private final EncryptablePropertyDetector detector;
     private final Supplier<Boolean> decryptEmbedded;
     private final ThreadLocal<Boolean> isResolving = ThreadLocal.withInitial(() -> false);
+    private final ThreadLocal<Boolean> decryptedInNestedCall = ThreadLocal.withInitial(() -> false);
 
     /**
      * <p>Constructor for DefaultPropertyResolver.</p>
@@ -100,22 +101,48 @@ public class DefaultPropertyResolver implements EncryptablePropertyResolver {
         if (prefix.isEmpty() || suffix.isEmpty()) {
             throw new IllegalStateException("Embedded encrypted fragment decryption requires non-empty prefix and suffix");
         }
-        String resolvedValue = resolvePlaceholders(value);
-        if (isSingleWholeValue(resolvedValue, prefix, suffix)) {
-            return decryptWholeValue(value, resolvedValue, delimiterDetector);
+        if (isSingleWholeValue(value, prefix, suffix)) {
+            return decryptWholeValue(value, value, delimiterDetector, true);
         }
-        return resolveEmbeddedFragments(value, resolvedValue, prefix, suffix);
+        if (value.contains(prefix)) {
+            return resolveEmbeddedFragments(value, prefix, suffix);
+        }
+        if (!value.contains("${")) {
+            return value;
+        }
+        boolean outerCall = !isResolving.get();
+        if (outerCall) {
+            decryptedInNestedCall.remove();
+        }
+        String resolvedValue;
+        boolean decryptedDuringLookup;
+        try {
+            resolvedValue = resolvePlaceholders(value);
+            decryptedDuringLookup = outerCall && Boolean.TRUE.equals(decryptedInNestedCall.get());
+        } finally {
+            if (outerCall) {
+                decryptedInNestedCall.remove();
+            }
+        }
+        if (decryptedDuringLookup) {
+            // A referenced wrapped property was already decrypted; never re-scan its plaintext.
+            return value;
+        }
+        if (isSingleWholeValue(resolvedValue, prefix, suffix)) {
+            return decryptWholeValue(value, resolvedValue, delimiterDetector, true);
+        }
+        return value;
     }
 
     private String resolveWholeValue(String value) {
         return Optional.of(value)
                 .map(this::resolvePlaceholders)
                 .filter(detector::isEncrypted)
-                .map(resolvedValue -> decryptWholeValue(value, resolvedValue, detector))
+                .map(resolvedValue -> decryptWholeValue(value, resolvedValue, detector, false))
                 .orElse(value);
     }
 
-    private String decryptWholeValue(String originalValue, String resolvedValue, EncryptablePropertyDetector activeDetector) {
+    private String decryptWholeValue(String originalValue, String resolvedValue, EncryptablePropertyDetector activeDetector, boolean redactOnError) {
         try {
             String unwrappedProperty = activeDetector.unwrapEncryptedValue(resolvedValue.trim());
             if (isResolving.get() && unwrappedProperty.contains("${")) {
@@ -123,8 +150,15 @@ public class DefaultPropertyResolver implements EncryptablePropertyResolver {
                 return originalValue;
             }
             String resolvedProperty = resolvePlaceholders(unwrappedProperty);
-            return encryptor.decrypt(resolvedProperty);
+            String decrypted = encryptor.decrypt(resolvedProperty);
+            if (isResolving.get()) {
+                decryptedInNestedCall.set(true);
+            }
+            return decrypted;
         } catch (EncryptionOperationNotPossibleException e) {
+            if (redactOnError) {
+                throw new DecryptionException("Unable to decrypt property. Decryption of Properties failed, make sure encryption/decryption passwords match", e);
+            }
             throw new DecryptionException("Unable to decrypt property: " + originalValue + " resolved to: " + resolvedValue + ". Decryption of Properties failed,  make sure encryption/decryption " +
                     "passwords match", e);
         }
@@ -139,16 +173,16 @@ public class DefaultPropertyResolver implements EncryptablePropertyResolver {
             }
             current = delegate;
         }
-        if (current instanceof DefaultPropertyDetector) {
+        if (current != null && current.getClass() == DefaultPropertyDetector.class) {
             return (DefaultPropertyDetector) current;
         }
         throw new IllegalStateException("Embedded encrypted fragment decryption requires DefaultPropertyDetector, "
-                + "but configured detector is " + current.getClass().getName()
+                + "but configured detector is " + (current == null ? "null" : current.getClass().getName())
                 + ". Configure jasypt.encryptor.property.prefix/suffix or provide a custom EncryptablePropertyResolver.");
     }
 
-    private static boolean isSingleWholeValue(String resolvedValue, String prefix, String suffix) {
-        String trimmed = resolvedValue.trim();
+    private static boolean isSingleWholeValue(String candidate, String prefix, String suffix) {
+        String trimmed = candidate.trim();
         if (trimmed.length() < prefix.length() + suffix.length()
                 || !trimmed.startsWith(prefix)
                 || !trimmed.endsWith(suffix)) {
@@ -156,27 +190,34 @@ public class DefaultPropertyResolver implements EncryptablePropertyResolver {
         }
         int contentStart = prefix.length();
         int firstSuffix = trimmed.indexOf(suffix, contentStart);
-        return firstSuffix == trimmed.length() - suffix.length()
-                && !trimmed.substring(contentStart, firstSuffix).trim().isEmpty();
+        if (firstSuffix != trimmed.length() - suffix.length()) {
+            return false;
+        }
+        String unwrapped = trimmed.substring(contentStart, firstSuffix);
+        return !unwrapped.trim().isEmpty() && (prefix.equals(suffix) || !unwrapped.contains(prefix));
     }
 
-    private String resolveEmbeddedFragments(String originalValue, String resolvedValue, String prefix, String suffix) {
-        int firstPrefix = resolvedValue.indexOf(prefix);
+    private String resolveEmbeddedFragments(String originalValue, String prefix, String suffix) {
+        int firstPrefix = originalValue.indexOf(prefix);
         if (firstPrefix < 0) {
             return originalValue;
         }
-        StringBuilder result = new StringBuilder(resolvedValue.length());
+        StringBuilder result = new StringBuilder(originalValue.length());
         int cursor = 0;
         int prefixIndex = firstPrefix;
         while (prefixIndex >= 0) {
-            result.append(resolvedValue, cursor, prefixIndex);
+            result.append(originalValue, cursor, prefixIndex);
             int contentStart = prefixIndex + prefix.length();
-            int suffixIndex = resolvedValue.indexOf(suffix, contentStart);
+            int suffixIndex = originalValue.indexOf(suffix, contentStart);
             if (suffixIndex < 0) {
                 throw new DecryptionException("Unable to decrypt property: unterminated encrypted fragment starting with '"
                         + prefix + "' (missing closing '" + suffix + "')");
             }
-            String unwrapped = resolvedValue.substring(contentStart, suffixIndex);
+            String unwrapped = originalValue.substring(contentStart, suffixIndex);
+            if (!prefix.equals(suffix) && unwrapped.contains(prefix)) {
+                throw new DecryptionException("Unable to decrypt property: malformed encrypted fragment containing nested '"
+                        + prefix + "' before closing '" + suffix + "'");
+            }
             if (unwrapped.trim().isEmpty()) {
                 throw new DecryptionException("Unable to decrypt property: empty encrypted fragment '" + prefix + suffix + "'");
             }
@@ -190,14 +231,16 @@ public class DefaultPropertyResolver implements EncryptablePropertyResolver {
             }
             try {
                 result.append(encryptor.decrypt(resolvedFragment));
+                if (isResolving.get()) {
+                    decryptedInNestedCall.set(true);
+                }
             } catch (EncryptionOperationNotPossibleException e) {
-                throw new DecryptionException("Unable to decrypt embedded property fragment: " + prefix + resolvedFragment + suffix
-                        + ". Decryption of Properties failed, make sure encryption/decryption passwords match", e);
+                throw new DecryptionException("Unable to decrypt embedded property fragment. Decryption of Properties failed, make sure encryption/decryption passwords match", e);
             }
             cursor = suffixIndex + suffix.length();
-            prefixIndex = resolvedValue.indexOf(prefix, cursor);
+            prefixIndex = originalValue.indexOf(prefix, cursor);
         }
-        result.append(resolvedValue, cursor, resolvedValue.length());
+        result.append(originalValue, cursor, originalValue.length());
         return result.toString();
     }
 

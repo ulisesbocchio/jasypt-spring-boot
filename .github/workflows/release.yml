@@ -98,14 +98,22 @@ jobs:
             [ "$version" != "$pom_version" ] || fail "The version on master is $pom_version, which is not a snapshot."
             tag="jasypt-spring-boot-parent-$version"
           fi
+          [[ "$version" =~ ^[0-9A-Za-z][0-9A-Za-z._-]*$ ]] \
+            || fail "Release version contains invalid characters."
+          git check-ref-format "refs/tags/$tag" \
+            || fail "Release tag is not a valid Git ref."
           echo "Version $version, tag $tag"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
           tag_status=0
-          git ls-remote --exit-code --tags "$SCM_URL" "refs/tags/$tag" > /dev/null || tag_status=$?
+          tag_refs=$(git ls-remote --exit-code --refs --tags "$SCM_URL" "refs/tags/$tag") || tag_status=$?
           case "$tag_status" in
-            0) [ -n "$RESUME_TAG" ] || fail "Tag $tag already exists. If it was never published, run again with resume_tag=$tag." ;;
+            0)
+              printf '%s\n' "$tag_refs" | awk -v ref="refs/tags/$tag" '$2 == ref { found = 1 } END { exit !found }' \
+                || fail "Remote did not return the exact tag $tag."
+              [ -n "$RESUME_TAG" ] || fail "Tag $tag already exists. If it was never published, run again with resume_tag=$tag."
+              ;;
             2) [ -z "$RESUME_TAG" ] || fail "Tag $tag does not exist." ;;
             *) fail "Could not read tags over SSH with SSH_KEY (git ls-remote exit code $tag_status)." ;;
           esac

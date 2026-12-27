@@ -39,21 +39,36 @@ the repository with:
 mvn -pl jasypt-cli -am package
 ```
 
-Then run the same file and value operations without a Maven project:
+Then run the same file and value operations without a Maven project. These examples use the 6.1.4-SNAPSHOT build.
+Before modifying a file, check that your installed CLI's `--help` lists `--password-env`:
 
 ```bash
-java -jar jasypt-cli-6.1.1-exec.jar encrypt \
+java -jar jasypt-cli-6.1.4-SNAPSHOT-exec.jar --help
+java -jar jasypt-cli-6.1.4-SNAPSHOT-exec.jar encrypt \
   --file ./config/application.properties \
-  --password "mypassword"
-java -jar jasypt-cli-6.1.1-exec.jar decrypt-value \
-  --password "mypassword" \
+  --password-env JASYPT_ENCRYPTOR_PASSWORD
+java -jar jasypt-cli-6.1.4-SNAPSHOT-exec.jar decrypt-value \
+  --password-env JASYPT_ENCRYPTOR_PASSWORD \
   --value "ENC(encrypted_value)"
 ```
 
 The CLI supports `encrypt`, `decrypt`, `encrypt-value`, `decrypt-value`, `reencrypt`, and `upgrade`. `encrypt` modifies
 the selected file only when its contents change; `decrypt` prints the result and leaves the file untouched. Use
-`--config` to load Spring configuration, or pass `--password` and other supported encryptor settings directly. The
-full option list is available with `java -jar jasypt-cli-6.1.1-exec.jar --help`.
+`--config` to load Spring configuration, or use `--password-env NAME` to read the current password from an environment
+variable instead of placing it in the process command line. For `reencrypt`, `--old-password-env NAME` reads the
+previous password from an environment variable. Each environment option conflicts with its corresponding legacy
+literal option (`--password` or `--old-password`); those literal options remain supported for compatibility.
+An explicitly selected `--password-env` value takes precedence over Spring configuration, system properties, and
+other environment variables. The legacy `--password` retains its existing default-property precedence.
+Environment variables can still be inherited or inspected according to the operating system's process controls. The
+full option list is available by running the CLI with `--help`.
+
+**Important:** `--password-env` and `--old-password-env` use the environment value literally, including `${...}`.
+An ordinary Spring application may resolve `${...}` in its environment-supplied password while binding configuration,
+so its effective password can differ and it may be unable to decrypt CLI ciphertext. Avoid placeholder syntax in
+these passwords, or verify interoperability with the actual application before modifying files. Keep a backup before
+using an in-place operation. For `reencrypt`, `--old-password-env` must contain the **effective password used to
+create the existing ciphertext**, which may be the expanded value rather than the original environment string.
 
 ## Configuration
 

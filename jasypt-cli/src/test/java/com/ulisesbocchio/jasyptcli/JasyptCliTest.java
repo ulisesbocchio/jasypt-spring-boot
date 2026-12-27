@@ -1,13 +1,27 @@
 package com.ulisesbocchio.jasyptcli;
 
+import com.ulisesbocchio.jasyptmavenplugin.mojo.Application;
+import com.ulisesbocchio.jasyptspringboot.configuration.StringEncryptorBuilder;
+import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
+import org.jasypt.encryption.StringEncryptor;
+import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
+import org.springframework.boot.Banner;
+import org.springframework.boot.WebApplicationType;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.core.env.SystemEnvironmentPropertySource;
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -31,6 +45,235 @@ class JasyptCliTest {
 
         assertThat(decryptExit).isZero();
         assertThat(decryptedOutput.toString(StandardCharsets.UTF_8).trim()).isEqualTo("plain");
+    }
+
+    @Test
+    void usesEnvironmentVariableForCurrentPassword() {
+        ByteArrayOutputStream encryptedOutput = new ByteArrayOutputStream();
+        int encryptExit = run(new String[]{"encrypt-value", "--password-env", "CURRENT_SECRET", "--value", "plain"},
+                encryptedOutput, new ByteArrayOutputStream(), Map.of("CURRENT_SECRET", "test-password"));
+
+        String encrypted = encryptedOutput.toString(StandardCharsets.UTF_8).trim();
+        ByteArrayOutputStream decryptedOutput = new ByteArrayOutputStream();
+        int decryptExit = run(new String[]{"decrypt-value", "--password-env", "CURRENT_SECRET", "--value", encrypted},
+                decryptedOutput, new ByteArrayOutputStream(), Map.of("CURRENT_SECRET", "test-password"));
+
+        assertThat(encryptExit).isZero();
+        assertThat(decryptExit).isZero();
+        assertThat(decryptedOutput.toString(StandardCharsets.UTF_8).trim()).isEqualTo("plain");
+    }
+
+    @Test
+    void environmentPasswordIsLiteralAndInteroperatesWithDirectEncryptor() {
+        String password = "  before\\${missing:fallback}-${unresolved}-after  ";
+        ByteArrayOutputStream encryptedOutput = new ByteArrayOutputStream();
+        ByteArrayOutputStream error = new ByteArrayOutputStream();
+        int exit = run(new String[]{"encrypt-value", "--password-env", "CURRENT_SECRET", "--value", "plain"},
+                encryptedOutput, error, Map.of("CURRENT_SECRET", password));
+
+        assertThat(exit).isZero();
+        assertThat(decryptWithPassword(encryptedOutput, password)).isEqualTo("plain");
+        assertThat(error.toString(StandardCharsets.UTF_8)).doesNotContain(password);
+
+        JasyptEncryptorConfigurationProperties properties = new JasyptEncryptorConfigurationProperties();
+        properties.setPassword(password);
+        String ciphertext = new StringEncryptorBuilder(properties, "jasypt.cli.test").build().encrypt("plain");
+        ByteArrayOutputStream decryptedOutput = new ByteArrayOutputStream();
+        int decryptExit = run(new String[]{"decrypt-value", "--password-env", "CURRENT_SECRET", "--value", ciphertext},
+                decryptedOutput, error, Map.of("CURRENT_SECRET", password));
+        assertThat(decryptExit).isZero();
+        assertThat(decryptedOutput.toString(StandardCharsets.UTF_8).trim()).isEqualTo("plain");
+    }
+
+    @Test
+    void springApplicationExpandsEnvironmentPasswordButCliUsesItLiterally() {
+        String password = "test-${cli.test.absent:fallback}";
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        int exit = run(new String[]{"encrypt-value", "--password-env", "CURRENT_SECRET", "--value", "plain"},
+                output, new ByteArrayOutputStream(), Map.of("CURRENT_SECRET", password));
+        assertThat(exit).isZero();
+        assertThat(decryptWithPassword(output, password)).isEqualTo("plain");
+
+        try (ConfigurableApplicationContext context = ordinaryApplication(password)) {
+            assertThat(JasyptEncryptorConfigurationProperties.bindConfigProps(context.getEnvironment()).getPassword())
+                    .isEqualTo("test-fallback");
+            String encrypted = output.toString(StandardCharsets.UTF_8).trim();
+            try {
+                String result = context.getBean(StringEncryptor.class).decrypt(encrypted.substring(4, encrypted.length() - 1));
+                assertThat(result).isNotEqualTo("plain");
+            } catch (EncryptionOperationNotPossibleException expected) {
+                // Wrong-password decryption can either fail or return a different value.
+            }
+        }
+    }
+
+    @Test
+    void springApplicationDecryptsCliCiphertextWithMatchingEnvironmentPassword() {
+        String password = "ordinary-test-password";
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        int exit = run(new String[]{"encrypt-value", "--password-env", "CURRENT_SECRET", "--value", "plain"},
+                output, new ByteArrayOutputStream(), Map.of("CURRENT_SECRET", password));
+        assertThat(exit).isZero();
+
+        try (ConfigurableApplicationContext context = ordinaryApplication(password)) {
+            assertThat(JasyptEncryptorConfigurationProperties.bindConfigProps(context.getEnvironment()).getPassword())
+                    .isEqualTo(password);
+            String encrypted = output.toString(StandardCharsets.UTF_8).trim();
+            assertThat(context.getBean(StringEncryptor.class).decrypt(encrypted.substring(4, encrypted.length() - 1)))
+                    .isEqualTo("plain");
+        }
+    }
+
+    @Test
+    void reencryptsLiteralEnvironmentPasswordsInteroperably() throws Exception {
+        String oldPassword = "old-${missing:old-fallback}";
+        String newPassword = "new-${missing:new-fallback}";
+        JasyptEncryptorConfigurationProperties properties = new JasyptEncryptorConfigurationProperties();
+        properties.setPassword(oldPassword);
+        String ciphertext = new StringEncryptorBuilder(properties, "jasypt.cli.test").build().encrypt("plain");
+        Path file = tempDir.resolve("literal-reencrypt.properties");
+        Files.writeString(file, "secret=ENC(" + ciphertext + ")\n", StandardCharsets.UTF_8);
+        ByteArrayOutputStream error = new ByteArrayOutputStream();
+
+        int exit = run(new String[]{"reencrypt", "--password-env", "CURRENT_SECRET",
+                        "--old-password-env", "OLD_SECRET", "--file", file.toString()},
+                new ByteArrayOutputStream(), error, Map.of("CURRENT_SECRET", newPassword, "OLD_SECRET", oldPassword));
+
+        assertThat(exit).isZero();
+        ByteArrayOutputStream encrypted = new ByteArrayOutputStream();
+        encrypted.writeBytes(Files.readString(file).substring("secret=".length()).trim().getBytes(StandardCharsets.UTF_8));
+        assertThat(decryptWithPassword(encrypted, newPassword)).isEqualTo("plain");
+        assertThat(error.toString(StandardCharsets.UTF_8)).doesNotContain(oldPassword, newPassword);
+    }
+
+    @Test
+    void upgradesWithLiteralEnvironmentPassword() throws Exception {
+        String password = "upgrade-${missing:fallback}";
+        JasyptEncryptorConfigurationProperties oldProperties = new JasyptEncryptorConfigurationProperties();
+        oldProperties.setPassword(password);
+        oldProperties.applyDefaultsBeforeVersion6();
+        String ciphertext = new StringEncryptorBuilder(oldProperties, "jasypt.cli.test").build().encrypt("plain");
+        Path file = tempDir.resolve("literal-upgrade.properties");
+        Files.writeString(file, "secret=ENC(" + ciphertext + ")\n", StandardCharsets.UTF_8);
+
+        ByteArrayOutputStream error = new ByteArrayOutputStream();
+        int exit = run(new String[]{"upgrade", "--password-env", "CURRENT_SECRET", "--file", file.toString()},
+                new ByteArrayOutputStream(), error, Map.of("CURRENT_SECRET", password));
+
+        assertThat(exit).isZero();
+        ByteArrayOutputStream encrypted = new ByteArrayOutputStream();
+        encrypted.writeBytes(Files.readString(file).substring("secret=".length()).trim().getBytes(StandardCharsets.UTF_8));
+        assertThat(decryptWithPassword(encrypted, password)).isEqualTo("plain");
+        assertThat(error.toString(StandardCharsets.UTF_8)).doesNotContain(password);
+    }
+
+    @Test
+    void upgradesVersionTwoWithLiteralEnvironmentPassword() throws Exception {
+        String password = "upgrade-two-${missing:fallback}";
+        JasyptEncryptorConfigurationProperties oldProperties = new JasyptEncryptorConfigurationProperties();
+        oldProperties.setPassword(password);
+        oldProperties.setAlgorithm("PBEWithMD5AndDES");
+        oldProperties.setKeyObtentionIterations("1000");
+        oldProperties.setIvGeneratorClassname("org.jasypt.iv.NoIvGenerator");
+        String ciphertext = new StringEncryptorBuilder(oldProperties, "jasypt.cli.test").build().encrypt("plain");
+        Path file = tempDir.resolve("literal-upgrade-two.properties");
+        Files.writeString(file, "secret=ENC(" + ciphertext + ")\n", StandardCharsets.UTF_8);
+
+        ByteArrayOutputStream error = new ByteArrayOutputStream();
+        int exit = run(new String[]{"upgrade", "--old-major-version", "2", "--password-env", "CURRENT_SECRET",
+                        "--file", file.toString()}, new ByteArrayOutputStream(), error,
+                Map.of("CURRENT_SECRET", password));
+
+        assertThat(exit).isZero();
+        ByteArrayOutputStream encrypted = new ByteArrayOutputStream();
+        encrypted.writeBytes(Files.readString(file).substring("secret=".length()).trim().getBytes(StandardCharsets.UTF_8));
+        assertThat(decryptWithPassword(encrypted, password)).isEqualTo("plain");
+        assertThat(error.toString(StandardCharsets.UTF_8)).doesNotContain(password);
+    }
+
+    @Test
+    void environmentPasswordOverridesConfigurationFile() throws Exception {
+        Path config = tempDir.resolve("password.properties");
+        Files.writeString(config, "jasypt.encryptor.password=config-password\n", StandardCharsets.UTF_8);
+        ByteArrayOutputStream encryptedOutput = new ByteArrayOutputStream();
+        int encryptExit = run(new String[]{
+                        "encrypt-value", "--config", config.toUri().toString(),
+                        "--password-env", "CURRENT_SECRET", "--value", "plain"
+                }, encryptedOutput, new ByteArrayOutputStream(), Map.of("CURRENT_SECRET", "selected-password"));
+
+        assertThat(encryptExit).isZero();
+        assertThat(decryptWithPassword(encryptedOutput, "selected-password")).isEqualTo("plain");
+    }
+
+    @Test
+    void environmentPasswordPreservesOtherSpringConfiguration() throws Exception {
+        Path config = tempDir.resolve("profile.properties");
+        Files.writeString(config, "jasypt.encryptor.password=config-password\n"
+                + "configured.iterations=2000\njasypt.encryptor.key-obtention-iterations=${configured.iterations}\n"
+                + "#---\nspring.config.activate.on-profile=selected\nconfigured.iterations=1000\n",
+                StandardCharsets.UTF_8);
+        ByteArrayOutputStream encryptedOutput = new ByteArrayOutputStream();
+        int exit = run(new String[]{"encrypt-value", "--config", config.toUri().toString(), "--profile", "selected",
+                        "--password-env", "CURRENT_SECRET", "--value", "plain"},
+                encryptedOutput, new ByteArrayOutputStream(), Map.of("CURRENT_SECRET", "pass-${missing:fallback}"));
+
+        assertThat(exit).isZero();
+        JasyptEncryptorConfigurationProperties properties = new JasyptEncryptorConfigurationProperties();
+        properties.setPassword("pass-${missing:fallback}");
+        properties.setKeyObtentionIterations("1000");
+        String encrypted = encryptedOutput.toString(StandardCharsets.UTF_8).trim();
+        assertThat(new StringEncryptorBuilder(properties, "jasypt.cli.test").build()
+                .decrypt(encrypted.substring(4, encrypted.length() - 1))).isEqualTo("plain");
+    }
+
+    @Test
+    void environmentPasswordRemainsAvailableToCustomEncryptor() throws Exception {
+        Path config = tempDir.resolve("custom.properties");
+        Files.writeString(config, "cli.test.custom-encryptor=true\n", StandardCharsets.UTF_8);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        int exit = run(new String[]{"encrypt-value", "--config", config.toUri().toString(),
+                        "--password-env", "CURRENT_SECRET", "--value", "plain"},
+                output, new ByteArrayOutputStream(), Map.of("CURRENT_SECRET", "custom-${missing:fallback}"));
+        assertThat(exit).isZero();
+        assertThat(output.toString(StandardCharsets.UTF_8).trim()).isEqualTo("ENC(custom-literal)");
+    }
+
+    @Test
+    void legacyPasswordContinuesResolvingPlaceholders() {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        int exit = run(new String[]{"encrypt-value", "--password", "${cli.missing:legacy-fallback}",
+                        "--value", "plain"}, output, new ByteArrayOutputStream(), Map.of());
+        assertThat(exit).isZero();
+        assertThat(decryptWithPassword(output, "legacy-fallback")).isEqualTo("plain");
+    }
+
+    @Test
+    @ResourceLock(Resources.SYSTEM_PROPERTIES)
+    void environmentPasswordOverridesSystemPropertyAndLegacyPasswordStillUsesDefaultPrecedence() {
+        String key = "jasypt.encryptor.password";
+        String previous = System.getProperty(key);
+        try {
+            System.setProperty(key, "system-password");
+            ByteArrayOutputStream selectedOutput = new ByteArrayOutputStream();
+            int selectedExit = run(new String[]{
+                            "encrypt-value", "--password-env", "CURRENT_SECRET", "--value", "plain"
+                    }, selectedOutput, new ByteArrayOutputStream(), Map.of("CURRENT_SECRET", "selected-password"));
+            ByteArrayOutputStream legacyOutput = new ByteArrayOutputStream();
+            int legacyExit = run(new String[]{
+                            "encrypt-value", "--password", "legacy-password", "--value", "plain"
+                    }, legacyOutput, new ByteArrayOutputStream(), Map.of());
+
+            assertThat(selectedExit).isZero();
+            assertThat(decryptWithPassword(selectedOutput, "selected-password")).isEqualTo("plain");
+            assertThat(legacyExit).isZero();
+            assertThat(decryptWithPassword(legacyOutput, "system-password")).isEqualTo("plain");
+        } finally {
+            if (previous == null) {
+                System.clearProperty(key);
+            } else {
+                System.setProperty(key, previous);
+            }
+        }
     }
 
     @Test
@@ -78,6 +321,143 @@ class JasyptCliTest {
     }
 
     @Test
+    void reencryptsUsingEnvironmentVariablesForCurrentAndOldPasswords() throws Exception {
+        Path file = tempDir.resolve("environment-reencrypt.properties");
+        Files.writeString(file, "secret=DEC(plain)\n", StandardCharsets.UTF_8);
+        int initialExit = JasyptCli.run(
+                new String[]{"encrypt", "--password", "old-password", "--file", file.toString()},
+                System.out, System.err);
+        assertThat(initialExit).isZero();
+
+        ByteArrayOutputStream error = new ByteArrayOutputStream();
+        int exitCode = JasyptCli.run(new String[]{
+                        "reencrypt", "--password-env", "CURRENT_SECRET", "--old-password-env", "PREVIOUS_SECRET",
+                        "--file", file.toString()
+                },
+                System.out, new PrintStream(error), Map.of(
+                        "CURRENT_SECRET", "new-password",
+                        "PREVIOUS_SECRET", "old-password"));
+
+        ByteArrayOutputStream decryptedOutput = new ByteArrayOutputStream();
+        int decryptExit = run(new String[]{"decrypt-value", "--password", "new-password", "--value",
+                        Files.readString(file).replace("secret=", "").trim()},
+                decryptedOutput, new ByteArrayOutputStream(), Map.of());
+        assertThat(exitCode).isZero();
+        assertThat(decryptExit).isZero();
+        assertThat(decryptedOutput.toString(StandardCharsets.UTF_8).trim()).isEqualTo("plain");
+        assertThat(error.toString(StandardCharsets.UTF_8)).isEmpty();
+    }
+
+    @Test
+    void rejectsConflictingPasswordSourcesWithoutEchoingPassword() {
+        ByteArrayOutputStream error = new ByteArrayOutputStream();
+        int exitCode = JasyptCli.run(new String[]{
+                        "encrypt-value", "--password", "command-line-secret", "--password-env", "CURRENT_SECRET",
+                        "--value", "plain"
+                },
+                new PrintStream(new ByteArrayOutputStream()), new PrintStream(error),
+                Map.of("CURRENT_SECRET", "environment-secret"));
+
+        assertThat(exitCode).isEqualTo(2);
+        assertThat(error.toString(StandardCharsets.UTF_8))
+                .contains("--password and --password-env cannot be used together")
+                .doesNotContain("command-line-secret", "environment-secret");
+    }
+
+    @Test
+    void rejectsConflictingOldPasswordSourcesWithoutEchoingPassword() {
+        ByteArrayOutputStream error = new ByteArrayOutputStream();
+        int exitCode = JasyptCli.run(new String[]{
+                        "reencrypt", "--password", "new-password", "--old-password", "old-command-secret",
+                        "--old-password-env", "OLD_SECRET", "--file", tempDir.resolve("missing.properties").toString()
+                },
+                new PrintStream(new ByteArrayOutputStream()), new PrintStream(error),
+                Map.of("OLD_SECRET", "old-environment-secret"));
+
+        assertThat(exitCode).isEqualTo(2);
+        assertThat(error.toString(StandardCharsets.UTF_8))
+                .contains("--old-password and --old-password-env cannot be used together")
+                .doesNotContain("old-command-secret", "old-environment-secret");
+    }
+
+    @Test
+    void rejectsMissingOrEmptyPasswordEnvironmentValuesWithoutEchoingSecrets() {
+        for (Map<String, String> environment : List.<Map<String, String>>of(
+                Map.of(),
+                Map.of("CURRENT_SECRET", "")
+        )) {
+            ByteArrayOutputStream error = new ByteArrayOutputStream();
+            int exitCode = JasyptCli.run(new String[]{
+                            "encrypt-value", "--password-env", "CURRENT_SECRET", "--value", "plain"
+                    },
+                    new PrintStream(new ByteArrayOutputStream()), new PrintStream(error), environment);
+
+            assertThat(exitCode).isEqualTo(2);
+            assertThat(error.toString(StandardCharsets.UTF_8))
+                    .contains("environment variable specified by --password-env is not set or is empty")
+                    .doesNotContain("plain");
+        }
+    }
+
+    @Test
+    void rejectsMissingOldPasswordEnvironmentValueWithoutEchoingSecrets() {
+        ByteArrayOutputStream error = new ByteArrayOutputStream();
+        int exitCode = JasyptCli.run(new String[]{
+                        "reencrypt", "--password-env", "CURRENT_SECRET", "--old-password-env", "OLD_SECRET",
+                        "--file", tempDir.resolve("missing.properties").toString()
+                },
+                new PrintStream(new ByteArrayOutputStream()), new PrintStream(error),
+                Map.of("CURRENT_SECRET", "current-secret"));
+
+        assertThat(exitCode).isEqualTo(2);
+        assertThat(error.toString(StandardCharsets.UTF_8))
+                .contains("environment variable specified by --old-password-env is not set or is empty")
+                .doesNotContain("current-secret");
+    }
+
+    @Test
+    void requiresEnvironmentVariableName() {
+        ByteArrayOutputStream error = new ByteArrayOutputStream();
+        int exitCode = JasyptCli.run(new String[]{"encrypt-value", "--password-env", " ", "--value", "plain"},
+                new PrintStream(new ByteArrayOutputStream()), new PrintStream(error), Map.of());
+
+        assertThat(exitCode).isEqualTo(2);
+        assertThat(error.toString(StandardCharsets.UTF_8))
+                .contains("--password-env requires an environment variable name")
+                .doesNotContain("plain");
+    }
+
+    @Test
+    void doesNotEchoUnexpectedArgumentValuesInErrors() {
+        ByteArrayOutputStream error = new ByteArrayOutputStream();
+        int exitCode = JasyptCli.run(new String[]{"encrypt-value", "argument-secret"},
+                new PrintStream(new ByteArrayOutputStream()), new PrintStream(error), Map.of());
+
+        assertThat(exitCode).isEqualTo(2);
+        assertThat(error.toString(StandardCharsets.UTF_8))
+                .contains("expected an option after the command")
+                .doesNotContain("argument-secret");
+    }
+
+    @Test
+    void doesNotEchoOptionShapedSecretsInParseErrors() {
+        ByteArrayOutputStream error = new ByteArrayOutputStream();
+        int exitCode = JasyptCli.run(new String[]{"encrypt-value", "--password", "--option-shaped-secret"},
+                new PrintStream(new ByteArrayOutputStream()), new PrintStream(error), Map.of());
+
+        assertThat(exitCode).isEqualTo(2);
+        assertThat(error.toString(StandardCharsets.UTF_8))
+                .contains("an option requires a value")
+                .doesNotContain("option-shaped-secret");
+
+        error.reset();
+        exitCode = JasyptCli.run(new String[]{"encrypt-value", "--option-shaped-secret"},
+                new PrintStream(new ByteArrayOutputStream()), new PrintStream(error), Map.of());
+        assertThat(exitCode).isEqualTo(2);
+        assertThat(error.toString(StandardCharsets.UTF_8)).doesNotContain("option-shaped-secret");
+    }
+
+    @Test
     void printsUsageWhenHelpIsTheFirstArgument() {
         for (String helpOption : new String[]{"-h", "--help"}) {
             ByteArrayOutputStream output = new ByteArrayOutputStream();
@@ -89,5 +469,30 @@ class JasyptCliTest {
             assertThat(output.toString(StandardCharsets.UTF_8))
                     .startsWith("Usage: java -jar jasypt-cli.jar");
         }
+    }
+
+    private static int run(String[] args, ByteArrayOutputStream output, ByteArrayOutputStream error,
+                           Map<String, String> environment) {
+        return JasyptCli.run(args, new PrintStream(output), new PrintStream(error), environment);
+    }
+
+    private static ConfigurableApplicationContext ordinaryApplication(String password) {
+        return new SpringApplicationBuilder(Application.class)
+                .web(WebApplicationType.NONE)
+                .bannerMode(Banner.Mode.OFF)
+                .registerShutdownHook(false)
+                .initializers(context -> context.getEnvironment().getPropertySources().addFirst(
+                        new SystemEnvironmentPropertySource("cliTest-systemEnvironment",
+                                Map.of("JASYPT_ENCRYPTOR_PASSWORD", password))))
+                .run();
+    }
+
+    private static String decryptWithPassword(ByteArrayOutputStream output, String password) {
+        String encrypted = output.toString(StandardCharsets.UTF_8).trim();
+        assertThat(encrypted).startsWith("ENC(").endsWith(")");
+        JasyptEncryptorConfigurationProperties properties = new JasyptEncryptorConfigurationProperties();
+        properties.setPassword(password);
+        return new StringEncryptorBuilder(properties, "jasypt.cli.test").build()
+                .decrypt(encrypted.substring(4, encrypted.length() - 1));
     }
 }

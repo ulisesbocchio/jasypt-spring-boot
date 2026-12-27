@@ -26,6 +26,8 @@ env:
 jobs:
 
   publish:
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - name: Require the master branch
@@ -33,25 +35,27 @@ jobs:
         run: |
           echo "::error::Releases run from master only, not from $GITHUB_REF."
           exit 1
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Setup Git Client
         run: |
           git config --global user.name 'Github Actions Bot'
           git config --global user.email 'actions@users.noreply.github.com'
       - name: Setup Git Credentials
-        uses: webfactory/ssh-agent@v0.10.0
+        uses: webfactory/ssh-agent@e83874834305fe9a4a2997156cb26c5de65a8555 # v0.10.0
         with:
           ssh-private-key: ${{ secrets.SSH_KEY }}
       # Starts from the repository that Java CI cached on master, so the release downloads little from Maven Central.
       # Nothing is saved back.
       - name: Restore Maven repository
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.m2/repository
           key: maven-${{ runner.os }}-release
           restore-keys: maven-${{ runner.os }}-
       - name: Set up Java and Maven settings
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           java-version: '17'
           distribution: 'temurin'

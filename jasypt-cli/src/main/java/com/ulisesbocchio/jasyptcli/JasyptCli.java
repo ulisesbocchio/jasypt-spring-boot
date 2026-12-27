@@ -11,6 +11,7 @@ import org.springframework.boot.WebApplicationType;
 import org.springframework.beans.BeanUtils;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.core.env.MapPropertySource;
 
 import java.io.PrintStream;
 import java.io.IOException;
@@ -53,13 +54,17 @@ public final class JasyptCli {
     }
 
     public static int run(String[] args, PrintStream output, PrintStream error) {
-        Arguments arguments = Arguments.parse(args);
-        if (arguments.help()) {
-            output.println(Arguments.usage());
-            return 0;
-        }
+        return run(args, output, error, System.getenv());
+    }
+
+    static int run(String[] args, PrintStream output, PrintStream error, Map<String, String> environment) {
         try {
-            return execute(arguments, output);
+            Arguments arguments = Arguments.parse(args);
+            if (arguments.help()) {
+                output.println(Arguments.usage());
+                return 0;
+            }
+            return execute(arguments, output, environment);
         } catch (CliException e) {
             error.println("Error: " + e.getMessage());
             return 2;
@@ -69,24 +74,33 @@ public final class JasyptCli {
         }
     }
 
-    private static int execute(Arguments arguments, PrintStream output) {
+    private static int execute(Arguments arguments, PrintStream output, Map<String, String> environment) {
         String command = arguments.command();
         if (!SetOfCommands.isSupported(command)) {
-            throw new CliException("unknown command '" + command + "'\n\n" + Arguments.usage());
+            throw new CliException("unknown command\n\n" + Arguments.usage());
         }
         if (arguments.has("help")) {
             output.println(Arguments.usage());
             return 0;
         }
 
+        String password = password(arguments, "password", "password-env", environment);
+        String oldPassword = command.equals("reencrypt")
+                ? password(arguments, "old-password", "old-password-env", environment)
+                : null;
         Map<String, Object> properties = new HashMap<>();
         properties.put("spring.config.location", arguments.get("config", "optional:file:./src/main/resources/"));
         properties.put("spring.main.web-application-type", "none");
-        putIfPresent(properties, "jasypt.encryptor.password", arguments.get("password", null));
+        putIfPresent(properties, "jasypt.encryptor.password", password);
         putIfPresent(properties, "jasypt.encryptor.algorithm", arguments.get("algorithm", null));
         putIfPresent(properties, "spring.profiles.active", arguments.get("profile", null));
 
-        try (ConfigurableApplicationContext context = new PluginApplicationBuilder()
+        PluginApplicationBuilder builder = new PluginApplicationBuilder();
+        if (arguments.has("password-env")) {
+            builder.initializers(context -> context.getEnvironment().getPropertySources().addFirst(
+                    new MapPropertySource("jasyptCliPassword", Map.of("jasypt.encryptor.password", password))));
+        }
+        try (ConfigurableApplicationContext context = builder
                 .sources(Application.class)
                 .web(WebApplicationType.NONE)
                 .bannerMode(Banner.Mode.OFF)
@@ -106,7 +120,8 @@ public final class JasyptCli {
                 case "encrypt-value" -> output.println(encryptPrefix + service.encryptValue(plainValue(arguments, decryptPrefix, decryptSuffix))
                         + encryptSuffix);
                 case "decrypt-value" -> output.println(service.decryptValue(encryptedValue(arguments, encryptPrefix, encryptSuffix)));
-                case "reencrypt" -> reencryptFile(arguments, service, encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix);
+                case "reencrypt" -> reencryptFile(arguments, service, oldPassword,
+                        encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix);
                 case "upgrade" -> upgradeFile(arguments, service, context, encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix);
                 default -> throw new CliException("unsupported command '" + command + "'");
             }
@@ -146,6 +161,7 @@ public final class JasyptCli {
     private static void reencryptFile(
             Arguments arguments,
             EncryptionService service,
+            String oldPassword,
             String encryptPrefix,
             String encryptSuffix,
             String decryptPrefix,
@@ -154,7 +170,7 @@ public final class JasyptCli {
         Path path = file(arguments);
         Charset charset = charset(arguments);
         String original = readFile(path, charset);
-        EncryptionService oldService = oldService(arguments);
+        EncryptionService oldService = oldService(arguments, oldPassword);
         String reencrypted = service.reencrypt(original, oldService, encryptPrefix, encryptSuffix);
         String encrypted = service.encrypt(reencrypted, encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix);
         if (!original.equals(encrypted)) {
@@ -182,9 +198,9 @@ public final class JasyptCli {
         }
     }
 
-    private static EncryptionService oldService(Arguments arguments) {
+    private static EncryptionService oldService(Arguments arguments, String password) {
         JasyptEncryptorConfigurationProperties properties = new JasyptEncryptorConfigurationProperties();
-        setIfPresent(properties::setPassword, arguments.get("old-password", null));
+        setIfPresent(properties::setPassword, password);
         setIfPresent(properties::setAlgorithm, arguments.get("old-algorithm", null));
         setIfPresent(properties::setKeyObtentionIterations, arguments.get("old-key-obtention-iterations", null));
         setIfPresent(properties::setPoolSize, arguments.get("old-pool-size", null));
@@ -194,6 +210,29 @@ public final class JasyptCli {
         setIfPresent(properties::setIvGeneratorClassname, arguments.get("old-iv-generator-classname", null));
         setIfPresent(properties::setStringOutputType, arguments.get("old-string-output-type", null));
         return new EncryptionService(new StringEncryptorBuilder(properties, "jasypt.cli.old").build());
+    }
+
+    private static String password(
+            Arguments arguments,
+            String passwordOption,
+            String environmentOption,
+            Map<String, String> environment
+    ) {
+        if (arguments.has(passwordOption) && arguments.has(environmentOption)) {
+            throw new CliException("--" + passwordOption + " and --" + environmentOption + " cannot be used together");
+        }
+        if (arguments.has(environmentOption)) {
+            String variableName = arguments.get(environmentOption, "");
+            if (variableName.isBlank()) {
+                throw new CliException("--" + environmentOption + " requires an environment variable name");
+            }
+            String value = environment.get(variableName);
+            if (value == null || value.isEmpty()) {
+                throw new CliException("the environment variable specified by --" + environmentOption + " is not set or is empty");
+            }
+            return value;
+        }
+        return arguments.get(passwordOption, null);
     }
 
     private static EncryptionService upgradeService(Arguments arguments, ConfigurableApplicationContext context) {
@@ -334,7 +373,7 @@ public final class JasyptCli {
                     continue;
                 }
                 if (!argument.startsWith("--")) {
-                    throw new CliException("expected an option, got '" + argument + "'");
+                    throw new CliException("expected an option after the command");
                 }
                 String option = argument.substring(2);
                 int equals = option.indexOf('=');
@@ -342,7 +381,7 @@ public final class JasyptCli {
                     options.put(option.substring(0, equals), option.substring(equals + 1));
                 } else {
                     if (i + 1 >= args.length || args[i + 1].startsWith("--")) {
-                        throw new CliException("option '--" + option + "' requires a value");
+                        throw new CliException("an option requires a value");
                     }
                     options.put(option, args[++i]);
                 }
@@ -381,9 +420,11 @@ public final class JasyptCli {
                     Options:
                       --file <path>             File for encrypt/decrypt
                       --value <value>           Value for encrypt-value/decrypt-value
-                      --password <password>     jasypt.encryptor.password
+                      --password <password>     Current password (literal; legacy option)
+                      --password-env <name>     Environment variable containing current password
                       --algorithm <algorithm>   jasypt.encryptor.algorithm
-                      --old-password <value>   Previous password for reencrypt
+                      --old-password <value>    Previous password (literal; legacy option)
+                      --old-password-env <name> Environment variable containing previous password
                       --old-algorithm <value>   Previous algorithm for reencrypt
                       --old-major-version <n>   Previous major version for upgrade (default 5)
                       --config <location>       Spring config location

@@ -44,15 +44,21 @@ Then run the same file and value operations without a Maven project:
 ```bash
 java -jar jasypt-cli-6.1.1-exec.jar encrypt \
   --file ./config/application.properties \
-  --password "mypassword"
+  --password-env JASYPT_ENCRYPTOR_PASSWORD
 java -jar jasypt-cli-6.1.1-exec.jar decrypt-value \
-  --password "mypassword" \
+  --password-env JASYPT_ENCRYPTOR_PASSWORD \
   --value "ENC(encrypted_value)"
 ```
 
 The CLI supports `encrypt`, `decrypt`, `encrypt-value`, `decrypt-value`, `reencrypt`, and `upgrade`. `encrypt` modifies
 the selected file only when its contents change; `decrypt` prints the result and leaves the file untouched. Use
-`--config` to load Spring configuration, or pass `--password` and other supported encryptor settings directly. The
+`--config` to load Spring configuration, or use `--password-env NAME` to read the current password from an environment
+variable instead of placing it in the process command line. For `reencrypt`, `--old-password-env NAME` reads the
+previous password from an environment variable. Each environment option conflicts with its corresponding legacy
+literal option (`--password` or `--old-password`); those literal options remain supported for compatibility.
+An explicitly selected `--password-env` value takes precedence over Spring configuration, system properties, and
+other environment variables. The legacy `--password` retains its existing default-property precedence.
+Environment variables can still be inherited or inspected according to the operating system's process controls. The
 full option list is available with `java -jar jasypt-cli-6.1.1-exec.jar --help`.
 
 ## Configuration

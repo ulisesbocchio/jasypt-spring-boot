@@ -669,15 +669,21 @@ encryption configuration and placeholder behavior as the plugin:
 ```bash
 java -jar jasypt-cli-6.1.1-exec.jar encrypt \
   --file ./config/application.properties \
-  --password "the password"
+  --password-env JASYPT_ENCRYPTOR_PASSWORD
 ```
 
 The CLI supports `encrypt`, `decrypt`, `encrypt-value`, `decrypt-value`, `reencrypt`, and `upgrade`. File encryption
 updates the file in place; file decryption prints the decrypted content without changing the file. Use `--config` to
 load a Spring configuration location, `--algorithm` and `--password` for direct encryptor settings, and `--encoding`
-for a non-UTF-8 file.
-Run `java -jar jasypt-cli-6.1.1-exec.jar --help` for the complete option list. The password may be supplied through a
-configuration file instead of the command line.
+for a non-UTF-8 file. For a password that is not exposed in the process command line, set it through a protected
+environment or secret manager and name that variable with `--password-env`. `reencrypt` also accepts
+`--old-password-env` for its previous password. Each environment-variable option is mutually exclusive with its
+matching legacy password option (`--password` or `--old-password`); those existing options remain supported.
+An explicitly selected `--password-env` value takes precedence over Spring configuration, system properties, and
+other environment variables; the legacy `--password` retains its existing default-property precedence.
+Environment variables can still be inherited or inspected according to the operating system's process controls.
+Run `java -jar jasypt-cli-6.1.1-exec.jar --help` for the complete option list. A configuration file can also provide
+the current password.
 
 ### Gradle Plugin
 

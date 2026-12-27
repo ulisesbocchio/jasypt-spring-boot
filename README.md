@@ -681,8 +681,8 @@ for a non-UTF-8 file. For a password that is not exposed in the process command 
 environment or secret manager and name that variable with `--password-env`. `reencrypt` also accepts
 `--old-password-env` for its previous password. Each environment-variable option is mutually exclusive with its
 matching legacy password option (`--password` or `--old-password`); those existing options remain supported.
-An explicitly selected `--password-env` value takes precedence over Spring configuration, system properties, and
-other environment variables; the legacy `--password` retains its existing default-property precedence.
+An explicitly selected `--password-env` or `--password` value takes precedence over Spring configuration, system
+properties, and other environment variables. Spring placeholders in legacy `--password` values are still resolved.
 Environment variables can still be inherited or inspected according to the operating system's process controls.
 
 **Important:** `--password-env` and `--old-password-env` use the environment value literally, including `${...}`.

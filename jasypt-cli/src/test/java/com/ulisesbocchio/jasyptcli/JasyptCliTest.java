@@ -248,8 +248,48 @@ class JasyptCliTest {
     }
 
     @Test
+    void legacyPasswordOverridesConfigurationAndResolvesItsPlaceholders() throws Exception {
+        Path config = tempDir.resolve("legacy-password.properties");
+        Files.writeString(config, "jasypt.encryptor.password=config-password\n"
+                + "cli.test.selected-password=selected-password\n", StandardCharsets.UTF_8);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        int exit = run(new String[]{"encrypt-value", "--config", config.toUri().toString(),
+                        "--password=${cli.test.selected-password}", "--value", "plain"},
+                output, new ByteArrayOutputStream(), Map.of());
+
+        assertThat(exit).isZero();
+        assertThat(decryptWithPassword(output, "selected-password")).isEqualTo("plain");
+    }
+
+    @Test
+    void configurationPasswordIsUsedWhenNoPasswordOptionIsProvided() throws Exception {
+        Path config = tempDir.resolve("configured-password.properties");
+        Files.writeString(config, "jasypt.encryptor.password=config-password\n", StandardCharsets.UTF_8);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        int exit = run(new String[]{"encrypt-value", "--config", config.toUri().toString(), "--value", "plain"},
+                output, new ByteArrayOutputStream(), Map.of());
+
+        assertThat(exit).isZero();
+        assertThat(decryptWithPassword(output, "config-password")).isEqualTo("plain");
+    }
+
+    @Test
+    void legacyPasswordStillUsesCustomEncryptor() throws Exception {
+        Path config = tempDir.resolve("legacy-custom.properties");
+        Files.writeString(config, "cli.test.custom-encryptor=true\njasypt.encryptor.password=config-password\n",
+                StandardCharsets.UTF_8);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        int exit = run(new String[]{"encrypt-value", "--config", config.toUri().toString(),
+                        "--password", "custom-\\${missing:fallback}", "--value", "plain"},
+                output, new ByteArrayOutputStream(), Map.of());
+
+        assertThat(exit).isZero();
+        assertThat(output.toString(StandardCharsets.UTF_8).trim()).isEqualTo("ENC(custom-literal)");
+    }
+
+    @Test
     @ResourceLock(Resources.SYSTEM_PROPERTIES)
-    void environmentPasswordOverridesSystemPropertyAndLegacyPasswordStillUsesDefaultPrecedence() {
+    void explicitPasswordsOverrideSystemPropertyAndAbsentPasswordUsesIt() {
         String key = "jasypt.encryptor.password";
         String previous = System.getProperty(key);
         try {
@@ -262,17 +302,72 @@ class JasyptCliTest {
             int legacyExit = run(new String[]{
                             "encrypt-value", "--password", "legacy-password", "--value", "plain"
                     }, legacyOutput, new ByteArrayOutputStream(), Map.of());
+            ByteArrayOutputStream configuredOutput = new ByteArrayOutputStream();
+            int configuredExit = run(new String[]{"encrypt-value", "--value", "plain"},
+                    configuredOutput, new ByteArrayOutputStream(), Map.of());
 
             assertThat(selectedExit).isZero();
             assertThat(decryptWithPassword(selectedOutput, "selected-password")).isEqualTo("plain");
             assertThat(legacyExit).isZero();
-            assertThat(decryptWithPassword(legacyOutput, "system-password")).isEqualTo("plain");
+            assertThat(decryptWithPassword(legacyOutput, "legacy-password")).isEqualTo("plain");
+            assertThat(configuredExit).isZero();
+            assertThat(decryptWithPassword(configuredOutput, "system-password")).isEqualTo("plain");
         } finally {
             if (previous == null) {
                 System.clearProperty(key);
             } else {
                 System.setProperty(key, previous);
             }
+        }
+    }
+
+    @Test
+    void reencryptUsesLiteralOldPasswordAndResolvedSelectedNewPassword() throws Exception {
+        String oldPassword = "old-${cli.missing:old-fallback}";
+        JasyptEncryptorConfigurationProperties properties = new JasyptEncryptorConfigurationProperties();
+        properties.setPassword(oldPassword);
+        String ciphertext = new StringEncryptorBuilder(properties, "jasypt.cli.test").build().encrypt("plain");
+        Path file = tempDir.resolve("legacy-reencrypt.properties");
+        Files.writeString(file, "secret=ENC(" + ciphertext + ")\n", StandardCharsets.UTF_8);
+        Path config = tempDir.resolve("legacy-reencrypt-config.properties");
+        Files.writeString(config, "jasypt.encryptor.password=config-password\n", StandardCharsets.UTF_8);
+
+        int exit = run(new String[]{"reencrypt", "--config", config.toUri().toString(),
+                        "--password", "${cli.missing:new-password}", "--old-password", oldPassword,
+                        "--file", file.toString()}, new ByteArrayOutputStream(), new ByteArrayOutputStream(), Map.of());
+
+        assertThat(exit).isZero();
+        ByteArrayOutputStream encrypted = new ByteArrayOutputStream();
+        encrypted.writeBytes(Files.readString(file).substring("secret=".length()).trim().getBytes(StandardCharsets.UTF_8));
+        assertThat(decryptWithPassword(encrypted, "new-password")).isEqualTo("plain");
+    }
+
+    @Test
+    void upgradesWithSelectedLegacyPasswordDespiteConfiguredPassword() throws Exception {
+        Path config = tempDir.resolve("legacy-upgrade-config.properties");
+        Files.writeString(config, "jasypt.encryptor.password=config-password\n", StandardCharsets.UTF_8);
+        for (int version : new int[]{2, 5}) {
+            JasyptEncryptorConfigurationProperties oldProperties = new JasyptEncryptorConfigurationProperties();
+            oldProperties.setPassword("selected-password");
+            if (version == 2) {
+                oldProperties.setAlgorithm("PBEWithMD5AndDES");
+                oldProperties.setKeyObtentionIterations("1000");
+                oldProperties.setIvGeneratorClassname("org.jasypt.iv.NoIvGenerator");
+            } else {
+                oldProperties.applyDefaultsBeforeVersion6();
+            }
+            String ciphertext = new StringEncryptorBuilder(oldProperties, "jasypt.cli.test").build().encrypt("plain");
+            Path file = tempDir.resolve("legacy-upgrade-" + version + ".properties");
+            Files.writeString(file, "secret=ENC(" + ciphertext + ")\n", StandardCharsets.UTF_8);
+            int exit = run(new String[]{"upgrade", "--old-major-version", Integer.toString(version),
+                            "--config", config.toUri().toString(), "--password", "${cli.missing:selected-password}",
+                            "--file", file.toString()},
+                    new ByteArrayOutputStream(), new ByteArrayOutputStream(), Map.of());
+
+            assertThat(exit).isZero();
+            ByteArrayOutputStream encrypted = new ByteArrayOutputStream();
+            encrypted.writeBytes(Files.readString(file).substring("secret=".length()).trim().getBytes(StandardCharsets.UTF_8));
+            assertThat(decryptWithPassword(encrypted, "selected-password")).isEqualTo("plain");
         }
     }
 

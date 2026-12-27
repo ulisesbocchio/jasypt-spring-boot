@@ -91,18 +91,16 @@ public final class JasyptCli {
         Map<String, Object> properties = new HashMap<>();
         properties.put("spring.config.location", arguments.get("config", "optional:file:./src/main/resources/"));
         properties.put("spring.main.web-application-type", "none");
-        if (!arguments.has("password-env")) {
-            putIfPresent(properties, "jasypt.encryptor.password", password);
-        }
         putIfPresent(properties, "jasypt.encryptor.algorithm", arguments.get("algorithm", null));
         putIfPresent(properties, "spring.profiles.active", arguments.get("profile", null));
 
         PluginApplicationBuilder builder = new PluginApplicationBuilder();
-        if (arguments.has("password-env")) {
-            // A non-String CharSequence is converted by Spring after placeholder resolution.
+        if (password != null) {
+            // Environment-selected passwords are literal; legacy --password is resolved by Spring.
+            Object selectedPassword = arguments.has("password-env") ? new StringBuilder(password) : password;
             builder.initializers(context -> context.getEnvironment().getPropertySources().addFirst(
                     new MapPropertySource("jasyptCliPassword",
-                            Map.of("jasypt.encryptor.password", new StringBuilder(password)))));
+                            Map.of("jasypt.encryptor.password", selectedPassword))));
         }
         try (ConfigurableApplicationContext context = builder
                 .sources(Application.class)
@@ -424,7 +422,7 @@ public final class JasyptCli {
                     Options:
                       --file <path>             File for encrypt/decrypt
                       --value <value>           Value for encrypt-value/decrypt-value
-                      --password <password>     Current password (literal; legacy option)
+                      --password <password>     Current password (Spring placeholders resolved; legacy option)
                       --password-env <name>     Environment variable containing current password
                       --algorithm <algorithm>   jasypt.encryptor.algorithm
                       --old-password <value>    Previous password (literal; legacy option)

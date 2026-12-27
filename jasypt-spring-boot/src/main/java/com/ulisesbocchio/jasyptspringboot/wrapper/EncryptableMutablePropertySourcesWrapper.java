@@ -49,16 +49,37 @@ public class EncryptableMutablePropertySourcesWrapper extends MutablePropertySou
         return propertyConverter.makeEncryptable(propertySource);
     }
 
-    private boolean isDecryptEmbedded() {
+    /**
+     * Reads the current {@code jasypt.encryptor.property.decrypt-embedded} setting from an unwrapped {@link EnvCopy}.
+     *
+     * @param envCopy the unwrapped environment copy, or {@code null}
+     * @return whether embedded fragment decryption is currently enabled
+     */
+    public static boolean isDecryptEmbedded(EnvCopy envCopy) {
         return envCopy != null && JasyptEncryptorConfigurationProperties.bindConfigProps(envCopy.get()).getProperty().isDecryptEmbedded();
     }
 
-    private void refreshCachesIfPolicyChanged(boolean decryptEmbeddedBefore) {
-        if (decryptEmbeddedBefore != isDecryptEmbedded()) {
-            for (PropertySource<?> source : this) {
+    /**
+     * Refreshes all encryptable property source caches in {@code sources} if the embedded-decryption setting changed.
+     *
+     * @param sources the live property sources container
+     * @param envCopy the unwrapped environment copy
+     * @param decryptEmbeddedBefore the setting value before the mutation
+     */
+    public static void refreshCachesIfPolicyChanged(PropertySources sources, EnvCopy envCopy, boolean decryptEmbeddedBefore) {
+        if (decryptEmbeddedBefore != isDecryptEmbedded(envCopy)) {
+            for (PropertySource<?> source : sources) {
                 refreshPropertySource(source);
             }
         }
+    }
+
+    private boolean isDecryptEmbedded() {
+        return isDecryptEmbedded(envCopy);
+    }
+
+    private void refreshCachesIfPolicyChanged(boolean decryptEmbeddedBefore) {
+        refreshCachesIfPolicyChanged(this, envCopy, decryptEmbeddedBefore);
     }
 
     private static void refreshPropertySource(PropertySource<?> propertySource) {

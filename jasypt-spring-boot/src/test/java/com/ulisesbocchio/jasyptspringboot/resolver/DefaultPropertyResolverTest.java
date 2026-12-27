@@ -3,6 +3,7 @@ package com.ulisesbocchio.jasyptspringboot.resolver;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyDetector;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyFilter;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyResolver;
+import com.ulisesbocchio.jasyptspringboot.caching.CachingResolver;
 import com.ulisesbocchio.jasyptspringboot.detector.DefaultLazyPropertyDetector;
 import com.ulisesbocchio.jasyptspringboot.detector.DefaultPropertyDetector;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMConfig;
@@ -357,6 +358,9 @@ class DefaultPropertyResolverTest {
                 if ("opaque-literal".equals(encryptedMessage)) {
                     return "p$1\\2ENC(literal)";
                 }
+                if ("opaque-exact".equals(encryptedMessage)) {
+                    return "ENC(literal)";
+                }
                 if ("opaque-second".equals(encryptedMessage)) {
                     return "second-secret";
                 }
@@ -370,26 +374,84 @@ class DefaultPropertyResolverTest {
         when(callbackEnv.resolvePlaceholders("password: ${stored}")).thenAnswer(invocation ->
                 "password: " + callbackResolver.get().resolvePropertyValue("ENC(opaque-literal)"));
         when(callbackEnv.resolvePlaceholders("${stored}")).thenAnswer(invocation ->
-                callbackResolver.get().resolvePropertyValue("ENC(opaque-literal)"));
+                callbackResolver.get().resolvePropertyValue("ENC(opaque-exact)"));
         callbackResolver.set(new DefaultPropertyResolver(opaqueEncryptor, new DefaultPropertyDetector(), callbackEnv, true));
 
         assertThat(callbackResolver.get().resolvePropertyValue("password: ${stored}")).isEqualTo("password: ${stored}");
         assertThat(callbackResolver.get().resolvePropertyValue("${stored}")).isEqualTo("${stored}");
 
-        // End-to-end wrapped StandardEnvironment (both uncached and cached lookups)
+        // End-to-end wrapped StandardEnvironment (both uncached and cached lookups, including bare ${storedExact})
         StandardEnvironment env = new StandardEnvironment();
         DefaultPropertyResolver envResolver = new DefaultPropertyResolver(opaqueEncryptor, new DefaultPropertyDetector(), env, true);
         MapPropertySource source = new MapPropertySource("props", Map.of(
                 "stored", "ENC(opaque-literal)",
+                "storedExact", "ENC(opaque-exact)",
+                "bareRef", "${storedExact}",
                 "refOnly", "password: ${stored}",
                 "mixed", "user: ${stored}\npass: ENC(opaque-second)"
         ));
         env.getPropertySources().addFirst(new EncryptableMapPropertySourceWrapper(source, envResolver, (s, n) -> true));
 
-        // Populate cache first, then resolve referencing properties
+        // Populate cache first, then resolve referencing properties (including bare whole-value ENC(literal))
         assertThat(env.getProperty("stored")).isEqualTo("p$1\\2ENC(literal)");
+        assertThat(env.getProperty("storedExact")).isEqualTo("ENC(literal)");
+        assertThat(env.getProperty("bareRef")).isEqualTo("ENC(literal)");
         assertThat(env.getProperty("refOnly")).isEqualTo("password: p$1\\2ENC(literal)");
         assertThat(env.getProperty("mixed")).isEqualTo("user: p$1\\2ENC(literal)\npass: second-secret");
+    }
+
+    @Test
+    void embeddedModeDoesNotDecryptUnusedPlaceholderDefaultAndStillDecryptsSelectedDefault() {
+        StandardEnvironment env = new StandardEnvironment();
+        DefaultPropertyResolver resolver = embeddedResolver(env);
+        MapPropertySource source = new MapPropertySource("props", Map.of(
+                "override", "configured",
+                "withUnusedDefault", "${override:ENC(corrupted)}",
+                "mixedWithUnusedDefault", "host: ${override:ENC(corrupted)}\npass: ENC(enc:real)",
+                "withSelectedDefault", "${missing:ENC(enc:fallback)}",
+                "withSelectedBadDefault", "${missing:ENC(corrupted)}",
+                "circularWithDefault", "${circularWithDefault:ENC(enc:never)}"
+        ));
+        env.getPropertySources().addFirst(new EncryptableMapPropertySourceWrapper(source, resolver, (s, n) -> true));
+
+        assertThat(env.getProperty("withUnusedDefault")).isEqualTo("configured");
+        assertThat(env.getProperty("mixedWithUnusedDefault")).isEqualTo("host: configured\npass: real");
+        assertThat(env.getProperty("withSelectedDefault")).isEqualTo("fallback");
+        assertThatThrownBy(() -> env.getProperty("withSelectedBadDefault"))
+                .isInstanceOf(DecryptionException.class);
+        assertThat(resolver.resolvePropertyValue("${circularWithDefault:ENC(enc:never)}"))
+                .isEqualTo("${circularWithDefault:ENC(enc:never)}");
+    }
+
+    @Test
+    void embeddedModeRespectsPlaceholderBoundariesWhenSuffixMatchesBrace() {
+        MockEnvironment environment = new MockEnvironment().withProperty("payload", "enc:secret");
+        DefaultPropertyResolver braceResolver = new DefaultPropertyResolver(
+                ENCRYPTOR, new DefaultPropertyDetector("ENC{", "}"), environment, true);
+
+        assertThat(braceResolver.resolvePropertyValue("ENC{${payload}}")).isEqualTo("secret");
+        assertThat(braceResolver.resolvePropertyValue("password: ENC{${payload}}")).isEqualTo("password: secret");
+    }
+
+    @Test
+    void cachingResolverDoesNotPublishInFlightMissAfterConcurrentRefresh() {
+        MapPropertySource source = new MapPropertySource("props", Map.of("config", "password: ENC(enc:secret)"));
+        AtomicInteger resolveCalls = new AtomicInteger();
+        AtomicReference<CachingResolver> cachingRef = new AtomicReference<>();
+        EncryptablePropertyResolver racingResolver = value -> {
+            if (resolveCalls.getAndIncrement() == 0) {
+                // Simulate a concurrent policy refresh occurring while the first miss is in flight.
+                cachingRef.get().refresh();
+                return value;
+            }
+            return "password: secret";
+        };
+        CachingResolver cachingResolver = new CachingResolver(racingResolver, (s, n) -> true, source);
+        cachingRef.set(cachingResolver);
+
+        assertThat(cachingResolver.resolveProperty("config")).isEqualTo("password: ENC(enc:secret)");
+        assertThat(cachingResolver.resolveProperty("config")).isEqualTo("password: secret");
+        assertThat(resolveCalls.get()).isEqualTo(2);
     }
 
     @Test
@@ -592,6 +654,19 @@ class DefaultPropertyResolverTest {
 
         DefaultPropertyResolver embeddedSubclass = new DefaultPropertyResolver(ENCRYPTOR, customSubclass, new MockEnvironment(), true);
         assertThatThrownBy(() -> embeddedSubclass.resolvePropertyValue("ENC(enc:secret)"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("DefaultPropertyDetector");
+
+        DefaultLazyPropertyDetector customLazySubclass = new DefaultLazyPropertyDetector(new StandardEnvironment()) {
+            @Override
+            public boolean isEncrypted(String property) {
+                return false;
+            }
+        };
+        DefaultPropertyResolver defaultLazySubclassResolver = new DefaultPropertyResolver(ENCRYPTOR, customLazySubclass, new MockEnvironment(), false);
+        assertThat(defaultLazySubclassResolver.resolvePropertyValue("ENC(enc:secret)")).isEqualTo("ENC(enc:secret)");
+        DefaultPropertyResolver embeddedLazySubclass = new DefaultPropertyResolver(ENCRYPTOR, customLazySubclass, new MockEnvironment(), true);
+        assertThatThrownBy(() -> embeddedLazySubclass.resolvePropertyValue("ENC(enc:secret)"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("DefaultPropertyDetector");
 

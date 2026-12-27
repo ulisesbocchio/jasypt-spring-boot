@@ -1,6 +1,7 @@
 package com.ulisesbocchio.jasyptspringbootstarter;
 
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyDetector;
+import com.ulisesbocchio.jasyptspringboot.InterceptionMode;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMConfig;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMStringEncryptor;
 import com.ulisesbocchio.jasyptspringboot.environment.StandardEncryptableEnvironment;
@@ -165,6 +166,55 @@ class EmbeddedEncryptedFragmentsTest {
 
         // Removing the flag source invalidates the cache and returns raw ciphertext again
         environment.getPropertySources().remove("flag");
+        assertThat(environment.getProperty("spring.redis.redisson.config")).isEqualTo(rawConfig);
+        assertThat(decryptCalls.get()).isEqualTo(1);
+    }
+
+    @Test
+    void standardEncryptableEnvironmentProxyModeInvalidatesCacheWhenDecryptEmbeddedChanges() {
+        StringEncryptor baseEncryptor = gcmEncryptor(GCM_PASSWORD);
+        AtomicInteger decryptCalls = new AtomicInteger();
+        StringEncryptor countingEncryptor = new StringEncryptor() {
+            @Override
+            public String encrypt(String message) {
+                return baseEncryptor.encrypt(message);
+            }
+
+            @Override
+            public String decrypt(String encryptedMessage) {
+                decryptCalls.incrementAndGet();
+                return baseEncryptor.decrypt(encryptedMessage);
+            }
+        };
+        String encryptedPassword = baseEncryptor.encrypt("synthetic-redis-pass");
+        String rawConfig = "singleServerConfig:\n  password: ENC(" + encryptedPassword + ")\n";
+
+        StandardEncryptableEnvironment environment = StandardEncryptableEnvironment.builder()
+                .propertySourcesInterceptionMode(InterceptionMode.PROXY)
+                .encryptor(countingEncryptor)
+                .build();
+        environment.getPropertySources().addFirst(new MapPropertySource("app", Map.of(
+                "spring.redis.redisson.config", rawConfig
+        )));
+
+        assertThat(environment.getProperty("spring.redis.redisson.config")).isEqualTo(rawConfig);
+        assertThat(decryptCalls.get()).isZero();
+
+        environment.getPropertySources().addFirst(new MapPropertySource("flag", Map.of(
+                "jasypt.encryptor.property.decrypt-embedded", "true"
+        )));
+        assertThat(environment.getProperty("spring.redis.redisson.config"))
+                .isEqualTo("singleServerConfig:\n  password: synthetic-redis-pass\n");
+        assertThat(decryptCalls.get()).isEqualTo(1);
+
+        environment.getPropertySources().addLast(new MapPropertySource("unrelated", Map.of("other.key", "value")));
+        assertThat(environment.getProperty("spring.redis.redisson.config"))
+                .isEqualTo("singleServerConfig:\n  password: synthetic-redis-pass\n");
+        assertThat(decryptCalls.get()).isEqualTo(1);
+
+        environment.getPropertySources().replace("flag", new MapPropertySource("flag", Map.of(
+                "jasypt.encryptor.property.decrypt-embedded", "false"
+        )));
         assertThat(environment.getProperty("spring.redis.redisson.config")).isEqualTo(rawConfig);
         assertThat(decryptCalls.get()).isEqualTo(1);
     }

@@ -3,6 +3,7 @@ package com.ulisesbocchio.jasyptspringboot.caching;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyFilter;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyResolver;
 import com.ulisesbocchio.jasyptspringboot.exception.DecryptionException;
+import com.ulisesbocchio.jasyptspringboot.resolver.DefaultPropertyResolver;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -11,6 +12,7 @@ import org.springframework.core.env.PropertySource;
 
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * <p>CachingResolver class.</p>
@@ -34,6 +36,7 @@ public class CachingResolver {
     @Getter
     private final PropertySource<?> delegate;
     private final ConcurrentHashMap<String, CachedValue> cache;
+    private final AtomicLong generation = new AtomicLong();
 
     /**
      * <p>Constructor for CachingResolver.</p>
@@ -72,6 +75,9 @@ public class CachingResolver {
                 // A value left encrypted is only good for as long as another source overrides the property.
                 && (!cachedValue.undecryptable || resolver.isOverridden(delegate, name))) {
             // If the original property has not changed, it is safe to return the cached result.
+            if (!Objects.equals(cachedValue.originValue, cachedValue.resolvedValue)) {
+                DefaultPropertyResolver.markNestedDecryption();
+            }
             return cachedValue.resolvedValue;
         }
 
@@ -79,6 +85,7 @@ public class CachingResolver {
         if (filter.shouldInclude(delegate, name)) {
             String originStringValue = (String) originalValue;
             int depth = RESOLUTION_DEPTH.get();
+            long startGeneration = generation.get();
             String resolved;
             boolean undecryptable = false;
             RESOLUTION_DEPTH.set(depth + 1);
@@ -99,9 +106,9 @@ public class CachingResolver {
                     RESOLUTION_DEPTH.set(depth);
                 }
             }
-            if (depth > 0) {
-                // Read while another property is being resolved on this thread. The resolver leaves
-                // placeholders alone in that case, so the result may be incomplete and is not cached.
+            if (depth > 0 || generation.get() != startGeneration) {
+                // Read while another property is being resolved on this thread, or while a cache refresh occurred
+                // concurrently: do not publish a potentially incomplete or stale-policy entry to the cache.
                 return resolved;
             }
             CachedValue newCachedValue = new CachedValue(originStringValue, resolved, undecryptable);
@@ -123,6 +130,7 @@ public class CachingResolver {
      */
     public void refresh() {
         log.info("CachingResolver cache refreshed");
+        generation.incrementAndGet();
         cache.clear();
     }
 

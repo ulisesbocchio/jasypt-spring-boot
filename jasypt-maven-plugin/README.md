@@ -39,13 +39,15 @@ the repository with:
 mvn -pl jasypt-cli -am package
 ```
 
-Then run the same file and value operations without a Maven project:
+Then run the same file and value operations without a Maven project. These examples use the 6.1.4-SNAPSHOT build.
+Before modifying a file, check that your installed CLI's `--help` lists `--password-env`:
 
 ```bash
-java -jar jasypt-cli-6.1.1-exec.jar encrypt \
+java -jar jasypt-cli-6.1.4-SNAPSHOT-exec.jar --help
+java -jar jasypt-cli-6.1.4-SNAPSHOT-exec.jar encrypt \
   --file ./config/application.properties \
   --password-env JASYPT_ENCRYPTOR_PASSWORD
-java -jar jasypt-cli-6.1.1-exec.jar decrypt-value \
+java -jar jasypt-cli-6.1.4-SNAPSHOT-exec.jar decrypt-value \
   --password-env JASYPT_ENCRYPTOR_PASSWORD \
   --value "ENC(encrypted_value)"
 ```
@@ -59,7 +61,7 @@ literal option (`--password` or `--old-password`); those literal options remain 
 An explicitly selected `--password-env` value takes precedence over Spring configuration, system properties, and
 other environment variables. The legacy `--password` retains its existing default-property precedence.
 Environment variables can still be inherited or inspected according to the operating system's process controls. The
-full option list is available with `java -jar jasypt-cli-6.1.1-exec.jar --help`.
+full option list is available by running the CLI with `--help`.
 
 ## Configuration
 

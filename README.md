@@ -664,10 +664,12 @@ In general, it is recommended to just rely on the secure default configuration.
 ### Standalone CLI
 
 For environments without Maven, the `jasypt-cli` module produces an executable `-exec` jar with the same Spring Boot
-encryption configuration and placeholder behavior as the plugin:
+encryption configuration and placeholder behavior as the plugin. The following example uses the 6.1.4-SNAPSHOT build;
+before modifying a file, check that your installed CLI's `--help` lists `--password-env`:
 
 ```bash
-java -jar jasypt-cli-6.1.1-exec.jar encrypt \
+java -jar jasypt-cli-6.1.4-SNAPSHOT-exec.jar --help
+java -jar jasypt-cli-6.1.4-SNAPSHOT-exec.jar encrypt \
   --file ./config/application.properties \
   --password-env JASYPT_ENCRYPTOR_PASSWORD
 ```
@@ -682,7 +684,7 @@ matching legacy password option (`--password` or `--old-password`); those existi
 An explicitly selected `--password-env` value takes precedence over Spring configuration, system properties, and
 other environment variables; the legacy `--password` retains its existing default-property precedence.
 Environment variables can still be inherited or inspected according to the operating system's process controls.
-Run `java -jar jasypt-cli-6.1.1-exec.jar --help` for the complete option list. A configuration file can also provide
+Run the CLI with `--help` for the complete option list. A configuration file can also provide
 the current password.
 
 ### Gradle Plugin

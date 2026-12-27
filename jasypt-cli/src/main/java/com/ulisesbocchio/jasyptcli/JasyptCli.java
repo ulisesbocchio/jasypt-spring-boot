@@ -91,14 +91,18 @@ public final class JasyptCli {
         Map<String, Object> properties = new HashMap<>();
         properties.put("spring.config.location", arguments.get("config", "optional:file:./src/main/resources/"));
         properties.put("spring.main.web-application-type", "none");
-        putIfPresent(properties, "jasypt.encryptor.password", password);
+        if (!arguments.has("password-env")) {
+            putIfPresent(properties, "jasypt.encryptor.password", password);
+        }
         putIfPresent(properties, "jasypt.encryptor.algorithm", arguments.get("algorithm", null));
         putIfPresent(properties, "spring.profiles.active", arguments.get("profile", null));
 
         PluginApplicationBuilder builder = new PluginApplicationBuilder();
         if (arguments.has("password-env")) {
+            // A non-String CharSequence is converted by Spring after placeholder resolution.
             builder.initializers(context -> context.getEnvironment().getPropertySources().addFirst(
-                    new MapPropertySource("jasyptCliPassword", Map.of("jasypt.encryptor.password", password))));
+                    new MapPropertySource("jasyptCliPassword",
+                            Map.of("jasypt.encryptor.password", new StringBuilder(password)))));
         }
         try (ConfigurableApplicationContext context = builder
                 .sources(Application.class)

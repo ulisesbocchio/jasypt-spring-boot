@@ -56,6 +56,95 @@ class JasyptCliTest {
     }
 
     @Test
+    void environmentPasswordIsLiteralAndInteroperatesWithDirectEncryptor() {
+        String password = "  before\\${missing:fallback}-${unresolved}-after  ";
+        ByteArrayOutputStream encryptedOutput = new ByteArrayOutputStream();
+        ByteArrayOutputStream error = new ByteArrayOutputStream();
+        int exit = run(new String[]{"encrypt-value", "--password-env", "CURRENT_SECRET", "--value", "plain"},
+                encryptedOutput, error, Map.of("CURRENT_SECRET", password));
+
+        assertThat(exit).isZero();
+        assertThat(decryptWithPassword(encryptedOutput, password)).isEqualTo("plain");
+        assertThat(error.toString(StandardCharsets.UTF_8)).doesNotContain(password);
+
+        JasyptEncryptorConfigurationProperties properties = new JasyptEncryptorConfigurationProperties();
+        properties.setPassword(password);
+        String ciphertext = new StringEncryptorBuilder(properties, "jasypt.cli.test").build().encrypt("plain");
+        ByteArrayOutputStream decryptedOutput = new ByteArrayOutputStream();
+        int decryptExit = run(new String[]{"decrypt-value", "--password-env", "CURRENT_SECRET", "--value", ciphertext},
+                decryptedOutput, error, Map.of("CURRENT_SECRET", password));
+        assertThat(decryptExit).isZero();
+        assertThat(decryptedOutput.toString(StandardCharsets.UTF_8).trim()).isEqualTo("plain");
+    }
+
+    @Test
+    void reencryptsLiteralEnvironmentPasswordsInteroperably() throws Exception {
+        String oldPassword = "old-${missing:old-fallback}";
+        String newPassword = "new-${missing:new-fallback}";
+        JasyptEncryptorConfigurationProperties properties = new JasyptEncryptorConfigurationProperties();
+        properties.setPassword(oldPassword);
+        String ciphertext = new StringEncryptorBuilder(properties, "jasypt.cli.test").build().encrypt("plain");
+        Path file = tempDir.resolve("literal-reencrypt.properties");
+        Files.writeString(file, "secret=ENC(" + ciphertext + ")\n", StandardCharsets.UTF_8);
+        ByteArrayOutputStream error = new ByteArrayOutputStream();
+
+        int exit = run(new String[]{"reencrypt", "--password-env", "CURRENT_SECRET",
+                        "--old-password-env", "OLD_SECRET", "--file", file.toString()},
+                new ByteArrayOutputStream(), error, Map.of("CURRENT_SECRET", newPassword, "OLD_SECRET", oldPassword));
+
+        assertThat(exit).isZero();
+        ByteArrayOutputStream encrypted = new ByteArrayOutputStream();
+        encrypted.writeBytes(Files.readString(file).substring("secret=".length()).trim().getBytes(StandardCharsets.UTF_8));
+        assertThat(decryptWithPassword(encrypted, newPassword)).isEqualTo("plain");
+        assertThat(error.toString(StandardCharsets.UTF_8)).doesNotContain(oldPassword, newPassword);
+    }
+
+    @Test
+    void upgradesWithLiteralEnvironmentPassword() throws Exception {
+        String password = "upgrade-${missing:fallback}";
+        JasyptEncryptorConfigurationProperties oldProperties = new JasyptEncryptorConfigurationProperties();
+        oldProperties.setPassword(password);
+        oldProperties.applyDefaultsBeforeVersion6();
+        String ciphertext = new StringEncryptorBuilder(oldProperties, "jasypt.cli.test").build().encrypt("plain");
+        Path file = tempDir.resolve("literal-upgrade.properties");
+        Files.writeString(file, "secret=ENC(" + ciphertext + ")\n", StandardCharsets.UTF_8);
+
+        ByteArrayOutputStream error = new ByteArrayOutputStream();
+        int exit = run(new String[]{"upgrade", "--password-env", "CURRENT_SECRET", "--file", file.toString()},
+                new ByteArrayOutputStream(), error, Map.of("CURRENT_SECRET", password));
+
+        assertThat(exit).isZero();
+        ByteArrayOutputStream encrypted = new ByteArrayOutputStream();
+        encrypted.writeBytes(Files.readString(file).substring("secret=".length()).trim().getBytes(StandardCharsets.UTF_8));
+        assertThat(decryptWithPassword(encrypted, password)).isEqualTo("plain");
+        assertThat(error.toString(StandardCharsets.UTF_8)).doesNotContain(password);
+    }
+
+    @Test
+    void upgradesVersionTwoWithLiteralEnvironmentPassword() throws Exception {
+        String password = "upgrade-two-${missing:fallback}";
+        JasyptEncryptorConfigurationProperties oldProperties = new JasyptEncryptorConfigurationProperties();
+        oldProperties.setPassword(password);
+        oldProperties.setAlgorithm("PBEWithMD5AndDES");
+        oldProperties.setKeyObtentionIterations("1000");
+        oldProperties.setIvGeneratorClassname("org.jasypt.iv.NoIvGenerator");
+        String ciphertext = new StringEncryptorBuilder(oldProperties, "jasypt.cli.test").build().encrypt("plain");
+        Path file = tempDir.resolve("literal-upgrade-two.properties");
+        Files.writeString(file, "secret=ENC(" + ciphertext + ")\n", StandardCharsets.UTF_8);
+
+        ByteArrayOutputStream error = new ByteArrayOutputStream();
+        int exit = run(new String[]{"upgrade", "--old-major-version", "2", "--password-env", "CURRENT_SECRET",
+                        "--file", file.toString()}, new ByteArrayOutputStream(), error,
+                Map.of("CURRENT_SECRET", password));
+
+        assertThat(exit).isZero();
+        ByteArrayOutputStream encrypted = new ByteArrayOutputStream();
+        encrypted.writeBytes(Files.readString(file).substring("secret=".length()).trim().getBytes(StandardCharsets.UTF_8));
+        assertThat(decryptWithPassword(encrypted, password)).isEqualTo("plain");
+        assertThat(error.toString(StandardCharsets.UTF_8)).doesNotContain(password);
+    }
+
+    @Test
     void environmentPasswordOverridesConfigurationFile() throws Exception {
         Path config = tempDir.resolve("password.properties");
         Files.writeString(config, "jasypt.encryptor.password=config-password\n", StandardCharsets.UTF_8);
@@ -67,6 +156,48 @@ class JasyptCliTest {
 
         assertThat(encryptExit).isZero();
         assertThat(decryptWithPassword(encryptedOutput, "selected-password")).isEqualTo("plain");
+    }
+
+    @Test
+    void environmentPasswordPreservesOtherSpringConfiguration() throws Exception {
+        Path config = tempDir.resolve("profile.properties");
+        Files.writeString(config, "jasypt.encryptor.password=config-password\n"
+                + "configured.iterations=2000\njasypt.encryptor.key-obtention-iterations=${configured.iterations}\n"
+                + "#---\nspring.config.activate.on-profile=selected\nconfigured.iterations=1000\n",
+                StandardCharsets.UTF_8);
+        ByteArrayOutputStream encryptedOutput = new ByteArrayOutputStream();
+        int exit = run(new String[]{"encrypt-value", "--config", config.toUri().toString(), "--profile", "selected",
+                        "--password-env", "CURRENT_SECRET", "--value", "plain"},
+                encryptedOutput, new ByteArrayOutputStream(), Map.of("CURRENT_SECRET", "pass-${missing:fallback}"));
+
+        assertThat(exit).isZero();
+        JasyptEncryptorConfigurationProperties properties = new JasyptEncryptorConfigurationProperties();
+        properties.setPassword("pass-${missing:fallback}");
+        properties.setKeyObtentionIterations("1000");
+        String encrypted = encryptedOutput.toString(StandardCharsets.UTF_8).trim();
+        assertThat(new StringEncryptorBuilder(properties, "jasypt.cli.test").build()
+                .decrypt(encrypted.substring(4, encrypted.length() - 1))).isEqualTo("plain");
+    }
+
+    @Test
+    void environmentPasswordRemainsAvailableToCustomEncryptor() throws Exception {
+        Path config = tempDir.resolve("custom.properties");
+        Files.writeString(config, "cli.test.custom-encryptor=true\n", StandardCharsets.UTF_8);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        int exit = run(new String[]{"encrypt-value", "--config", config.toUri().toString(),
+                        "--password-env", "CURRENT_SECRET", "--value", "plain"},
+                output, new ByteArrayOutputStream(), Map.of("CURRENT_SECRET", "custom-${missing:fallback}"));
+        assertThat(exit).isZero();
+        assertThat(output.toString(StandardCharsets.UTF_8).trim()).isEqualTo("ENC(custom-literal)");
+    }
+
+    @Test
+    void legacyPasswordContinuesResolvingPlaceholders() {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        int exit = run(new String[]{"encrypt-value", "--password", "${cli.missing:legacy-fallback}",
+                        "--value", "plain"}, output, new ByteArrayOutputStream(), Map.of());
+        assertThat(exit).isZero();
+        assertThat(decryptWithPassword(output, "legacy-fallback")).isEqualTo("plain");
     }
 
     @Test

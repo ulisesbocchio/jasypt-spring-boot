@@ -108,17 +108,18 @@ jasypt:
     password-gcm-dual-read: true
     # Copy any non-default legacy PBE algorithm here (default: PBEWITHHMACSHA512ANDAES_256)
     password-gcm-legacy-algorithm: PBEWITHHMACSHA512ANDAES_256
-    # Retain any non-default legacy PBE settings (salt-generator-classname, iv-generator-classname,
-    # string-output-type) until all legacy values are rotated.
-    # For pre-6.0 (5.x) values, explicitly set key-obtention-iterations: 1000 even if 1000 was
-    # previously the implicit default (6.x defaults to 210000 for SHA-512 / 600000 otherwise).
+    # Retain any non-default legacy PBE settings (custom key-obtention-iterations,
+    # salt-generator-classname, iv-generator-classname, string-output-type) until all legacy
+    # values are rotated. For pre-6.0 (5.x) values written with the old implicit default,
+    # explicitly set key-obtention-iterations: 1000 (6.x defaults to 210000 for SHA-512 /
+    # 600000 otherwise); if 5.x explicitly configured a different count, retain that count.
     # Note: key-obtention-iterations also applies to new GCM writes while set.
 ```
 
 - **Encryption** always writes authenticated `JSB\x02` AES-256-GCM.
 - **Decryption** inspects the decoded header: `JSB\x02` payloads are decrypted strictly with AES-GCM (and **never** downgraded to PBE on authentication failure), while older PBE ciphertexts decrypt transparently via the legacy PBE codec.
-- If migrating from a `NoIvGenerator` PBE algorithm (such as `PBEWithMD5AndDES`), GCM automatically uses `SecureRandomIvGenerator` for writes while preserving `NoIvGenerator` for legacy reads. If your legacy PBE setup uses a custom IV generator implementing only `com.ulisesbocchio.jasyptspringboot.crypto.IvGenerator` (not `org.jasypt.iv.IvGenerator`), `SimpleGCMConfig` requires a Jasypt `IvGenerator` for GCM writes — either use `reencrypt` with your custom IV generator only on the `-Djasypt.plugin.old.iv-generator-classname` side (and `SecureRandomIvGenerator` on the new GCM side) or implement `org.jasypt.iv.IvGenerator` during the transition.
-- **Separate old and new iteration counts when rotating:** Because each `JSB\x02` GCM ciphertext stores its iteration count, writing GCM values while a temporary `key-obtention-iterations=1000` is active permanently embeds `1000` iterations in those ciphertexts (removing the config later only affects future writes). For files containing **only** legacy PBE values, rotate with `jasypt:reencrypt` specifying old settings on the `-Djasypt.plugin.old.*` side and the target GCM settings (explicitly `-Djasypt.encryptor.algorithm=AES-256-GCM` and `-Djasypt.encryptor.key-obtention-iterations=600000`) on the new side — or use `jasypt:upgrade -Djasypt.plugin.old.major-version=6` when legacy values already use 6.x defaults (pass `-Djasypt.plugin.path=file:src/main/resources/application.yml` for YAML):
+- If migrating from a `NoIvGenerator` PBE algorithm (such as `PBEWithMD5AndDES`), GCM automatically uses `SecureRandomIvGenerator` for writes while preserving `NoIvGenerator` for legacy reads. If your legacy PBE setup uses a custom IV generator implementing only `com.ulisesbocchio.jasyptspringboot.crypto.IvGenerator` (not `org.jasypt.iv.IvGenerator`), `SimpleGCMConfig` requires a Jasypt `IvGenerator` for GCM writes — either implement `org.jasypt.iv.IvGenerator` during the transition, or rotate offline with `reencrypt` passing the custom IV generator only on `-Djasypt.plugin.old.iv-generator-classname` (with `SecureRandomIvGenerator` on the new GCM side) while keeping application-side GCM writes disabled until the legacy IV generator property is removed.
+- **Separate old and new iteration counts when rotating:** Because each `JSB\x02` GCM ciphertext stores its iteration count, writing GCM values while a temporary or explicit legacy `key-obtention-iterations` (such as `1000`, or an explicitly configured `210000` for 6.x SHA-512 PBE) is active permanently embeds that lower count in the new GCM ciphertexts (removing the config later only affects future writes). For files containing **only** legacy PBE values, rotate with `jasypt:reencrypt` passing your actual legacy settings (password, algorithm, iteration count, and any custom salt/IV generators) via `-Djasypt.plugin.old.*` and the target GCM settings (`-Djasypt.encryptor.algorithm=AES-256-GCM` and `-Djasypt.encryptor.key-obtention-iterations=600000`) on the new side — `jasypt:upgrade -Djasypt.plugin.old.major-version=6` is only for deployments using implicit 6.x defaults with no explicit `key-obtention-iterations` configured (pass `-Djasypt.plugin.path=file:src/main/resources/application.yml` for YAML):
   ```bash
   mvn jasypt:reencrypt \
     -Djasypt.plugin.path=file:src/main/resources/application.yml \

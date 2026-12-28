@@ -73,13 +73,16 @@ jasypt:
     # If your old jasypt.encryptor.algorithm was not PBEWITHHMACSHA512ANDAES_256, copy it here
     # before rollout so legacy values remain readable:
     # password-gcm-legacy-algorithm: <your-previous-pbe-algorithm>
-    # Retain any non-default legacy PBE settings (such as key-obtention-iterations: 1000 for
-    # pre-6.0 values, or custom salt/IV generators) until all legacy PBE values are rotated.
+    # Retain any non-default legacy PBE settings (such as custom key-obtention-iterations,
+    # salt/IV generators, or key-obtention-iterations: 1000 for pre-6.0 values written with
+    # the old implicit default) until all legacy PBE values are rotated.
 ```
 
-Once all readers have dual-read enabled, rotate legacy PBE-only files in place with `jasypt:reencrypt` so legacy settings stay on the old side and new GCM writes always use `600000` iterations (since each GCM ciphertext embeds its iteration count, writing GCM values under a temporary `key-obtention-iterations=1000` permanently embeds `1000` iterations and requires re-encrypting those GCM values later; see [Dual-Read Zero-Downtime Migration](encryption-modes.md#dual-read-zero-downtime-migration-from-pbe-cbc)):
+Once all readers have dual-read enabled, rotate legacy PBE-only files in place with `jasypt:reencrypt`, passing your actual legacy settings (password, algorithm, iteration count, and any custom salt/IV generators) via `-Djasypt.plugin.old.*` (since `reencrypt` builds a fresh old configuration rather than inheriting from application config) and `AES-256-GCM` with `600000` iterations on the new side. Because each GCM ciphertext embeds its iteration count, writing GCM values under a temporary or explicit legacy `key-obtention-iterations` (including `1000` or an explicitly configured `210000`) permanently embeds that lower count and requires re-encrypting those GCM values later (see [Dual-Read Zero-Downtime Migration](encryption-modes.md#dual-read-zero-downtime-migration-from-pbe-cbc)):
 
 ```bash
+# Replace the -Djasypt.plugin.old.* values below with your actual legacy PBE settings
+# (and pass -Djasypt.plugin.old.salt-generator-classname / iv-generator-classname if customized)
 mvn jasypt:reencrypt \
   -Djasypt.plugin.path=file:src/main/resources/application.yml \
   -Djasypt.plugin.old.password="the password" \
@@ -90,7 +93,7 @@ mvn jasypt:reencrypt \
   -Djasypt.encryptor.key-obtention-iterations=600000
 ```
 
-For files that already use 6.x PBE defaults, `mvn jasypt:upgrade -Djasypt.plugin.old.major-version=6 -Djasypt.plugin.path=file:src/main/resources/application.yml` rotates in one command. For files that already mix PBE and GCM values, migrate remaining PBE entries individually via `decrypt-value` / `encrypt-value` (passing `-Djasypt.encryptor.key-obtention-iterations=600000` on the `encrypt-value` call). If any GCM values were already written with a temporary lower iteration count, decrypt and re-encrypt them with `600000` iterations (removing the property alone only affects future writes). When all secrets use `AES-256-GCM` at the intended iteration count, remove `password-gcm-dual-read`, `password-gcm-legacy-algorithm`, and any temporary legacy PBE settings.
+For files using implicit 6.x PBE defaults (with no explicit `key-obtention-iterations` configured), `mvn jasypt:upgrade -Djasypt.plugin.old.major-version=6 -Djasypt.plugin.path=file:src/main/resources/application.yml` rotates in one command. For files that already mix PBE and GCM values, migrate remaining PBE entries individually via `decrypt-value` / `encrypt-value` (passing `-Djasypt.encryptor.key-obtention-iterations=600000` on the `encrypt-value` call). If any GCM values were already written with a temporary lower iteration count, decrypt and re-encrypt them with `600000` iterations (removing the property alone only affects future writes). When all secrets use `AES-256-GCM` at the intended iteration count, remove `password-gcm-dual-read`, `password-gcm-legacy-algorithm`, and any temporary legacy PBE settings.
 
 ### 4. Replace Legacy `org.jasypt.*` Generator Class Names
 

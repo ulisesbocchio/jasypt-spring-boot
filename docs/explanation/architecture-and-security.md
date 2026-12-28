@@ -43,4 +43,4 @@ Introduced in `6.2.0`, [`jasypt-spring-boot-crypto`](../../jasypt-spring-boot-cr
 - Library-owned `StringEncryptor`, `ByteEncryptor`, `SaltGenerator`, and `IvGenerator` interfaces with **zero Spring** and **zero `org.jasypt:jasypt`** runtime dependencies.
 - A clean-room MIT-licensed, byte-for-byte Jasypt-wire-compatible PBE implementation (`JasyptCompatiblePBEByteEncryptor` / `JasyptCompatiblePBEStringEncryptor`) verified bidirectionally against `org.jasypt:jasypt:1.9.3`.
 
-This decouples `jasypt-spring-boot` from the unmaintained `org.jasypt:jasypt:1.9.3` artifact in preparation for `7.0.0`, while keeping existing `ENC(...)` ciphertexts 100% readable.
+This decouples `jasypt-spring-boot` from the unmaintained `org.jasypt:jasypt:1.9.3` artifact in preparation for `7.0.0`. Existing `ENC(...)` ciphertexts stay readable when the encryptor uses the same parameters that created them (values encrypted with pre-6.0 PBE defaults require `jasypt.encryptor.key-obtention-iterations=1000` or re-encryption — see [Upgrading to `6.x`](../migration/upgrading-to-6.x.md)).

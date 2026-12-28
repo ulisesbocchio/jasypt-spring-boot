@@ -17,12 +17,16 @@
 export JASYPT_ENCRYPTOR_PASSWORD="the password"
 jasypt upgrade --old-major-version 5 --file src/main/resources/application.yml --password-env JASYPT_ENCRYPTOR_PASSWORD
 
-# CLI (password-mode AES-GCM)
+# CLI (password-mode AES-GCM — unset JASYPT_ENCRYPTOR_PASSWORD if exported)
+unset JASYPT_ENCRYPTOR_PASSWORD
 export JASYPT_GCM_PASSWORD="the password"
 jasypt upgrade --old-major-version 5 --file src/main/resources/application.yml --gcm-secret-key-password-env JASYPT_GCM_PASSWORD
 
-# Maven
-mvn jasypt:upgrade -Djasypt.plugin.old.major-version=5 -Djasypt.encryptor.password="the password"
+# Maven (specify -Djasypt.plugin.path for YAML; defaults to application.properties)
+mvn jasypt:upgrade \
+  -Djasypt.plugin.path=file:src/main/resources/application.yml \
+  -Djasypt.plugin.old.major-version=5 \
+  -Djasypt.encryptor.password="the password"
 ```
 
 ### Keep Reading Existing Values Temporarily
@@ -43,13 +47,18 @@ export JASYPT_ENCRYPTOR_PASSWORD="the password"
 # PBE single-value migration
 # Default algorithm (PBEWITHHMACSHA512ANDAES_256): 210000 iterations.
 # For PBEWITHHMACSHA256ANDAES_256 or another non-SHA-512 algorithm, use 600000 iterations.
-PLAIN=$(jasypt decrypt-value --password-env JASYPT_ENCRYPTOR_PASSWORD --key-obtention-iterations 1000 --value "ENC(...)")
-jasypt encrypt-value --password-env JASYPT_ENCRYPTOR_PASSWORD --key-obtention-iterations 210000 --value "$PLAIN"
+# Encode via base64: (stripping only the single CLI trailing newline) so trailing newlines and
+# literal DEC(...) values are preserved faithfully:
+RAW=$(jasypt decrypt-value --password-env JASYPT_ENCRYPTOR_PASSWORD --key-obtention-iterations 1000 --value "ENC(...)"; printf x)
+PLAIN_B64=$(printf '%s' "${RAW%$'\n'x}" | base64 | tr -d '\r\n')
+jasypt encrypt-value --password-env JASYPT_ENCRYPTOR_PASSWORD --key-obtention-iterations 210000 --value "DEC(base64:${PLAIN_B64})"
 
-# Password-mode AES-GCM single-value migration (do not set jasypt.encryptor.password)
+# Password-mode AES-GCM single-value migration (unset JASYPT_ENCRYPTOR_PASSWORD, which takes precedence)
+unset JASYPT_ENCRYPTOR_PASSWORD
 export JASYPT_GCM_PASSWORD="the password"
-PLAIN=$(jasypt decrypt-value --gcm-secret-key-password-env JASYPT_GCM_PASSWORD --gcm-legacy-decryption true --value "ENC(...)")
-jasypt encrypt-value --gcm-secret-key-password-env JASYPT_GCM_PASSWORD --key-obtention-iterations 600000 --value "$PLAIN"
+RAW=$(jasypt decrypt-value --gcm-secret-key-password-env JASYPT_GCM_PASSWORD --gcm-legacy-decryption true --value "ENC(...)"; printf x)
+PLAIN_B64=$(printf '%s' "${RAW%$'\n'x}" | base64 | tr -d '\r\n')
+jasypt encrypt-value --gcm-secret-key-password-env JASYPT_GCM_PASSWORD --key-obtention-iterations 600000 --value "DEC(base64:${PLAIN_B64})"
 ```
 
 Once everything is rotated, remove `key-obtention-iterations=1000` or `gcm-legacy-decryption=true`.

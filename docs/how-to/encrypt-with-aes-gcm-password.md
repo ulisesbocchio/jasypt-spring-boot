@@ -35,7 +35,8 @@ jasypt encrypt-value \
   --value "my-api-token"
 # ENC(SlNCA...)
 
-# Or using dedicated gcm-secret-key-password
+# Or using dedicated gcm-secret-key-password (unset JASYPT_ENCRYPTOR_PASSWORD if exported, since it takes precedence)
+unset JASYPT_ENCRYPTOR_PASSWORD
 JASYPT_GCM_PASSWORD="my-strong-passphrase" jasypt encrypt-value \
   --gcm-secret-key-password-env JASYPT_GCM_PASSWORD \
   --value "my-api-token"
@@ -57,6 +58,14 @@ mvn com.github.ulisesbocchio:jasypt-maven-plugin:6.2.1:encrypt-value \
 
 <details>
 <summary><b>Gradle Plugin</b></summary>
+
+In `build.gradle`:
+
+```groovy
+jasypt {
+    value = providers.gradleProperty('jasyptValue')
+}
+```
 
 ```bash
 JASYPT_ENCRYPTOR_PASSWORD="my-strong-passphrase" \

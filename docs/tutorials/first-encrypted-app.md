@@ -37,11 +37,11 @@ Add the starter to your Spring Boot 4 project's `pom.xml`:
 
 ## Step 3: Generate a 256-Bit Secret Key
 
-Create a local key file **outside** your Git repository (never commit keys):
+Create a private directory (`0700`) **outside** your Git repository and generate the key with `0600` permissions from creation (never commit keys):
 
 ```bash
-openssl rand -base64 32 > /tmp/my-app-key.b64
-chmod 600 /tmp/my-app-key.b64
+mkdir -p -m 700 "$HOME/.jasypt-demo"
+(umask 077 && openssl rand -base64 32 > "$HOME/.jasypt-demo/my-app-key.b64")
 ```
 
 ---
@@ -52,7 +52,7 @@ Encrypt your secret value using the key you just created:
 
 ```bash
 jasypt encrypt-value \
-  --gcm-secret-key-location file:/tmp/my-app-key.b64 \
+  --gcm-secret-key-location "file:$HOME/.jasypt-demo/my-app-key.b64" \
   --value "super-secret-db-password"
 ```
 
@@ -107,7 +107,7 @@ public class DatabaseService {
 Run your application with the key location supplied via environment variable:
 
 ```bash
-JASYPT_ENCRYPTOR_GCM_SECRET_KEY_LOCATION="file:/tmp/my-app-key.b64" mvn spring-boot:run
+JASYPT_ENCRYPTOR_GCM_SECRET_KEY_LOCATION="file:$HOME/.jasypt-demo/my-app-key.b64" mvn spring-boot:run
 ```
 
 Or verify it with a JUnit 5 test:
@@ -121,7 +121,7 @@ import org.springframework.test.context.TestPropertySource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest
-@TestPropertySource(properties = "jasypt.encryptor.gcm-secret-key-location=file:/tmp/my-app-key.b64")
+@TestPropertySource(properties = "jasypt.encryptor.gcm-secret-key-location=file:${user.home}/.jasypt-demo/my-app-key.b64")
 class DatabaseServiceTest {
 
     @Autowired

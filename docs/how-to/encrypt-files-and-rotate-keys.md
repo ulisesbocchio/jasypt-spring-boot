@@ -65,6 +65,7 @@ plugins {
 
 jasypt {
     passwordEnv = 'JASYPT_ENCRYPTOR_PASSWORD'
+    oldPasswordEnv = providers.gradleProperty('jasyptOldPasswordEnv')
     file = layout.projectDirectory.file('src/main/resources/application.yml')
     value = providers.gradleProperty('jasyptValue')
 }

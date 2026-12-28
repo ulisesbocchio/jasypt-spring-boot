@@ -48,6 +48,14 @@ mvn com.github.ulisesbocchio:jasypt-maven-plugin:6.2.1:encrypt-value \
 <details>
 <summary><b>Gradle Plugin</b></summary>
 
+In `build.gradle`:
+
+```groovy
+jasypt {
+    value = providers.gradleProperty('jasyptValue')
+}
+```
+
 ```bash
 JASYPT_ENCRYPTOR_PASSWORD="my-master-password" \
 ./gradlew jasyptEncryptValue -PjasyptValue="my-secret-value"
@@ -87,7 +95,7 @@ Run your application with `JASYPT_ENCRYPTOR_PASSWORD`:
 JASYPT_ENCRYPTOR_PASSWORD="my-master-password" mvn spring-boot:run
 ```
 
-> **Optional tuning:** If decrypting many properties at startup, you can customize `jasypt.encryptor.algorithm` or `jasypt.encryptor.key-obtention-iterations` (see [Architecture & Security Tradeoffs](../explanation/architecture-and-security.md#choosing-between-encryption-modes)).
+> **Optional tuning:** If decrypting many properties at startup, you can customize `jasypt.encryptor.algorithm` or `jasypt.encryptor.key-obtention-iterations` (see [Architecture & Security Tradeoffs](../explanation/architecture-and-security.md#choosing-between-encryption-modes)). Note that existing ciphertexts are bound to the algorithm and iteration count used to encrypt them — re-encrypt existing values with matching settings (for example via `jasypt reencrypt`) before switching application configuration.
 
 ---
 

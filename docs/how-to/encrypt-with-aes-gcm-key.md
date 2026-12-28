@@ -11,8 +11,8 @@
 Generate a random 32-byte key encoded as Base64 **outside** your Git repository:
 
 ```bash
-openssl rand -base64 32 > /etc/myapp/secret_key.b64
-chmod 600 /etc/myapp/secret_key.b64
+mkdir -p -m 700 /etc/myapp
+(umask 077 && openssl rand -base64 32 > /etc/myapp/secret_key.b64)
 ```
 
 > Never commit `secret_key.b64` to source control. In containers or Kubernetes, mount it as a read-only secret file or inject the Base64 string via an environment variable.
@@ -54,6 +54,14 @@ mvn com.github.ulisesbocchio:jasypt-maven-plugin:6.2.1:encrypt-value \
 
 <details>
 <summary><b>Gradle Plugin</b></summary>
+
+In `build.gradle`:
+
+```groovy
+jasypt {
+    value = providers.gradleProperty('jasyptValue')
+}
+```
 
 ```bash
 JASYPT_ENCRYPTOR_GCM_SECRET_KEY_LOCATION="file:/etc/myapp/secret_key.b64" \

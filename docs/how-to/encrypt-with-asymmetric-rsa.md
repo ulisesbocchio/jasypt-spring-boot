@@ -13,9 +13,9 @@ Asymmetric encryption separates write access from read access: developers and CI
 Generate a 2048-bit PKCS#8 private key and X.509 public key in PEM format:
 
 ```bash
-# Private key — keep OUTSIDE Git, restrict permissions
-openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out /etc/myapp/private_key.pem
-chmod 600 /etc/myapp/private_key.pem
+# Private key — create with 0600 permissions OUTSIDE Git
+mkdir -p -m 700 /etc/myapp
+(umask 077 && openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out /etc/myapp/private_key.pem)
 
 # Public key — safe to share with developers / commit in src/main/resources/
 openssl pkey -in /etc/myapp/private_key.pem -pubout -out src/main/resources/public_key.pem
@@ -72,6 +72,14 @@ mvn com.github.ulisesbocchio:jasypt-maven-plugin:6.2.1:encrypt-value \
 
 <details>
 <summary><b>Gradle Plugin</b></summary>
+
+In `build.gradle`:
+
+```groovy
+jasypt {
+    value = providers.gradleProperty('jasyptValue')
+}
+```
 
 ```bash
 JASYPT_ENCRYPTOR_PUBLIC_KEY_LOCATION="file:src/main/resources/public_key.pem" \

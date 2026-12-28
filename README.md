@@ -85,6 +85,8 @@ mvn com.github.ulisesbocchio:jasypt-maven-plugin:6.2.1:encrypt-value \
 
 ### 3. Put `ENC(...)` in `application.yml`
 
+Replace `<ciphertext-from-step-2>` below with the exact `ENC(...)` output printed in Step 2:
+
 ```yaml
 jasypt:
   encryptor:
@@ -92,7 +94,7 @@ jasypt:
 
 spring:
   datasource:
-    password: ENC(SlNCA...)
+    password: ENC(<ciphertext-from-step-2>)
 ```
 
 ### 4. Run with the secret in an environment variable & read normally
@@ -127,15 +129,21 @@ Every flavor guide is self-contained and walks through **Key Setup → Encryptin
 
 <a id="documentation-hub"></a>
 <a id="custom-encryptor"></a>
+<a id="customEncryptor"></a>
 <a id="custom-detector"></a>
 <a id="custom-resolver"></a>
 <a id="using-filters"></a>
+<a id="early-property-source-wrapping"></a>
 <a id="refreshing-configuration-at-runtime"></a>
 <a id="logging-system-reset"></a>
 <a id="maven-plugin"></a>
 <a id="gradle-plugin"></a>
 <a id="asymmetric-encryption"></a>
 <a id="gcm-encryption"></a>
+<a id="aes-256-gcm-encryption"></a>
+<a id="configuration-properties-reference"></a>
+<a id="re-encrypt-existing-values"></a>
+<a id="upgrading-encrypted-values-to-60"></a>
 <a id="demo-apps"></a>
 
 | Category | Task-Focused Guides |

@@ -107,7 +107,7 @@ jbang com.github.ulisesbocchio:jasypt-cli:6.2.1:exec --version
 
 ## Quick Smoke Test
 
-Verify your installed CLI with a round-trip encryption test:
+Verify your installed CLI with a round-trip encryption test (if you used Option 3 or 4 without installing a `jasypt` launcher on `PATH`, substitute `java -jar jasypt-cli-6.2.1-exec.jar` or `jbang com.github.ulisesbocchio:jasypt-cli:6.2.1:exec` in place of `jasypt` here and in the how-to guides):
 
 ```bash
 export TEST_PASS="smoke-test"

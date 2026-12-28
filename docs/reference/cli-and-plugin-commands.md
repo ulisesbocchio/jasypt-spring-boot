@@ -108,7 +108,7 @@ Objective command and option reference for `jasypt` CLI, `jasypt-maven-plugin`, 
 
 ## Safety & File-Handling Guarantees
 
-- **Atomic writes:** File-mutating commands (`encrypt`, `reencrypt`, `upgrade`) write to a temp file in the same directory and atomically rename on success — a failure never corrupts or truncates your config file.
+- **Safe replacement writes:** File-mutating commands (`encrypt`, `reencrypt`, `upgrade`) write to a sibling temp file and perform a best-effort atomic rename (falling back to a non-atomic replace on filesystems that do not support atomic moves, where a mid-move failure cannot guarantee an intact target).
 - **No-op preservation:** Files are untouched when no values change; comments, indentation, and formatting are preserved.
 - **Strict encoding:** Invalid byte sequences for the configured `--encoding` / `jasypt.plugin.encoding` fail fast instead of silently substituting replacement characters.
 - **Secret redaction:** CLI parse errors and environment-variable errors never echo secret values back to stderr.

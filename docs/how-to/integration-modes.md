@@ -91,7 +91,8 @@ You can also customize the environment via its builder:
 
 ```java
 StandardEncryptableEnvironment environment = StandardEncryptableEnvironment.builder()
-    .skipPropertySourceClasses(List.of(RandomValuePropertySource.class))
+    .skipPropertySourceClasses(List.of(
+        EncryptablePropertySourceConverter.getPropertiesClass(RandomValuePropertySource.class)))
     .build();
 ```
 

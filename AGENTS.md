@@ -121,7 +121,7 @@ Documentation follows Diátaxis strictly under `docs/`:
 - `docs/reference/` — dry, objective lookup tables (`configuration-properties.md`, `cli-and-plugin-commands.md`).
 - `docs/migration/` — all version-to-version caveats, dual-read rollout nuances, and deprecation tables (keep these out of happy-path how-to guides).
 - `docs/explanation/` — architecture internals and security tradeoffs.
-- Run `python3 scripts/verify-docs.py` whenever editing Markdown docs or CLI flags to verify 100% of relative links, strict GitHub heading anchors, and CLI flag parity against `JasyptCli.java`.
+- Run `python3 scripts/verify-docs.py` whenever editing Markdown docs or CLI flags to verify single-line relative Markdown links, reference-link definitions, strict GitHub heading anchors, and CLI flag parity against `JasyptCli.java`.
 
 ## Security and change discipline
 - Never print, commit, or copy real passwords, private keys, tokens, or decrypted configuration values. Use synthetic test fixtures and environment/secret-store inputs.

@@ -15,6 +15,23 @@ Decrypted values are cached per raw ciphertext and automatically invalidated whe
 
 ### Example Setup
 
+Add `spring-boot-starter-web`, `spring-boot-starter-actuator`, and `spring-cloud-starter` (managed by the matching `spring-cloud-dependencies` BOM) alongside `jasypt-spring-boot-starter`:
+
+```xml
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-web</artifactId>
+</dependency>
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-actuator</artifactId>
+</dependency>
+<dependency>
+    <groupId>org.springframework.cloud</groupId>
+    <artifactId>spring-cloud-starter</artifactId>
+</dependency>
+```
+
 ```yaml
 # application.yml
 spring:

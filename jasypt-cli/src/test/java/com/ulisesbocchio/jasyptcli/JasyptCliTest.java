@@ -2,6 +2,8 @@ package com.ulisesbocchio.jasyptcli;
 
 import com.ulisesbocchio.jasyptmavenplugin.mojo.Application;
 import com.ulisesbocchio.jasyptspringboot.configuration.StringEncryptorBuilder;
+import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricConfig;
+import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricStringEncryptor;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMConfig;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMStringEncryptor;
 import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
@@ -670,6 +672,113 @@ class JasyptCliTest {
         ByteArrayOutputStream encrypted = new ByteArrayOutputStream();
         encrypted.writeBytes(Files.readString(file).substring("secret=".length()).trim().getBytes(StandardCharsets.UTF_8));
         assertThat(decryptWithPassword(encrypted, "new-pbe-password")).isEqualTo("migrated-value");
+    }
+
+    @Test
+    void reencryptsAndUpgradesVersion6RawRsaToHardenedOaepHybrid() throws Exception {
+        java.security.KeyPairGenerator generator = java.security.KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        java.security.KeyPair keyPair = generator.generateKeyPair();
+        String pubB64 = java.util.Base64.getEncoder().encodeToString(keyPair.getPublic().getEncoded());
+        String privB64 = java.util.Base64.getEncoder().encodeToString(keyPair.getPrivate().getEncoded());
+
+        SimpleAsymmetricConfig v6Config = new SimpleAsymmetricConfig();
+        v6Config.setPublicKey(pubB64);
+        v6Config.setPrivateKey(privB64);
+        String v6Ciphertext = new SimpleAsymmetricStringEncryptor(v6Config).encrypt("cli-rsa-secret");
+
+        Path config = tempDir.resolve("asymmetric-hardened.properties");
+        Files.writeString(config,
+                "jasypt.encryptor.public-key-string=" + pubB64 + "\n"
+                        + "jasypt.encryptor.private-key-string=" + privB64 + "\n"
+                        + "jasypt.encryptor.asymmetric-algorithm=RSA/ECB/OAEPWithSHA-256AndMGF1Padding\n"
+                        + "jasypt.encryptor.asymmetric-hybrid=true\n"
+                        + "jasypt.encryptor.asymmetric-strict-hybrid=true\n"
+                        + "jasypt.encryptor.asymmetric-hybrid-authenticated=true\n"
+                        + "jasypt.encryptor.asymmetric-min-key-bits=2048\n",
+                StandardCharsets.UTF_8);
+
+        Path reencryptFile = tempDir.resolve("rsa-reencrypt.properties");
+        Files.writeString(reencryptFile, "secret=ENC(" + v6Ciphertext + ")\n", StandardCharsets.UTF_8);
+        ByteArrayOutputStream error = new ByteArrayOutputStream();
+        int reencryptExit = run(new String[]{
+                "reencrypt",
+                "--config", config.toUri().toString(),
+                "--old-private-key-string", privB64,
+                "--old-asymmetric-algorithm", "RSA",
+                "--old-asymmetric-hybrid", "false",
+                "--old-asymmetric-strict-hybrid", "false",
+                "--old-asymmetric-min-key-bits", "2048",
+                "--file", reencryptFile.toString()
+        }, new ByteArrayOutputStream(), error, Map.of());
+        assertThat(reencryptExit).isZero();
+        assertThat(error.toString(StandardCharsets.UTF_8)).isEmpty();
+
+        Path upgradeFile = tempDir.resolve("rsa-upgrade.properties");
+        Files.writeString(upgradeFile, "secret=ENC(" + v6Ciphertext + ")\n", StandardCharsets.UTF_8);
+        int upgradeExit = run(new String[]{
+                "upgrade",
+                "--old-major-version", "6",
+                "--config", config.toUri().toString(),
+                "--file", upgradeFile.toString()
+        }, new ByteArrayOutputStream(), error, Map.of());
+        assertThat(upgradeExit).isZero();
+        assertThat(error.toString(StandardCharsets.UTF_8)).isEmpty();
+
+        SimpleAsymmetricConfig hardened = new SimpleAsymmetricConfig();
+        hardened.setPrivateKey(privB64);
+        hardened.setAlgorithm("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
+        hardened.setHybrid(true);
+        hardened.setStrictHybrid(true);
+        hardened.setHybridAuthenticatedEnvelope(true);
+        hardened.setMinKeyBits(2048);
+        SimpleAsymmetricStringEncryptor reader = new SimpleAsymmetricStringEncryptor(hardened);
+
+        for (Path out : new Path[]{reencryptFile, upgradeFile}) {
+            String value = Files.readString(out).replace("secret=ENC(", "").replace(")", "").trim();
+            assertThat(java.util.Base64.getDecoder().decode(value))
+                    .startsWith("JASYPT-HYBRID-GCM2\0".getBytes(StandardCharsets.UTF_8));
+            assertThat(reader.decrypt(value)).isEqualTo("cli-rsa-secret");
+        }
+    }
+
+    @Test
+    void upgradeVersion2PbeIgnoresUnresolvedUnusedAsymmetricProperty() throws Exception {
+        Path config = tempDir.resolve("v2-pbe-with-unused-key.properties");
+        Files.writeString(config,
+                "jasypt.encryptor.password=v2-pbe-pass\n"
+                        + "jasypt.encryptor.private-key-string=${UNSET_UNUSED_KEY}\n",
+                StandardCharsets.UTF_8);
+
+        org.jasypt.encryption.pbe.PooledPBEStringEncryptor v2 = new org.jasypt.encryption.pbe.PooledPBEStringEncryptor();
+        org.jasypt.encryption.pbe.config.SimpleStringPBEConfig v2Cfg = new org.jasypt.encryption.pbe.config.SimpleStringPBEConfig();
+        v2Cfg.setPassword("v2-pbe-pass");
+        v2Cfg.setAlgorithm("PBEWithMD5AndDES");
+        v2Cfg.setKeyObtentionIterations(1000);
+        v2Cfg.setPoolSize(1);
+        v2Cfg.setSaltGeneratorClassName("org.jasypt.salt.RandomSaltGenerator");
+        v2Cfg.setIvGeneratorClassName("org.jasypt.iv.NoIvGenerator");
+        v2Cfg.setStringOutputType("base64");
+        v2.setConfig(v2Cfg);
+
+        Path target = tempDir.resolve("v2-pbe.properties");
+        Files.writeString(target, "secret=ENC(" + v2.encrypt("v2-secret") + ")\n", StandardCharsets.UTF_8);
+
+        ByteArrayOutputStream error = new ByteArrayOutputStream();
+        int exit = run(new String[]{
+                "upgrade",
+                "--old-major-version", "2",
+                "--config", config.toUri().toString(),
+                "--file", target.toString()
+        }, new ByteArrayOutputStream(), error, Map.of());
+
+        assertThat(exit).isZero();
+        assertThat(error.toString(StandardCharsets.UTF_8)).isEmpty();
+        String migrated = Files.readString(target).replace("secret=ENC(", "").replace(")", "").trim();
+        JasyptEncryptorConfigurationProperties current = new JasyptEncryptorConfigurationProperties();
+        current.setPassword("v2-pbe-pass");
+        assertThat(new StringEncryptorBuilder(current, "jasypt.cli.test").build().decrypt(migrated))
+                .isEqualTo("v2-secret");
     }
 
     private static int run(String[] args, ByteArrayOutputStream output, ByteArrayOutputStream error,

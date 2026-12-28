@@ -72,7 +72,9 @@ encryptor settings, then verify the result with the receiving application. In ad
 `oldAlgorithm`, starting in `6.1.4` the extension also exposes `oldPasswordEnv`, old asymmetric settings
 (`oldPrivateKeyString`, `oldPrivateKeyLocation`, `oldPrivateKeyFormat`, `oldAsymmetricHybrid`), and old AES-GCM
 settings (`oldGcmSecretKeyString`, `oldGcmSecretKeyLocation`, `oldGcmSecretKeyPassword`, `oldGcmSecretKeyPasswordEnv`,
-`oldGcmSecretKeySalt`, `oldGcmSecretKeyAlgorithm`, `oldGcmLegacyDecryption`). For other PBE-only old settings such as a
+`oldGcmSecretKeySalt`, `oldGcmSecretKeyAlgorithm`, `oldGcmLegacyDecryption`), with additional old asymmetric hardening
+settings (`oldAsymmetricAlgorithm`, `oldAsymmetricStrictHybrid`, `oldAsymmetricHybridAuthenticated`,
+`oldAsymmetricMinKeyBits`) available starting in `6.1.5`. For other PBE-only old settings such as a
 nondefault old key-obtention iteration count, use the standalone CLI's `reencrypt` command with
 `--old-key-obtention-iterations`.
 

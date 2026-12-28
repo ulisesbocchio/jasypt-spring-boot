@@ -47,7 +47,11 @@ public final class JasyptGradlePlugin implements Plugin<Project> {
             configured.getOldPrivateKeyString().set(extension.getOldPrivateKeyString());
             configured.getOldPrivateKeyLocation().set(extension.getOldPrivateKeyLocation());
             configured.getOldPrivateKeyFormat().set(extension.getOldPrivateKeyFormat());
+            configured.getOldAsymmetricAlgorithm().set(extension.getOldAsymmetricAlgorithm());
             configured.getOldAsymmetricHybrid().set(extension.getOldAsymmetricHybrid());
+            configured.getOldAsymmetricStrictHybrid().set(extension.getOldAsymmetricStrictHybrid());
+            configured.getOldAsymmetricHybridAuthenticated().set(extension.getOldAsymmetricHybridAuthenticated());
+            configured.getOldAsymmetricMinKeyBits().set(extension.getOldAsymmetricMinKeyBits());
             configured.getOldGcmSecretKeyString().set(extension.getOldGcmSecretKeyString());
             configured.getOldGcmSecretKeyLocation().set(extension.getOldGcmSecretKeyLocation());
             configured.getOldGcmSecretKeyPassword().set(extension.getOldGcmSecretKeyPassword());

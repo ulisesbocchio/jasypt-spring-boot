@@ -249,7 +249,11 @@ mvn jasypt:reencrypt -Djasypt.plugin.old.password="oldpassword" -Djasypt.encrypt
 - `private-key-string` - Old private key
 - `private-key-location` - Old private key location
 - `private-key-format` - Old key format (`DER` or `PEM`)
+- `asymmetric-algorithm` - Old asymmetric cipher transformation (e.g. `RSA`)
 - `asymmetric-hybrid` - Whether old asymmetric values used hybrid encryption
+- `asymmetric-strict-hybrid` - Whether old asymmetric decryption enforced strict hybrid matching
+- `asymmetric-hybrid-authenticated` - Whether old asymmetric encryption used v2 authenticated hybrid envelopes
+- `asymmetric-min-key-bits` - Old minimum RSA key modulus size in bits
 - `gcm-secret-key-string` - Old Base64 AES-GCM secret key
 - `gcm-secret-key-location` - Old AES-GCM secret key file location
 - `gcm-secret-key-password` - Old password for PBKDF2-derived AES-GCM key
@@ -272,8 +276,9 @@ mvn jasypt:upgrade -Djasypt.encryptor.password="mypassword"
 ```
 
 **Parameters:**
-- `jasypt.plugin.old.major-version` - Version to upgrade from: `5`, `4` or `3` (the default is `5`) for values encrypted
-  with the key derivation defaults of versions before 6.0, `2` for values encrypted with the 2.x defaults
+- `jasypt.plugin.old.major-version` - Version to upgrade from: `6` for upgrading 6.x raw-RSA defaults to opt-in hardened
+  asymmetric settings (OAEP + authenticated hybrid), `5`, `4` or `3` (the default is `5`) for values encrypted with the
+  key derivation defaults of versions before 6.0, `2` for values encrypted with the 2.x defaults
 
 See [Re-encrypt existing values](../README.md#re-encrypt-existing-values) for what the goal can and cannot convert.
 

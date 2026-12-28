@@ -98,7 +98,23 @@ public abstract class JasyptTask extends DefaultTask {
 
     @Optional
     @Input
+    public abstract Property<String> getOldAsymmetricAlgorithm();
+
+    @Optional
+    @Input
     public abstract Property<Boolean> getOldAsymmetricHybrid();
+
+    @Optional
+    @Input
+    public abstract Property<Boolean> getOldAsymmetricStrictHybrid();
+
+    @Optional
+    @Input
+    public abstract Property<Boolean> getOldAsymmetricHybridAuthenticated();
+
+    @Optional
+    @Input
+    public abstract Property<Integer> getOldAsymmetricMinKeyBits();
 
     @Internal
     public abstract Property<String> getOldGcmSecretKeyString();
@@ -152,7 +168,13 @@ public abstract class JasyptTask extends DefaultTask {
         add(arguments, "old-private-key-string", getOldPrivateKeyString().getOrNull());
         add(arguments, "old-private-key-location", getOldPrivateKeyLocation().getOrNull());
         add(arguments, "old-private-key-format", getOldPrivateKeyFormat().getOrNull());
+        add(arguments, "old-asymmetric-algorithm", getOldAsymmetricAlgorithm().getOrNull());
         addBoolean(arguments, "old-asymmetric-hybrid", getOldAsymmetricHybrid().getOrNull());
+        addBoolean(arguments, "old-asymmetric-strict-hybrid", getOldAsymmetricStrictHybrid().getOrNull());
+        addBoolean(arguments, "old-asymmetric-hybrid-authenticated", getOldAsymmetricHybridAuthenticated().getOrNull());
+        if (getOldAsymmetricMinKeyBits().isPresent()) {
+            add(arguments, "old-asymmetric-min-key-bits", getOldAsymmetricMinKeyBits().get().toString());
+        }
         add(arguments, "old-gcm-secret-key-string", getOldGcmSecretKeyString().getOrNull());
         add(arguments, "old-gcm-secret-key-location", getOldGcmSecretKeyLocation().getOrNull());
         add(arguments, "old-gcm-secret-key-password", getOldGcmSecretKeyPassword().getOrNull());

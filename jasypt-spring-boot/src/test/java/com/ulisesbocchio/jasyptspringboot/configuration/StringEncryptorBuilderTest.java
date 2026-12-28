@@ -138,6 +138,26 @@ public class StringEncryptorBuilderTest {
     }
 
     @Test
+    public void gcmDecryptionLimitBindsAndControlsTheBuilder() {
+        String encrypted = build(p -> {
+            p.setGcmSecretKeyPassword(LegacyValues.PASSWORD);
+            p.setKeyObtentionIterations("4");
+            p.setGcmMaxDecryptionIterations("4");
+        }).encrypt(MESSAGE);
+        StandardEnvironment environment = new StandardEnvironment();
+        environment.getPropertySources().addFirst(new MapPropertySource("test", Map.of(
+                "jasypt.encryptor.gcm-secret-key-password", LegacyValues.PASSWORD,
+                "jasypt.encryptor.key-obtention-iterations", "1",
+                "jasypt.encryptor.gcm-max-decryption-iterations", "3")));
+        JasyptEncryptorConfigurationProperties properties = JasyptEncryptorConfigurationProperties.bindConfigProps(environment);
+        StringEncryptor limited = new StringEncryptorBuilder(properties, "jasypt.encryptor").build();
+        assertThrows(EncryptionOperationNotPossibleException.class, () -> limited.decrypt(encrypted));
+
+        properties.setGcmMaxDecryptionIterations("4");
+        assertEquals(MESSAGE, new StringEncryptorBuilder(properties, "jasypt.encryptor").build().decrypt(encrypted));
+    }
+
+    @Test
     public void pbeUses210000IterationsByDefault() {
         String encrypted = build(p -> p.setPassword(LegacyValues.PASSWORD)).encrypt(MESSAGE);
 

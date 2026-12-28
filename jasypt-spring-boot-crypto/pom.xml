@@ -5,7 +5,7 @@
     <parent>
         <groupId>com.github.ulisesbocchio</groupId>
         <artifactId>jasypt-spring-boot-parent</artifactId>
-        <version>6.2.0-SNAPSHOT</version>
+        <version>6.2.0</version>
     </parent>
 
     <artifactId>jasypt-spring-boot-crypto</artifactId>
@@ -43,7 +43,7 @@
                 <artifactId>maven-compiler-plugin</artifactId>
                 <configuration>
                     <!-- Pure Java 17 module: no Lombok or Spring annotation processors required -->
-                    <annotationProcessorPaths/>
+                    <annotationProcessorPaths />
                 </configuration>
             </plugin>
         </plugins>

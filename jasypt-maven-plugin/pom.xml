@@ -139,6 +139,7 @@
                     <pomIncludes>
                         <pomInclude>*</pomInclude>
                     </pomIncludes>
+                    <preBuildHookScript>setup</preBuildHookScript>
                     <postBuildHookScript>verify</postBuildHookScript>
                     <streamLogsOnFailures>true</streamLogsOnFailures>
                 </configuration>

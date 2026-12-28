@@ -214,18 +214,70 @@ class JasyptGradlePluginTest {
                 jasypt {
                     config = '%s'
                     oldMajorVersion = 6
-                    oldAsymmetricAlgorithm = 'RSA'
-                    oldAsymmetricHybrid = false
-                    oldAsymmetricStrictHybrid = false
-                    oldAsymmetricMinKeyBits = 2048
                 }
                 """.formatted(configFile.toUri().toString()));
 
         runner().withArguments("jasyptUpgrade").build();
 
-        assertThat(Files.readString(file())).doesNotContain(v6Ciphertext).startsWith("secret=ENC(");
+        String upgradedContent = Files.readString(file());
+        assertThat(upgradedContent).doesNotContain(v6Ciphertext).startsWith("secret=ENC(");
+        String upgradedValue = upgradedContent.replace("secret=ENC(", "").replace(")", "").trim();
+        assertThat(java.util.Base64.getDecoder().decode(upgradedValue))
+                .startsWith("JASYPT-HYBRID-GCM2\0".getBytes(java.nio.charset.StandardCharsets.UTF_8));
         assertThat(runner().withArguments("jasyptDecrypt").build().getOutput())
                 .contains("secret=DEC(gradle-rsa-secret)");
+    }
+
+    @Test
+    void reencryptsRawRsaToHardenedOaepHybrid() throws Exception {
+        java.security.KeyPairGenerator generator = java.security.KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        java.security.KeyPair keyPair = generator.generateKeyPair();
+        String pubB64 = java.util.Base64.getEncoder().encodeToString(keyPair.getPublic().getEncoded());
+        String privB64 = java.util.Base64.getEncoder().encodeToString(keyPair.getPrivate().getEncoded());
+
+        com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricConfig oldConfig =
+                new com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricConfig();
+        oldConfig.setPublicKey(pubB64);
+        oldConfig.setPrivateKey(privB64);
+        oldConfig.setAlgorithm("RSA/ECB/PKCS1Padding");
+        oldConfig.setHybrid(false);
+        String oldCiphertext = new com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricStringEncryptor(oldConfig)
+                .encrypt("gradle-reencrypt-rsa-secret");
+
+        Path configFile = projectDir.resolve("hardened-reencrypt.properties");
+        Files.writeString(configFile,
+                "jasypt.encryptor.public-key-string=" + pubB64 + "\n"
+                        + "jasypt.encryptor.private-key-string=" + privB64 + "\n"
+                        + "jasypt.encryptor.asymmetric-algorithm=RSA/ECB/OAEPWithSHA-256AndMGF1Padding\n"
+                        + "jasypt.encryptor.asymmetric-hybrid=true\n"
+                        + "jasypt.encryptor.asymmetric-strict-hybrid=true\n"
+                        + "jasypt.encryptor.asymmetric-hybrid-authenticated=true\n"
+                        + "jasypt.encryptor.asymmetric-min-key-bits=2048\n");
+        Files.writeString(file(), "secret=ENC(" + oldCiphertext + ")\n");
+        Files.writeString(projectDir.resolve("build.gradle"), """
+                plugins {
+                    id 'com.github.ulisesbocchio.jasypt'
+                }
+                jasypt {
+                    config = '%s'
+                    oldPrivateKeyString = '%s'
+                    oldAsymmetricAlgorithm = 'RSA/ECB/PKCS1Padding'
+                    oldAsymmetricHybrid = false
+                    oldAsymmetricStrictHybrid = false
+                    oldAsymmetricMinKeyBits = 2048
+                }
+                """.formatted(configFile.toUri().toString(), privB64));
+
+        runner().withArguments("jasyptReencrypt").build();
+
+        String reencryptedContent = Files.readString(file());
+        assertThat(reencryptedContent).doesNotContain(oldCiphertext).startsWith("secret=ENC(");
+        String reencryptedValue = reencryptedContent.replace("secret=ENC(", "").replace(")", "").trim();
+        assertThat(java.util.Base64.getDecoder().decode(reencryptedValue))
+                .startsWith("JASYPT-HYBRID-GCM2\0".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertThat(runner().withArguments("jasyptDecrypt").build().getOutput())
+                .contains("secret=DEC(gradle-reencrypt-rsa-secret)");
     }
 
     @Test

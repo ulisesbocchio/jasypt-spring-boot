@@ -170,6 +170,8 @@ class ReencryptMojoTest extends MojoTestSupport {
 
         List<String> encrypted = TestEncryptors.encryptedValues(contents(file));
         assertThat(encrypted).hasSize(1);
+        byte[] decoded = Base64.getDecoder().decode(encrypted.get(0));
+        assertThat(decoded).startsWith("JASYPT-HYBRID-GCM2\0".getBytes(java.nio.charset.StandardCharsets.UTF_8));
         SimpleAsymmetricConfig hardenedConfig = new SimpleAsymmetricConfig();
         hardenedConfig.setPrivateKey(privB64);
         hardenedConfig.setAlgorithm("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");

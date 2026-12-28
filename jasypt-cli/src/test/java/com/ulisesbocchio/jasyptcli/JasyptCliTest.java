@@ -736,8 +736,49 @@ class JasyptCliTest {
 
         for (Path out : new Path[]{reencryptFile, upgradeFile}) {
             String value = Files.readString(out).replace("secret=ENC(", "").replace(")", "").trim();
+            assertThat(java.util.Base64.getDecoder().decode(value))
+                    .startsWith("JASYPT-HYBRID-GCM2\0".getBytes(StandardCharsets.UTF_8));
             assertThat(reader.decrypt(value)).isEqualTo("cli-rsa-secret");
         }
+    }
+
+    @Test
+    void upgradeVersion2PbeIgnoresUnresolvedUnusedAsymmetricProperty() throws Exception {
+        Path config = tempDir.resolve("v2-pbe-with-unused-key.properties");
+        Files.writeString(config,
+                "jasypt.encryptor.password=v2-pbe-pass\n"
+                        + "jasypt.encryptor.private-key-string=${UNSET_UNUSED_KEY}\n",
+                StandardCharsets.UTF_8);
+
+        org.jasypt.encryption.pbe.PooledPBEStringEncryptor v2 = new org.jasypt.encryption.pbe.PooledPBEStringEncryptor();
+        org.jasypt.encryption.pbe.config.SimpleStringPBEConfig v2Cfg = new org.jasypt.encryption.pbe.config.SimpleStringPBEConfig();
+        v2Cfg.setPassword("v2-pbe-pass");
+        v2Cfg.setAlgorithm("PBEWithMD5AndDES");
+        v2Cfg.setKeyObtentionIterations(1000);
+        v2Cfg.setPoolSize(1);
+        v2Cfg.setSaltGeneratorClassName("org.jasypt.salt.RandomSaltGenerator");
+        v2Cfg.setIvGeneratorClassName("org.jasypt.iv.NoIvGenerator");
+        v2Cfg.setStringOutputType("base64");
+        v2.setConfig(v2Cfg);
+
+        Path target = tempDir.resolve("v2-pbe.properties");
+        Files.writeString(target, "secret=ENC(" + v2.encrypt("v2-secret") + ")\n", StandardCharsets.UTF_8);
+
+        ByteArrayOutputStream error = new ByteArrayOutputStream();
+        int exit = run(new String[]{
+                "upgrade",
+                "--old-major-version", "2",
+                "--config", config.toUri().toString(),
+                "--file", target.toString()
+        }, new ByteArrayOutputStream(), error, Map.of());
+
+        assertThat(exit).isZero();
+        assertThat(error.toString(StandardCharsets.UTF_8)).isEmpty();
+        String migrated = Files.readString(target).replace("secret=ENC(", "").replace(")", "").trim();
+        JasyptEncryptorConfigurationProperties current = new JasyptEncryptorConfigurationProperties();
+        current.setPassword("v2-pbe-pass");
+        assertThat(new StringEncryptorBuilder(current, "jasypt.cli.test").build().decrypt(migrated))
+                .isEqualTo("v2-secret");
     }
 
     private static int run(String[] args, ByteArrayOutputStream output, ByteArrayOutputStream error,

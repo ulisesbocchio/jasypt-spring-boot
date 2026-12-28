@@ -69,22 +69,19 @@ public final class UpgradePresets {
 
     private static void configureFrom2(ConfigurableEnvironment environment,
             JasyptEncryptorConfigurationProperties properties) {
-        String password = environment.getProperty("jasypt.encryptor.password");
-        if (password != null) {
-            properties.setPassword(password);
-        }
-        AsymmetricCryptography.KeyFormat keyFormat =
-                environment.getProperty("jasypt.encryptor.private-key-format", AsymmetricCryptography.KeyFormat.class);
-        if (keyFormat != null) {
-            properties.setPrivateKeyFormat(keyFormat);
-        }
-        String privateKeyString = environment.getProperty("jasypt.encryptor.private-key-string");
-        if (privateKeyString != null) {
-            properties.setPrivateKeyString(privateKeyString);
-        }
-        String privateKeyLocation = environment.getProperty("jasypt.encryptor.private-key-location");
-        if (privateKeyLocation != null) {
-            properties.setPrivateKeyLocation(privateKeyLocation);
+        JasyptEncryptorConfigurationProperties bound = JasyptEncryptorConfigurationProperties.bindConfigProps(environment);
+        if (bound.getPassword() != null) {
+            properties.setPassword(bound.getPassword());
+        } else {
+            if (bound.getPrivateKeyFormat() != null) {
+                properties.setPrivateKeyFormat(bound.getPrivateKeyFormat());
+            }
+            if (bound.getPrivateKeyString() != null) {
+                properties.setPrivateKeyString(bound.getPrivateKeyString());
+            }
+            if (bound.getPrivateKeyLocation() != null) {
+                properties.setPrivateKeyLocation(bound.getPrivateKeyLocation());
+            }
         }
 
         properties.setAlgorithm("PBEWithMD5AndDES");

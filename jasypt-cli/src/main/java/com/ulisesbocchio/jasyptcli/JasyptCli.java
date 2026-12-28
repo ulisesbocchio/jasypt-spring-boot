@@ -301,13 +301,11 @@ public final class JasyptCli {
         } catch (NumberFormatException e) {
             throw new CliException("--old-major-version must be 2, 3, 4, 5, or 6", e);
         }
-        ConfigurableEnvironment environment = (ConfigurableEnvironment) context.getEnvironment();
-        JasyptEncryptorConfigurationProperties properties;
-        try {
-            properties = UpgradePresets.forMajorVersion(majorVersion, environment);
-        } catch (IllegalArgumentException e) {
-            throw new CliException("--old-major-version must be 2, 3, 4, 5, or 6", e);
+        if (majorVersion < 2 || majorVersion > 6) {
+            throw new CliException("--old-major-version must be 2, 3, 4, 5, or 6");
         }
+        ConfigurableEnvironment environment = (ConfigurableEnvironment) context.getEnvironment();
+        JasyptEncryptorConfigurationProperties properties = UpgradePresets.forMajorVersion(majorVersion, environment);
         return new EncryptionService(new StringEncryptorBuilder(properties, "jasypt.cli.old").build());
     }
 

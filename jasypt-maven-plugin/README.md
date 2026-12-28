@@ -24,7 +24,7 @@ Add the plugin to your `pom.xml`:
     <plugin>
       <groupId>com.github.ulisesbocchio</groupId>
       <artifactId>jasypt-maven-plugin</artifactId>
-      <version>6.1.1</version>
+      <version>6.1.4</version>
     </plugin>
   </plugins>
 </build>
@@ -39,15 +39,15 @@ the repository with:
 mvn -pl jasypt-cli -am package
 ```
 
-Then run the same file and value operations without a Maven project. These examples use the 6.1.4-SNAPSHOT build.
+Then run the same file and value operations without a Maven project. These examples use the 6.1.4 release.
 Before modifying a file, check that your installed CLI's `--help` lists `--password-env`:
 
 ```bash
-java -jar jasypt-cli-6.1.4-SNAPSHOT-exec.jar --help
-java -jar jasypt-cli-6.1.4-SNAPSHOT-exec.jar encrypt \
+java -jar jasypt-cli-6.1.4-exec.jar --help
+java -jar jasypt-cli-6.1.4-exec.jar encrypt \
   --file ./config/application.properties \
   --password-env JASYPT_ENCRYPTOR_PASSWORD
-java -jar jasypt-cli-6.1.4-SNAPSHOT-exec.jar decrypt-value \
+java -jar jasypt-cli-6.1.4-exec.jar decrypt-value \
   --password-env JASYPT_ENCRYPTOR_PASSWORD \
   --value "ENC(encrypted_value)"
 ```

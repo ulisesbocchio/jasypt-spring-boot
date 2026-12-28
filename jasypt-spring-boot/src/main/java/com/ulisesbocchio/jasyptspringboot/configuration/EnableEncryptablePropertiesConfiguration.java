@@ -37,7 +37,7 @@ import org.springframework.core.env.PropertySource;
  *     <tr>
  *         <td>jasypt.encryptor.poolSize</td><td>False</td><td>1</td>
  *     </tr><tr>
- *         <td>jasypt.encryptor.providerName</td><td>False</td><td>SunJCE</td>
+ *         <td>jasypt.encryptor.providerName</td><td>False</td><td>null (JVM default, typically SunJCE)</td>
  *     </tr>
  *     <tr>
  *         <td>jasypt.encryptor.saltGeneratorClassname</td><td>False</td><td>com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomSaltGenerator</td>

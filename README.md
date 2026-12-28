@@ -5,7 +5,7 @@
 
 | jasypt-spring-boot | Spring Boot | Java |
 |--------------------|-------------|------|
-| 6.0.x | 4.0, 4.1 and 4.2 (built against 4.2.0 and Spring Cloud 2026.0.0) | 17, 21 and 25 |
+| 6.x | 4.0, 4.1 and 4.2 (built against 4.2.0 and Spring Cloud 2026.0.0) | 17, 21 and 25 |
 | 5.0.x | 4.0, 4.1 and 4.2 (built against 4.2.0 and Spring Cloud 2026.0.0) | 17, 21 and 25 |
 | 4.0.x | 3.5 | 17 or later |
 
@@ -127,7 +127,7 @@ Use one of the following 3 methods (briefly explained above):
     <dependency>
             <groupId>com.github.ulisesbocchio</groupId>
             <artifactId>jasypt-spring-boot-starter</artifactId>
-            <version>6.1.1</version>
+            <version>6.1.4</version>
     </dependency>
 	```
 2. IF you don't use `@SpringBootApplication` or `@EnableAutoConfiguration` Auto Configuration annotations then add this dependency to your project:
@@ -136,7 +136,7 @@ Use one of the following 3 methods (briefly explained above):
     <dependency>
             <groupId>com.github.ulisesbocchio</groupId>
             <artifactId>jasypt-spring-boot</artifactId>
-            <version>6.1.1</version>
+            <version>6.1.4</version>
     </dependency>
 	```
 
@@ -157,7 +157,7 @@ Use one of the following 3 methods (briefly explained above):
     <dependency>
             <groupId>com.github.ulisesbocchio</groupId>
             <artifactId>jasypt-spring-boot</artifactId>
-            <version>5.0.0</version>
+            <version>6.1.4</version>
     </dependency>
 	```
 	And then add as many `@EncryptablePropertySource` annotations as you want in your Configuration files. Just like you do with Spring's `@PropertySource` annotation. For instance:
@@ -702,7 +702,7 @@ To use the plugin, just add the following to your pom.xml:
     <plugin>
       <groupId>com.github.ulisesbocchio</groupId>
       <artifactId>jasypt-maven-plugin</artifactId>
-      <version>6.1.1</version>
+      <version>6.1.4</version>
     </plugin>
   </plugins>
 </build>
@@ -723,12 +723,12 @@ In general, it is recommended to just rely on the secure default configuration.
 ### Standalone CLI
 
 For environments without Maven, the `jasypt-cli` module produces an executable `-exec` jar with the same Spring Boot
-encryption configuration and placeholder behavior as the plugin. The following example uses the 6.1.4-SNAPSHOT build;
+encryption configuration and placeholder behavior as the plugin. The following example uses the 6.1.4 release;
 before modifying a file, check that your installed CLI's `--help` lists `--password-env`:
 
 ```bash
-java -jar jasypt-cli-6.1.4-SNAPSHOT-exec.jar --help
-java -jar jasypt-cli-6.1.4-SNAPSHOT-exec.jar encrypt \
+java -jar jasypt-cli-6.1.4-exec.jar --help
+java -jar jasypt-cli-6.1.4-exec.jar encrypt \
   --file ./config/application.properties \
   --password-env JASYPT_ENCRYPTOR_PASSWORD
 ```
@@ -772,7 +772,7 @@ pluginManagement {
 }
 
 plugins {
-    id 'com.github.ulisesbocchio.jasypt' version '6.1.1'
+    id 'com.github.ulisesbocchio.jasypt' version '6.1.4'
 }
 
 jasypt {

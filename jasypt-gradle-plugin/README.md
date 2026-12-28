@@ -15,7 +15,7 @@ pluginManagement {
 }
 
 plugins {
-    id 'com.github.ulisesbocchio.jasypt' version '6.1.1'
+    id 'com.github.ulisesbocchio.jasypt' version '6.1.4'
 }
 ```
 
@@ -27,7 +27,7 @@ buildscript {
         mavenCentral()
     }
     dependencies {
-        classpath 'com.github.ulisesbocchio:jasypt-gradle-plugin:6.1.1'
+        classpath 'com.github.ulisesbocchio:jasypt-gradle-plugin:6.1.4'
     }
 }
 

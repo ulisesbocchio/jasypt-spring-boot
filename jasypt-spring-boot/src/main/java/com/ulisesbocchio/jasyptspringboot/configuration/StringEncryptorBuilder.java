@@ -17,6 +17,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.jasypt.encryption.StringEncryptor;
 import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 
+import java.util.Base64;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 /**
@@ -27,9 +31,16 @@ import java.util.function.Supplier;
  */
 @Slf4j
 public class StringEncryptorBuilder {
+    private static final byte[] GCM_PASSWORD_MAGIC = {'J', 'S', 'B', 2};
+    private static final Set<String> LOGGED_ADVISORIES = ConcurrentHashMap.newKeySet();
+
     private final JasyptEncryptorConfigurationProperties configProps;
 
     private final String propertyPrefix;
+
+    static void resetAdvisoriesForTesting() {
+        LOGGED_ADVISORIES.clear();
+    }
 
     /**
      * <p>Constructor for StringEncryptorBuilder.</p>
@@ -93,7 +104,7 @@ public class StringEncryptorBuilder {
             if (Boolean.TRUE.equals(configProps.getGcmLegacyDecryption())) {
                 config.setLegacyDecryption(true);
                 config.setLegacySecretKeyIterations(iterations != null ? iterations : KeyDerivationDefaults.LEGACY_ITERATIONS);
-                log.warn("{}.gcm-legacy-decryption is enabled: values encrypted before version 6.0 are decrypted with {} and {} iterations. Re-encrypt them and remove this setting",
+                log.warn("{}.gcm-legacy-decryption is enabled (scheduled for removal in 7.0): values encrypted before version 6.0 are decrypted with {} and {} iterations. Re-encrypt them and remove this setting",
                         propertyPrefix,
                         config.getSecretKeySalt() != null ? "the salt in " + propertyPrefix + ".gcm-secret-key-salt" : "an all-zero salt",
                         config.getLegacySecretKeyIterations());
@@ -118,13 +129,65 @@ public class StringEncryptorBuilder {
         config.setMinKeyBits(get(configProps::getAsymmetricMinKeyBits, propertyPrefix + ".asymmetric-min-key-bits", 0));
         config.setProviderName(get(configProps::getProviderName, propertyPrefix + ".provider-name", null));
         config.setProviderClassName(get(configProps::getProviderClassName, propertyPrefix + ".provider-class-name", null));
+        warnAsymmetricDefaultsIfNeeded(config);
         return new SimpleAsymmetricStringEncryptor(config);
     }
 
     private StringEncryptor createPBEDefault() {
+        String algorithm = get(configProps::getAlgorithm, propertyPrefix + ".algorithm", "PBEWITHHMACSHA512ANDAES_256");
+        if (isPasswordGcmAlgorithm(algorithm)) {
+            return createPasswordGcmDefault();
+        }
+        warnUnauthenticatedPbeDefault();
+        return buildCleanRoomPbeEncryptor(algorithm);
+    }
+
+    private StringEncryptor createPasswordGcmDefault() {
+        SimpleGCMConfig config = new SimpleGCMConfig();
+        config.setSecretKeyPassword(getRequired(configProps::getPassword, propertyPrefix + ".password"));
+        config.setSecretKeySalt(get(configProps::getGcmSecretKeySalt, propertyPrefix + ".gcm-secret-key-salt", null));
+        config.setSecretKeyAlgorithm(get(configProps::getGcmSecretKeyAlgorithm, propertyPrefix + ".gcm-secret-key-algorithm", "PBKDF2WithHmacSHA256"));
+        config.setProviderName(get(configProps::getProviderName, propertyPrefix + ".provider-name", null));
+        config.setProviderClassName(get(configProps::getProviderClassName, propertyPrefix + ".provider-class-name", null));
+        if (configProps.getGcmMaxDecryptionIterations() != null && !configProps.getGcmMaxDecryptionIterations().trim().isEmpty()) {
+            config.setMaxDecryptionIterations(Integer.parseInt(configProps.getGcmMaxDecryptionIterations().trim()));
+        }
+        if (configProps.getGcmDerivedKeyCacheSize() != null) {
+            config.setDerivedKeyCacheSize(configProps.getGcmDerivedKeyCacheSize());
+        }
+        config.setSecretKeyIterations(getIterations(configProps.getKeyObtentionIterationsInt(), config.getSecretKeyAlgorithm()));
+        String configuredIvClass = get(configProps::getIvGeneratorClassname, propertyPrefix + ".iv-generator-classname",
+                "com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomIvGenerator");
+        // GCM always requires a 12-byte IV; substitute SecureRandomIvGenerator when a NoIvGenerator is configured
+        // (preserving NoIvGenerator for the legacy PBE reader if dual-read is enabled).
+        String gcmIvClass;
+        if (isNoIvGeneratorClass(configuredIvClass)) {
+            if (!configProps.isPasswordGcmDualRead()) {
+                log.warn("{}.iv-generator-classname={} is incompatible with AES-GCM; using SecureRandomIvGenerator instead.",
+                        propertyPrefix, configuredIvClass);
+            }
+            gcmIvClass = "com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomIvGenerator";
+        } else {
+            gcmIvClass = configuredIvClass;
+        }
+        config.setIvGeneratorClassName(gcmIvClass);
+        StringEncryptor gcmEncryptor = new SimpleGCMStringEncryptor(config);
+        if (!configProps.isPasswordGcmDualRead()) {
+            return gcmEncryptor;
+        }
+        String legacyAlgorithm = get(configProps::getPasswordGcmLegacyAlgorithm,
+                propertyPrefix + ".password-gcm-legacy-algorithm", "PBEWITHHMACSHA512ANDAES_256");
+        if (isPasswordGcmAlgorithm(legacyAlgorithm)) {
+            throw new IllegalArgumentException(propertyPrefix + ".password-gcm-legacy-algorithm must be a PBE algorithm, not " + legacyAlgorithm);
+        }
+        StringEncryptor legacyPbeEncryptor = buildCleanRoomPbeEncryptor(legacyAlgorithm);
+        return new DualReadPasswordGcmEncryptor(gcmEncryptor, legacyPbeEncryptor);
+    }
+
+    private StringEncryptor buildCleanRoomPbeEncryptor(String algorithm) {
         JasyptCompatiblePBEConfig config = new JasyptCompatiblePBEConfig();
         config.setPassword(getRequired(configProps::getPassword, propertyPrefix + ".password"));
-        config.setAlgorithm(get(configProps::getAlgorithm, propertyPrefix + ".algorithm", "PBEWITHHMACSHA512ANDAES_256"));
+        config.setAlgorithm(algorithm);
         int iterations = getIterations(configProps.getKeyObtentionIterationsInt(), config.getAlgorithm());
         config.setKeyObtentionIterations(iterations);
         String poolSize = get(configProps::getPoolSize, propertyPrefix + ".pool-size", "1");
@@ -145,6 +208,116 @@ public class StringEncryptorBuilder {
         config.setStringOutputType(get(configProps::getStringOutputType, propertyPrefix + ".string-output-type", "base64"));
         StringEncryptor encryptor = EncryptorAdapters.toJasypt(new JasyptCompatiblePBEStringEncryptor(config));
         return iterations == KeyDerivationDefaults.LEGACY_ITERATIONS ? encryptor : new IterationsHintEncryptor(encryptor, iterations, propertyPrefix);
+    }
+
+    /**
+     * Returns {@code true} when {@code algorithm} selects authenticated password-mode AES-256-GCM
+     * ({@code AES-256-GCM} or {@code AES/GCM/NoPadding}, case-insensitive).
+     *
+     * @param algorithm configured algorithm name
+     * @return {@code true} if the algorithm selects password-mode AES-GCM
+     */
+    public static boolean isPasswordGcmAlgorithm(String algorithm) {
+        if (algorithm == null) {
+            return false;
+        }
+        String normalized = algorithm.trim().toUpperCase(Locale.ROOT);
+        return "AES-256-GCM".equals(normalized) || "AES/GCM/NOPADDING".equals(normalized);
+    }
+
+    private static boolean isNoIvGeneratorClass(String className) {
+        if (className == null) {
+            return false;
+        }
+        String trimmed = className.trim();
+        return "org.jasypt.iv.NoIvGenerator".equals(trimmed)
+                || "com.ulisesbocchio.jasyptspringboot.crypto.NoIvGenerator".equals(trimmed);
+    }
+
+    private void warnAsymmetricDefaultsIfNeeded(SimpleAsymmetricConfig config) {
+        String alg = config.getAlgorithm() == null ? "RSA" : config.getAlgorithm().trim().toUpperCase(Locale.ROOT);
+        boolean legacyPadding = "RSA".equals(alg) || alg.contains("PKCS1");
+        if ((legacyPadding || !config.isHybrid() || !config.isStrictHybrid() || !config.isHybridAuthenticatedEnvelope())
+                && LOGGED_ADVISORIES.add("asymmetric-legacy-defaults")) {
+            log.warn("Asymmetric encryptor is running with 6.x compatibility defaults (algorithm={}, hybrid={}, strictHybrid={}, hybridAuthenticated={}). "
+                    + "Version 7.0 will default to RSA/ECB/OAEPWithSHA-256AndMGF1Padding with strict authenticated v2 hybrid envelopes and a 2048-bit key minimum. "
+                    + "Opt in now and migrate existing values with 'upgrade --old-major-version=6'.",
+                    config.getAlgorithm(), config.isHybrid(), config.isStrictHybrid(), config.isHybridAuthenticatedEnvelope());
+        }
+        if (config.getMinKeyBits() < 2048 && LOGGED_ADVISORIES.add("asymmetric-min-key-bits")) {
+            log.warn("{}.asymmetric-min-key-bits={} is below 2048 bits. Version 7.0 will enforce a 2048-bit RSA minimum by default.",
+                    propertyPrefix, config.getMinKeyBits());
+        }
+    }
+
+    private void warnUnauthenticatedPbeDefault() {
+        if (LOGGED_ADVISORIES.add("pbe-unauthenticated-default")) {
+            log.warn("Password-based encryption is using unauthenticated PBE ({}). Version 7.0 will default {}.password to authenticated AES-256-GCM. "
+                    + "You can opt in early with {}.algorithm=AES-256-GCM (and optionally {}.password-gcm-dual-read=true during migration).",
+                    configProps.getAlgorithm(), propertyPrefix, propertyPrefix, propertyPrefix);
+        }
+    }
+
+    private static final class DualReadPasswordGcmEncryptor implements StringEncryptor {
+        private final StringEncryptor gcmEncryptor;
+        private final StringEncryptor legacyPbeEncryptor;
+
+        private DualReadPasswordGcmEncryptor(StringEncryptor gcmEncryptor, StringEncryptor legacyPbeEncryptor) {
+            this.gcmEncryptor = gcmEncryptor;
+            this.legacyPbeEncryptor = legacyPbeEncryptor;
+        }
+
+        @Override
+        public String encrypt(String message) {
+            return gcmEncryptor.encrypt(message);
+        }
+
+        @Override
+        public String decrypt(String encryptedMessage) {
+            if (encryptedMessage == null) {
+                return gcmEncryptor.decrypt(null);
+            }
+            String stripped = stripAsciiWhitespace(encryptedMessage);
+            if (hasGcmMagicHeader(stripped)) {
+                // Never downgrade JSB\x02 authenticated payloads to unauthenticated PBE on failure.
+                return gcmEncryptor.decrypt(stripped);
+            }
+            return legacyPbeEncryptor.decrypt(encryptedMessage);
+        }
+
+        private static boolean hasGcmMagicHeader(String candidate) {
+            try {
+                byte[] decoded = Base64.getDecoder().decode(candidate);
+                if (decoded.length < GCM_PASSWORD_MAGIC.length) {
+                    return false;
+                }
+                for (int i = 0; i < GCM_PASSWORD_MAGIC.length; i++) {
+                    if (decoded[i] != GCM_PASSWORD_MAGIC[i]) {
+                        return false;
+                    }
+                }
+                return true;
+            } catch (IllegalArgumentException e) {
+                return false;
+            }
+        }
+
+        private static String stripAsciiWhitespace(String input) {
+            int len = input.length();
+            StringBuilder sb = null;
+            for (int i = 0; i < len; i++) {
+                char c = input.charAt(i);
+                if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
+                    if (sb == null) {
+                        sb = new StringBuilder(len);
+                        sb.append(input, 0, i);
+                    }
+                } else if (sb != null) {
+                    sb.append(c);
+                }
+            }
+            return sb == null ? input : sb.toString();
+        }
     }
 
     private static SaltGenerator resolveSaltGenerator(String className) {

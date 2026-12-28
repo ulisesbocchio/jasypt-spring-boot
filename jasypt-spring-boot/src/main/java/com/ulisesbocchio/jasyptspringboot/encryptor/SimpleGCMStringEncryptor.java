@@ -27,7 +27,7 @@ public class SimpleGCMStringEncryptor extends ByteEncryptorStringEncryptorDelega
      * preserve compatibility with existing asymmetric ciphertext; for AES-GCM encryption, use
      * {@link #SimpleGCMStringEncryptor(SimpleGCMByteEncryptor)} instead
      */
-    @Deprecated
+    @Deprecated(since = "6.2.0", forRemoval = true)
     public SimpleGCMStringEncryptor(SimpleAsymmetricByteEncryptor delegate) {
         super(delegate);
     }

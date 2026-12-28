@@ -98,8 +98,9 @@ public class JasyptEncryptorConfigurationProperties {
     private String password;
 
     /**
-     * Encryption/Decryption Algorithm to be used by Jasypt. For more info on how to get available algorithms visit:
-     * <a href="http://www.jasypt.org/cli.html"/>Jasypt CLI Tools Page</a>. Default Value is {@code "PBEWITHHMACSHA512ANDAES_256"}.
+     * Encryption/Decryption Algorithm to be used by Jasypt. Default Value is {@code "PBEWITHHMACSHA512ANDAES_256"}.
+     * Set to {@code "AES-256-GCM"} (or {@code "AES/GCM/NoPadding"}) with {@code jasypt.encryptor.password} to opt in
+     * to authenticated AES-256-GCM password encryption ahead of 7.0.
      *
      * @see org.jasypt.encryption.pbe.PBEStringEncryptor
      * @see com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMStringEncryptor
@@ -107,6 +108,21 @@ public class JasyptEncryptorConfigurationProperties {
      * @see SimpleGCMConfig#getAlgorithm()
      */
     private String algorithm = "PBEWITHHMACSHA512ANDAES_256";
+
+    /**
+     * Opt-in migration helper for password-based authenticated AES-GCM ({@code jasypt.encryptor.password} with
+     * {@code jasypt.encryptor.algorithm=AES-256-GCM} or {@code AES/GCM/NoPadding}): when {@code true}, new values are
+     * encrypted as authenticated AES-256-GCM ({@code JSB\x02} header) while existing legacy PBE ciphertexts without
+     * the {@code JSB\x02} header remain decryptable using {@link #passwordGcmLegacyAlgorithm}. Values carrying the
+     * {@code JSB\x02} header are never downgraded to PBE on authentication failure. Default Value is {@code false}.
+     */
+    private boolean passwordGcmDualRead = false;
+
+    /**
+     * Legacy PBE algorithm used to decrypt non-{@code JSB\x02} ciphertexts when {@link #passwordGcmDualRead} is
+     * enabled. Default Value is {@code "PBEWITHHMACSHA512ANDAES_256"}.
+     */
+    private String passwordGcmLegacyAlgorithm = "PBEWITHHMACSHA512ANDAES_256";
 
     /**
      * Cipher transformation for asymmetric encryption. Defaults to {@code RSA}, preserving the historical provider
@@ -378,9 +394,9 @@ public class JasyptEncryptorConfigurationProperties {
     /**
      * Compatibility alias for callers that used the pre-6.0 migration helper name.
      *
-     * @deprecated use {@link #applyDefaultsBeforeVersion6()}
+     * @deprecated use {@link #applyDefaultsBeforeVersion6()}; scheduled for removal in 7.0.
      */
-    @Deprecated
+    @Deprecated(since = "6.2.0", forRemoval = true)
     public void applyDefaultsBeforeVersion5() {
         applyDefaultsBeforeVersion6();
     }

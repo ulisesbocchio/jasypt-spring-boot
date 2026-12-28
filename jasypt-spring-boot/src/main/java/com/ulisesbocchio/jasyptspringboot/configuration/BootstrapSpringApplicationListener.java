@@ -36,6 +36,14 @@ public class BootstrapSpringApplicationListener implements ApplicationListener<A
     private static final Map<IdentityKey, ApplicationEnvironmentPreparedEvent> PENDING_EVENTS = new LinkedHashMap<>();
     private static volatile ApplicationEnvironmentPreparedEvent lastEvent;
 
+    /**
+     * Returns the most recently observed {@link ApplicationEnvironmentPreparedEvent}.
+     *
+     * @return the last environment-prepared event, or {@code null}
+     * @deprecated Global static event access is not safe for concurrent application contexts and was replaced by
+     * per-environment tracking internally; scheduled for removal in 7.0.
+     */
+    @Deprecated(since = "6.2.0", forRemoval = true)
     public static ApplicationEnvironmentPreparedEvent getApplicationEnvironmentPreparedEvent() {
         return lastEvent;
     }

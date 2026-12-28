@@ -74,7 +74,10 @@ public class EncryptablePropertyResolverConfiguration {
      *
      * @param environment a {@link org.springframework.core.env.ConfigurableEnvironment} object
      * @return a {@link com.ulisesbocchio.jasyptspringboot.configuration.EnvCopy} object
+     * @deprecated Unused internally since live environment binding was introduced; scheduled for removal in 7.0.
+     * Use {@link JasyptEncryptorConfigurationProperties#bindConfigProps(ConfigurableEnvironment)} instead.
      */
+    @Deprecated(since = "6.2.0", forRemoval = true)
     @SuppressWarnings("unchecked")
     @Bean
     public EnvCopy envCopy(final ConfigurableEnvironment environment) {
@@ -126,7 +129,10 @@ public class EncryptablePropertyResolverConfiguration {
      *
      * @param environment a {@link org.springframework.core.env.ConfigurableEnvironment} object
      * @return a {@link com.ulisesbocchio.jasyptspringboot.util.Singleton} object
+     * @deprecated Unused internally since live environment binding was introduced; scheduled for removal in 7.0.
+     * Use {@link JasyptEncryptorConfigurationProperties#bindConfigProps(ConfigurableEnvironment)} instead.
      */
+    @Deprecated(since = "6.2.0", forRemoval = true)
     @Bean(name = CONFIG_SINGLETON)
     public Singleton<JasyptEncryptorConfigurationProperties> configProps(
             final ConfigurableEnvironment environment) {

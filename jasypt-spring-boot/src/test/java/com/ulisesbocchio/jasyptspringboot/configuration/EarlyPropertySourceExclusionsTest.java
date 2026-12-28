@@ -233,6 +233,21 @@ class EarlyPropertySourceExclusionsTest {
         new EarlyEncryptablePropertySourcesEnvironmentPostProcessor().postProcessEnvironment(encryptedEnv, null);
 
         assertThat(encryptedEnv.getPropertySources().get("included")).isInstanceOf(EncryptablePropertySource.class);
+
+        // Custom placeholder prefix (e.g. %{switch}) honors live environment placeholder configuration
+        StandardEnvironment customPrefixEnv = new StandardEnvironment();
+        customPrefixEnv.setPlaceholderPrefix("%{");
+        IncludedSource includedCustom = new IncludedSource("included", Map.of("value", "plain"));
+        PropertySource<?> prewrappedCustom = converter(List.of())
+                .makeEncryptable(new MapPropertySource("prewrapped-switch", Map.of("switch", "true")));
+        customPrefixEnv.getPropertySources().addFirst(includedCustom);
+        customPrefixEnv.getPropertySources().addFirst(prewrappedCustom);
+        customPrefixEnv.getPropertySources().addFirst(new MapPropertySource("ordinary", Map.of(
+                "jasypt.encryptor.early", "%{switch}")));
+
+        new EarlyEncryptablePropertySourcesEnvironmentPostProcessor().postProcessEnvironment(customPrefixEnv, null);
+
+        assertThat(customPrefixEnv.getPropertySources().get("included")).isInstanceOf(EncryptablePropertySource.class);
     }
 
     @Test

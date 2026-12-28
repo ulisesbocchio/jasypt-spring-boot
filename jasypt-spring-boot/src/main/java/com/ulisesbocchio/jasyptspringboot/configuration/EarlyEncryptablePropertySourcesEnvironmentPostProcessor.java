@@ -44,10 +44,10 @@ public class EarlyEncryptablePropertySourcesEnvironmentPostProcessor implements 
             return;
         }
         MutablePropertySources unwrappedSources = unwrapPropertySources(environment);
-        Binder binder = binderFor(unwrappedSources);
-        if (!isEarlyEnabled(environment, unwrappedSources, binder)) {
+        if (!isEarlyEnabled(environment, unwrappedSources)) {
             return;
         }
+        Binder binder = binderFor(unwrappedSources);
         InterceptionMode interceptionMode = binder.bind(PROXY_PROPERTY, Boolean.class).orElse(false)
                 ? InterceptionMode.PROXY
                 : InterceptionMode.WRAPPER;
@@ -60,18 +60,31 @@ public class EarlyEncryptablePropertySourcesEnvironmentPostProcessor implements 
     }
 
     private static boolean isEarlyEnabled(ConfigurableEnvironment environment,
-                                          MutablePropertySources unwrappedSources,
-                                          Binder unwrappedBinder) {
+                                          MutablePropertySources unwrappedSources) {
         if (hasPrewrappedEarlyProperty(environment)) {
-            return Binder.get(environment).bind(EARLY_PROPERTY, Boolean.class).orElse(false);
+            return resolveEarlyFromLiveEnvironment(environment);
         }
         String rawValue = new Binder(ConfigurationPropertySources.from(unwrappedSources))
                 .bind(EARLY_PROPERTY, String.class)
                 .orElse(null);
-        if (rawValue != null && rawValue.contains("${")) {
-            return Binder.get(environment).bind(EARLY_PROPERTY, Boolean.class).orElse(false);
+        if (rawValue == null) {
+            return false;
         }
-        return unwrappedBinder.bind(EARLY_PROPERTY, Boolean.class).orElse(false);
+        String trimmed = rawValue.trim();
+        if ("true".equalsIgnoreCase(trimmed)) {
+            return true;
+        }
+        if ("false".equalsIgnoreCase(trimmed)) {
+            return false;
+        }
+        return resolveEarlyFromLiveEnvironment(environment);
+    }
+
+    private static boolean resolveEarlyFromLiveEnvironment(ConfigurableEnvironment environment) {
+        if (environment.containsProperty(EARLY_PROPERTY)) {
+            return environment.getProperty(EARLY_PROPERTY, Boolean.class, false);
+        }
+        return Binder.get(environment).bind(EARLY_PROPERTY, Boolean.class).orElse(false);
     }
 
     private static boolean hasPrewrappedEarlyProperty(ConfigurableEnvironment environment) {

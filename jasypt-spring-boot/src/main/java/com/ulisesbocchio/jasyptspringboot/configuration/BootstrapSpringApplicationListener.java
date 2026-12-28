@@ -51,12 +51,13 @@ public class BootstrapSpringApplicationListener implements ApplicationListener<A
 
     static void releaseApplicationEnvironmentPreparedEvent(ConfigurableEnvironment environment, ApplicationEnvironmentPreparedEvent event) {
         synchronized (PENDING_EVENTS) {
-            if (environment != null) {
-                PENDING_EVENTS.remove(new IdentityKey(environment));
+            if (environment != null && event != null) {
+                IdentityKey key = new IdentityKey(environment);
+                if (PENDING_EVENTS.get(key) == event) {
+                    PENDING_EVENTS.remove(key);
+                }
             }
             if (event != null && lastEvent == event) {
-                lastEvent = null;
-            } else if (environment != null && lastEvent != null && lastEvent.getEnvironment() == environment) {
                 lastEvent = null;
             }
         }

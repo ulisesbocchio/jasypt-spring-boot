@@ -105,14 +105,19 @@ public final class CustomBeanLookup {
                     active.activeLookups++;
                 }
             }
-            if (active != null) {
-                return () -> withdraw(beanFactory, registered, active);
-            }
             List<BeanPostProcessor> missing = new ArrayList<>();
             for (BeanPostProcessor postProcessor : candidates) {
                 if (!registered.contains(postProcessor)) {
                     missing.add(postProcessor);
                 }
+            }
+            if (active != null) {
+                if (!missing.isEmpty()) {
+                    beanFactory.addBeanPostProcessors(missing);
+                    active.added.addAll(missing);
+                    active.expectedSize = registered.size();
+                }
+                return () -> withdraw(beanFactory, registered, active);
             }
             if (missing.isEmpty()) {
                 return NOTHING;
@@ -146,7 +151,7 @@ public final class CustomBeanLookup {
 
     private static final class ActiveRegistrations {
         private final List<BeanPostProcessor> added;
-        private final int expectedSize;
+        private int expectedSize;
         private int activeLookups = 1;
 
         private ActiveRegistrations(List<BeanPostProcessor> added, int expectedSize) {

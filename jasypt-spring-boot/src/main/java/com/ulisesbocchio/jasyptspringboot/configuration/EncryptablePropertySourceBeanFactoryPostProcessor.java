@@ -118,7 +118,8 @@ public class EncryptablePropertySourceBeanFactoryPostProcessor implements BeanFa
     private String generateName(String name) {
         return StringUtils.hasLength(name)
                 ? name
-                : "EncryptedPropertySource#" + System.currentTimeMillis() + "#" + GENERATED_SOURCE_SEQUENCE.incrementAndGet();
+                : "EncryptedPropertySource#" + GENERATED_SOURCE_SEQUENCE.updateAndGet(
+                        prev -> Math.max(System.currentTimeMillis(), prev + 1));
     }
 
     private Stream<AnnotationAttributes> getEncryptablePropertySourcesMetadata(ConfigurableListableBeanFactory beanFactory) {

@@ -1,6 +1,8 @@
 package com.ulisesbocchio.jasyptspringboot.configuration;
 
 import com.ulisesbocchio.jasyptspringboot.annotation.EncryptablePropertySource;
+import com.ulisesbocchio.jasyptspringboot.caching.CachingDelegateEncryptablePropertySource;
+import com.ulisesbocchio.jasyptspringboot.caching.EncryptableMapWrapper;
 import com.ulisesbocchio.jasyptspringboot.caching.RefreshScopeRefreshedEventListener;
 import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
 import com.ulisesbocchio.jasyptspringboot.util.CustomBeanLookup;
@@ -51,6 +53,36 @@ class CoreConcurrencyAndLifecycleTest {
         assertThat(BootstrapSpringApplicationListener.consumeApplicationEnvironmentPreparedEvent(env2)).isNull();
         BootstrapSpringApplicationListener.releaseApplicationEnvironmentPreparedEvent(env2, event2);
         assertThat(BootstrapSpringApplicationListener.getApplicationEnvironmentPreparedEvent()).isNull();
+
+        // Releasing an older run's event for a reused environment must not evict a newer run's event.
+        StandardEnvironment sharedEnv = new StandardEnvironment();
+        ApplicationEnvironmentPreparedEvent olderEvent = new ApplicationEnvironmentPreparedEvent(
+                new DefaultBootstrapContext(), new SpringApplication(), new String[0], sharedEnv);
+        ApplicationEnvironmentPreparedEvent newerEvent = new ApplicationEnvironmentPreparedEvent(
+                new DefaultBootstrapContext(), new SpringApplication(), new String[0], sharedEnv);
+        listener.onApplicationEvent(olderEvent);
+        assertThat(BootstrapSpringApplicationListener.consumeApplicationEnvironmentPreparedEvent(sharedEnv)).isSameAs(olderEvent);
+        listener.onApplicationEvent(newerEvent);
+        BootstrapSpringApplicationListener.releaseApplicationEnvironmentPreparedEvent(sharedEnv, olderEvent);
+        assertThat(BootstrapSpringApplicationListener.getApplicationEnvironmentPreparedEvent()).isSameAs(newerEvent);
+        assertThat(BootstrapSpringApplicationListener.consumeApplicationEnvironmentPreparedEvent(sharedEnv)).isSameAs(newerEvent);
+        BootstrapSpringApplicationListener.releaseApplicationEnvironmentPreparedEvent(sharedEnv, newerEvent);
+        assertThat(BootstrapSpringApplicationListener.getApplicationEnvironmentPreparedEvent()).isNull();
+    }
+
+    @Test
+    void cachingDelegateWrapsMapSourceWhenWrapGetSourceEnabledAfterConstruction() {
+        MapPropertySource raw = new MapPropertySource("map", Map.of("secret", "ENC(val)"));
+        CachingDelegateEncryptablePropertySource<Map<String, Object>> wrapper =
+                new CachingDelegateEncryptablePropertySource<>(
+                        raw,
+                        value -> "ENC(val)".equals(value) ? "decrypted" : value,
+                        (source, name) -> true);
+
+        assertThat(wrapper.getSource()).isNotInstanceOf(EncryptableMapWrapper.class);
+        wrapper.setWrapGetSource(true);
+        assertThat(wrapper.getSource()).isInstanceOf(EncryptableMapWrapper.class);
+        assertThat(wrapper.getSource().get("secret")).isEqualTo("decrypted");
     }
 
     @Test
@@ -137,10 +169,12 @@ class CoreConcurrencyAndLifecycleTest {
             ctx.register(MultipleUnnamedSourcesConfig.class);
             ctx.refresh();
 
-            long generatedCount = ctx.getEnvironment().getPropertySources().stream()
-                    .filter(ps -> ps.getName().startsWith("EncryptedPropertySource#"))
-                    .count();
-            assertThat(generatedCount).isEqualTo(2);
+            List<String> generatedNames = ctx.getEnvironment().getPropertySources().stream()
+                    .map(org.springframework.core.env.PropertySource::getName)
+                    .filter(name -> name.startsWith("EncryptedPropertySource#"))
+                    .toList();
+            assertThat(generatedNames).hasSize(2)
+                    .allSatisfy(name -> assertThat(name).matches("EncryptedPropertySource#[0-9]+"));
         }
     }
 

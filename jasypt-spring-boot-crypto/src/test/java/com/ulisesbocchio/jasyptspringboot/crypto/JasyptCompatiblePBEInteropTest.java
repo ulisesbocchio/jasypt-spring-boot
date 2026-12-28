@@ -214,6 +214,22 @@ class JasyptCompatiblePBEInteropTest {
     }
 
     @Test
+    void bidirectionalInteropWithJasyptStreamCipherAndRandomIvGenerator() {
+        StandardPBEStringEncryptor jasypt = jasyptEncryptor("stream-pass", "PBEWithSHA1AndRC4_128", 1000,
+                new org.jasypt.salt.RandomSaltGenerator(), new org.jasypt.iv.RandomIvGenerator(), "base64");
+
+        JasyptCompatiblePBEConfig config = new JasyptCompatiblePBEConfig();
+        config.setPassword("stream-pass");
+        config.setAlgorithm("PBEWithSHA1AndRC4_128");
+        config.setKeyObtentionIterations(1000);
+        config.setIvGenerator(new RandomIvGenerator());
+        JasyptCompatiblePBEStringEncryptor cleanRoom = new JasyptCompatiblePBEStringEncryptor(config);
+
+        assertThat(cleanRoom.decrypt(jasypt.encrypt(PLAINTEXT))).isEqualTo(PLAINTEXT);
+        assertThat(jasypt.decrypt(cleanRoom.encrypt(PLAINTEXT))).isEqualTo(PLAINTEXT);
+    }
+
+    @Test
     void handlesNullAndEmptyInputsAndRejectsTruncatedOrTamperedPayloads() {
         JasyptCompatiblePBEConfig config = new JasyptCompatiblePBEConfig();
         config.setPassword("edge-pass");
@@ -227,12 +243,21 @@ class JasyptCompatiblePBEInteropTest {
         assertThatThrownBy(() -> encryptor.decrypt("AAAA"))
                 .isInstanceOf(EncryptionException.class);
 
+        // Deterministic ciphertext with fixed salt & IV so wrong-password padding rejection is never flaky
+        JasyptCompatiblePBEConfig deterministicConfig = new JasyptCompatiblePBEConfig();
+        deterministicConfig.setPassword("edge-pass");
+        deterministicConfig.setKeyObtentionIterations(1000);
+        deterministicConfig.setSaltGenerator(new FixedByteArraySaltGenerator("0123456789abcdef".getBytes(StandardCharsets.UTF_8)));
+        deterministicConfig.setIvGenerator(new FixedByteArrayIvGenerator("fedcba9876543210".getBytes(StandardCharsets.UTF_8)));
+        String deterministicValid = new JasyptCompatiblePBEStringEncryptor(deterministicConfig).encrypt("check-auth");
+
         JasyptCompatiblePBEConfig wrongPassConfig = new JasyptCompatiblePBEConfig();
         wrongPassConfig.setPassword("wrong-pass");
         wrongPassConfig.setKeyObtentionIterations(1000);
+        wrongPassConfig.setSaltGenerator(new FixedByteArraySaltGenerator("0123456789abcdef".getBytes(StandardCharsets.UTF_8)));
+        wrongPassConfig.setIvGenerator(new FixedByteArrayIvGenerator("fedcba9876543210".getBytes(StandardCharsets.UTF_8)));
         JasyptCompatiblePBEStringEncryptor wrongPass = new JasyptCompatiblePBEStringEncryptor(wrongPassConfig);
-        String valid = encryptor.encrypt("check-auth");
-        assertThatThrownBy(() -> wrongPass.decrypt(valid))
+        assertThatThrownBy(() -> wrongPass.decrypt(deterministicValid))
                 .isInstanceOf(EncryptionException.class);
     }
 

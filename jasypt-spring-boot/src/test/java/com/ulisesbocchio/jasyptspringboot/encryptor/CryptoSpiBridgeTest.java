@@ -86,6 +86,9 @@ class CryptoSpiBridgeTest {
 
     @Test
     void builderSupportsCustomNativeAndLegacyGeneratorsAndValidatesPoolSize() {
+        CustomCryptoSaltGenerator.INVOCATIONS.set(0);
+        CustomLegacyIvGenerator.INVOCATIONS.set(0);
+
         JasyptEncryptorConfigurationProperties props = new JasyptEncryptorConfigurationProperties();
         props.setPassword("spi-builder-pass");
         props.setKeyObtentionIterations("1000");
@@ -94,7 +97,11 @@ class CryptoSpiBridgeTest {
 
         org.jasypt.encryption.StringEncryptor encryptor = new StringEncryptorBuilder(props, "jasypt.encryptor").build();
         String ct = encryptor.encrypt("builder-spi-secret");
+        assertThat(CustomCryptoSaltGenerator.INVOCATIONS.get()).isGreaterThanOrEqualTo(1);
+        assertThat(CustomLegacyIvGenerator.INVOCATIONS.get()).isGreaterThanOrEqualTo(1);
         assertThat(encryptor.decrypt(ct)).isEqualTo("builder-spi-secret");
+        assertThat(CustomCryptoSaltGenerator.INVOCATIONS.get()).isGreaterThanOrEqualTo(2);
+        assertThat(CustomLegacyIvGenerator.INVOCATIONS.get()).isGreaterThanOrEqualTo(2);
 
         JasyptEncryptorConfigurationProperties badPool = new JasyptEncryptorConfigurationProperties();
         badPool.setPassword("spi-builder-pass");
@@ -105,8 +112,11 @@ class CryptoSpiBridgeTest {
     }
 
     public static final class CustomCryptoSaltGenerator implements SaltGenerator {
+        static final java.util.concurrent.atomic.AtomicInteger INVOCATIONS = new java.util.concurrent.atomic.AtomicInteger();
+
         @Override
         public byte[] generateSalt(int lengthBytes) {
+            INVOCATIONS.incrementAndGet();
             return "1234567890abcdef".substring(0, lengthBytes).getBytes(StandardCharsets.UTF_8);
         }
 
@@ -117,8 +127,11 @@ class CryptoSpiBridgeTest {
     }
 
     public static final class CustomLegacyIvGenerator implements org.jasypt.iv.IvGenerator {
+        static final java.util.concurrent.atomic.AtomicInteger INVOCATIONS = new java.util.concurrent.atomic.AtomicInteger();
+
         @Override
         public byte[] generateIv(int lengthBytes) {
+            INVOCATIONS.incrementAndGet();
             return "fedcba0987654321".substring(0, lengthBytes).getBytes(StandardCharsets.UTF_8);
         }
 

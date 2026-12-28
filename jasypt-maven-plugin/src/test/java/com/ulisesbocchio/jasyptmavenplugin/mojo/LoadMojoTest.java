@@ -60,6 +60,23 @@ class LoadMojoTest extends MojoTestSupport {
     }
 
     @Test
+    void supportsOneSidedAndWhitespaceContainingDelimitersInLoad() throws Exception {
+        Path oneSided = file("one-sided.properties", "db.password=ENC(" + encryptor.encrypt("one-sided") + "\n");
+        MavenProject oneSidedProject = new MavenProject();
+        LoadMojo oneSidedMojo = set(set(set(set(new LoadMojo(), "path", location(oneSided)),
+                "project", oneSidedProject), "encryptPrefix", "ENC("), "encryptSuffix", "");
+        execute(oneSidedMojo);
+        assertThat(oneSidedProject.getProperties()).containsEntry("db.password", "one-sided");
+
+        Path wsSuffix = file("ws-suffix.properties", "db.password=CUSTOM[" + encryptor.encrypt("ws-delim") + "] \n");
+        MavenProject wsProject = new MavenProject();
+        LoadMojo wsMojo = set(set(set(set(new LoadMojo(), "path", location(wsSuffix)),
+                "project", wsProject), "encryptPrefix", "CUSTOM["), "encryptSuffix", "] ");
+        execute(wsMojo);
+        assertThat(wsProject.getProperties()).containsEntry("db.password", "ws-delim");
+    }
+
+    @Test
     void escapesControlCharactersInLoggedKeysWithoutChangingLoadedKeys() throws Exception {
         String key = "line\ninjected\r\t\u001b[31m\u007f\u0085\u2028\u202e\udb40\udc01'\\end";
         Path file = file("application.properties",

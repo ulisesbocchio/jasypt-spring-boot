@@ -21,6 +21,7 @@ import java.util.Objects;
 public final class JasyptCompatiblePBEByteEncryptor implements ByteEncryptor {
 
     private static final int DEFAULT_STREAM_SALT_SIZE_BYTES = 8;
+    private static final int DEFAULT_STREAM_IV_SIZE_BYTES = 16;
     private static final byte[] EMPTY_BYTES = new byte[0];
 
     private final char[] password;
@@ -247,7 +248,7 @@ public final class JasyptCompatiblePBEByteEncryptor implements ByteEncryptor {
         }
 
         int saltSize = blockSize > 0 ? blockSize : DEFAULT_STREAM_SALT_SIZE_BYTES;
-        int ivSize = Math.max(blockSize, 0);
+        int ivSize = blockSize > 0 ? blockSize : DEFAULT_STREAM_IV_SIZE_BYTES;
         return new InitializedState(
                 trimmedAlgorithm,
                 iterations,

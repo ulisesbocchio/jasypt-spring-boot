@@ -40,16 +40,30 @@ final class DecryptingProperties extends Properties {
     }
 
     private String decode(String value) {
-        if (value == null || prefix.isEmpty() || suffix.isEmpty()) {
+        if (value == null || (prefix.isEmpty() && suffix.isEmpty())) {
             return value;
         }
+        String decoded = tryDecode(value);
+        if (decoded != null) {
+            return decoded;
+        }
         String trimmed = value.trim();
-        if (trimmed.length() >= prefix.length() + suffix.length()
-                && trimmed.startsWith(prefix)
-                && trimmed.endsWith(suffix)) {
-            String inner = trimmed.substring(prefix.length(), trimmed.length() - suffix.length());
-            return decryptor.apply(inner);
+        if (!trimmed.equals(value)) {
+            decoded = tryDecode(trimmed);
+            if (decoded != null) {
+                return decoded;
+            }
         }
         return value;
+    }
+
+    private String tryDecode(String candidate) {
+        if (candidate.length() >= prefix.length() + suffix.length()
+                && candidate.startsWith(prefix)
+                && candidate.endsWith(suffix)) {
+            String inner = candidate.substring(prefix.length(), candidate.length() - suffix.length());
+            return decryptor.apply(inner);
+        }
+        return null;
     }
 }

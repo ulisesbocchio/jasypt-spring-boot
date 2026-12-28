@@ -1,11 +1,18 @@
 package com.ulisesbocchio.jasyptspringboot.caching;
 
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySourceConverter;
+import com.ulisesbocchio.jasyptspringboot.resolver.DefaultLazyPropertyResolver;
+import com.ulisesbocchio.jasyptspringboot.wrapper.EncryptableMutablePropertySourcesWrapper;
 import org.springframework.context.ApplicationEvent;
 import org.springframework.context.ApplicationListener;
 import org.springframework.core.Ordered;
 import org.springframework.core.PriorityOrdered;
 import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.core.env.MutablePropertySources;
+import org.springframework.core.env.PropertySource;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Wraps the property sources that were added to the environment, or that replaced a wrapped one, after startup:
@@ -26,6 +33,8 @@ public class NewPropertySourcesListener implements ApplicationListener<Applicati
 
     private final ConfigurableEnvironment environment;
     private final EncryptablePropertySourceConverter converter;
+    private PropertySource<?>[] lastSources;
+    private Boolean lastDecryptEmbedded;
 
     /**
      * <p>Constructor for NewPropertySourcesListener.</p>
@@ -36,12 +45,51 @@ public class NewPropertySourcesListener implements ApplicationListener<Applicati
     public NewPropertySourcesListener(ConfigurableEnvironment environment, EncryptablePropertySourceConverter converter) {
         this.environment = environment;
         this.converter = converter;
+        if (environment != null) {
+            MutablePropertySources sources = environment.getPropertySources();
+            this.lastDecryptEmbedded = DefaultLazyPropertyResolver.isDecryptEmbedded(sources);
+        }
     }
 
     /** {@inheritDoc} */
     @Override
     public void onApplicationEvent(ApplicationEvent event) {
-        converter.convertNewPropertySources(environment.getPropertySources());
+        MutablePropertySources sources = environment.getPropertySources();
+        synchronized (this) {
+            if (isSameSources(sources, lastSources)) {
+                return;
+            }
+            converter.convertNewPropertySources(sources);
+            boolean currentDecryptEmbedded = DefaultLazyPropertyResolver.isDecryptEmbedded(sources);
+            if (lastDecryptEmbedded != null && lastDecryptEmbedded != currentDecryptEmbedded) {
+                for (PropertySource<?> source : sources) {
+                    EncryptableMutablePropertySourcesWrapper.refreshPropertySource(source);
+                }
+            }
+            lastDecryptEmbedded = currentDecryptEmbedded;
+            lastSources = snapshotSources(sources);
+        }
+    }
+
+    private static boolean isSameSources(MutablePropertySources sources, PropertySource<?>[] snapshot) {
+        if (snapshot == null) {
+            return false;
+        }
+        int index = 0;
+        for (PropertySource<?> source : sources) {
+            if (index == snapshot.length || snapshot[index++] != source) {
+                return false;
+            }
+        }
+        return index == snapshot.length;
+    }
+
+    private static PropertySource<?>[] snapshotSources(MutablePropertySources sources) {
+        List<PropertySource<?>> list = new ArrayList<>();
+        for (PropertySource<?> source : sources) {
+            list.add(source);
+        }
+        return list.toArray(new PropertySource<?>[0]);
     }
 
     /** {@inheritDoc} */

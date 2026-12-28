@@ -3,6 +3,9 @@ package com.ulisesbocchio.jasyptspringboot.util;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.PropertySource;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -19,7 +22,7 @@ public final class EnvironmentBound<T> implements Supplier<T> {
 
     private final ConfigurableEnvironment environment;
     private final Function<ConfigurableEnvironment, T> binder;
-    private volatile Binding<T> binding;
+    private final AtomicReference<Binding<T>> binding = new AtomicReference<>();
 
     /**
      * <p>Constructor for EnvironmentBound.</p>
@@ -35,14 +38,23 @@ public final class EnvironmentBound<T> implements Supplier<T> {
     /** {@inheritDoc} */
     @Override
     public T get() {
-        Binding<T> current = binding;
-        if (current == null || !current.isCurrent(environment)) {
-            // Sources first: one added while binding makes the next call bind again.
-            PropertySource<?>[] sources = environment.getPropertySources().stream().toArray(PropertySource<?>[]::new);
-            current = new Binding<>(sources, binder.apply(environment));
-            binding = current;
+        Binding<T> current = binding.get();
+        if (current != null && current.isCurrent(environment)) {
+            return current.value;
         }
-        return current.value;
+        // Sources first: one added while binding makes the next call bind again.
+        PropertySource<?>[] sources = snapshotSources(environment);
+        Binding<T> updated = new Binding<>(sources, binder.apply(environment));
+        binding.compareAndSet(current, updated);
+        return updated.value;
+    }
+
+    private static PropertySource<?>[] snapshotSources(ConfigurableEnvironment environment) {
+        List<PropertySource<?>> list = new ArrayList<>();
+        for (PropertySource<?> source : environment.getPropertySources()) {
+            list.add(source);
+        }
+        return list.toArray(new PropertySource<?>[0]);
     }
 
     private static final class Binding<T> {

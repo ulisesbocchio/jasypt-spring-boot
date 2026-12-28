@@ -8,6 +8,7 @@ import com.ulisesbocchio.jasyptspringboot.environment.StandardEncryptableEnviron
 import com.ulisesbocchio.jasyptspringboot.exception.DecryptionException;
 import org.jasypt.encryption.StringEncryptor;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -290,6 +291,56 @@ class EmbeddedEncryptedFragmentsTest {
     }
 
     @Test
+    void preservesLiteralPlaceholderSyntaxInDecryptedSecretsAndHonorsFilterExclusionsInStarterContext() {
+        StringEncryptor encryptor = gcmEncryptor(GCM_PASSWORD);
+        String encryptedWithPlaceholder = encryptor.encrypt("p@ss${other.secret}");
+        String encryptedWithMissing = encryptor.encrypt("p@ss${missing.placeholder}");
+        String encryptedJsonSecret = encryptor.encrypt("json-pass");
+
+        String rawConfig = "singleServerConfig:\n"
+                + "  address: redis://${redis.host}:6379\n"
+                + "  password: ENC(" + encryptedWithPlaceholder + ")\n";
+
+        try (ConfigurableApplicationContext context = new SpringApplicationBuilder(StarterConfig.class, ValueConsumer.class)
+                .web(WebApplicationType.NONE)
+                .properties(
+                        "spring.config.name=nonexistent-embedded-test",
+                        "jasypt.encryptor.gcm-secret-key-password=" + GCM_PASSWORD,
+                        "jasypt.encryptor.key-obtention-iterations=1000",
+                        "jasypt.encryptor.property.decrypt-embedded=true",
+                        "jasypt.encryptor.property.filter.exclude-names=(?i)^jasypt[._]encryptor[._].*,^excluded\\..*",
+                        "jasypt.encryptor.reset-logging-system=false",
+                        "other.secret=SHOULD-NOT-EXPAND",
+                        "redis.host=redis.example",
+                        "excluded.literal=ENC(not-encrypted)",
+                        "ref.excluded=${excluded.literal}",
+                        "ref.excludedDefault=${excluded.literal:ENC(corrupted)}",
+                        "secret.withPlaceholder=ENC(" + encryptedWithPlaceholder + ")",
+                        "secret.withMissing=ENC(" + encryptedWithMissing + ")",
+                        "json.default=${missing:{\"password\":\"ENC(" + encryptedJsonSecret + ")\"}}",
+                        "spring.redis.redisson.config=" + rawConfig
+                )
+                .run()) {
+            ConfigurableEnvironment env = context.getEnvironment();
+            ValueConsumer consumer = context.getBean(ValueConsumer.class);
+            RedissonLikeProperties props = context.getBean(RedissonLikeProperties.class);
+
+            assertThat(env.getProperty("secret.withPlaceholder")).isEqualTo("p@ss${other.secret}");
+            assertThat(env.getProperty("secret.withMissing")).isEqualTo("p@ss${missing.placeholder}");
+            assertThat(consumer.secretWithPlaceholder).isEqualTo("p@ss${other.secret}");
+            assertThat(consumer.secretWithMissing).isEqualTo("p@ss${missing.placeholder}");
+            assertThat(props.getConfig()).isEqualTo(
+                    "singleServerConfig:\n"
+                            + "  address: redis://redis.example:6379\n"
+                            + "  password: p@ss${other.secret}\n"
+            );
+            assertThat(env.getProperty("ref.excluded")).isEqualTo("ENC(not-encrypted)");
+            assertThat(env.getProperty("ref.excludedDefault")).isEqualTo("ENC(not-encrypted)");
+            assertThat(env.getProperty("json.default")).isEqualTo("{\"password\":\"json-pass\"}");
+        }
+    }
+
+    @Test
     void failsDeterministicallyWithWrongPasswordInEmbeddedMode() {
         StringEncryptor encryptor = gcmEncryptor(GCM_PASSWORD);
         String encryptedPassword = encryptor.encrypt("synthetic-redis-pass");
@@ -334,6 +385,15 @@ class EmbeddedEncryptedFragmentsTest {
     @EnableAutoConfiguration
     @EnableConfigurationProperties(RedissonLikeProperties.class)
     static class StarterConfig {
+    }
+
+    @Configuration
+    static class ValueConsumer {
+        @Value("${secret.withPlaceholder}")
+        String secretWithPlaceholder;
+
+        @Value("${secret.withMissing}")
+        String secretWithMissing;
     }
 
     @Configuration

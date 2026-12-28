@@ -3,6 +3,10 @@ package com.ulisesbocchio.jasyptspringboot.caching;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySource;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySourceConverter;
 import com.ulisesbocchio.jasyptspringboot.InterceptionMode;
+import com.ulisesbocchio.jasyptspringboot.detector.DefaultPropertyDetector;
+import com.ulisesbocchio.jasyptspringboot.resolver.DefaultLazyPropertyResolver;
+import org.jasypt.encryption.StringEncryptor;
+import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.PayloadApplicationEvent;
@@ -73,6 +77,44 @@ class NewPropertySourcesListenerTest {
         }
 
         assertThat(seen).containsExactly("decrypted second");
+    }
+
+    @Test
+    void refreshesExistingCachesWhenDecryptEmbeddedPolicyFlipsOnStandardEnvironment() {
+        StringEncryptor encryptor = new StringEncryptor() {
+            @Override
+            public String encrypt(String message) {
+                return "enc:" + message;
+            }
+
+            @Override
+            public String decrypt(String encryptedMessage) {
+                if (!encryptedMessage.startsWith("enc:")) {
+                    throw new EncryptionOperationNotPossibleException();
+                }
+                return encryptedMessage.substring("enc:".length());
+            }
+        };
+        StandardEnvironment env = new StandardEnvironment();
+        env.getPropertySources().addFirst(new MapPropertySource("app", Map.of("config", "password: ENC(enc:secret)")));
+        DefaultLazyPropertyResolver resolver = new DefaultLazyPropertyResolver(new DefaultPropertyDetector(), encryptor, env, env);
+        EncryptablePropertySourceConverter envConverter = new EncryptablePropertySourceConverter(
+                InterceptionMode.WRAPPER, Collections.emptyList(), resolver, (source, name) -> true);
+        envConverter.convertPropertySources(env.getPropertySources());
+        NewPropertySourcesListener listener = new NewPropertySourcesListener(env, envConverter);
+
+        // Cached as raw value before decrypt-embedded is enabled
+        assertThat(env.getProperty("config")).isEqualTo("password: ENC(enc:secret)");
+
+        // Adding a source that enables decrypt-embedded and firing a generic application event refreshes existing caches
+        env.getPropertySources().addFirst(new MapPropertySource("flag", Map.of("jasypt.encryptor.property.decrypt-embedded", "true")));
+        listener.onApplicationEvent(new PayloadApplicationEvent<>(this, new ConfigurationChange()));
+        assertThat(env.getProperty("config")).isEqualTo("password: secret");
+
+        // Removing the flag source and firing a generic event refreshes caches back to raw value
+        env.getPropertySources().remove("flag");
+        listener.onApplicationEvent(new PayloadApplicationEvent<>(this, new ConfigurationChange()));
+        assertThat(env.getProperty("config")).isEqualTo("password: ENC(enc:secret)");
     }
 
     static class ConfigurationChange {

@@ -21,6 +21,7 @@ public class EncryptableMutablePropertySourcesInterceptor implements MethodInter
 
     private final EncryptablePropertySourceConverter propertyConverter;
     private final EnvCopy envCopy;
+    private Boolean lastDecryptEmbedded;
 
     /**
      * <p>Constructor for EncryptableMutablePropertySourcesInterceptor.</p>
@@ -50,7 +51,7 @@ public class EncryptableMutablePropertySourcesInterceptor implements MethodInter
         switch (method) {
             case "addFirst":
                 synchronized (lock) {
-                    boolean before = EncryptableMutablePropertySourcesWrapper.isDecryptEmbedded(envCopy);
+                    boolean before = currentDecryptEmbeddedBeforeMutation();
                     Object result = invokeTarget(invocation, attach(arguments[0]));
                     if (envCopy != null) {
                         envCopy.addFirst((PropertySource<?>) arguments[0]);
@@ -60,7 +61,7 @@ public class EncryptableMutablePropertySourcesInterceptor implements MethodInter
                 }
             case "addLast":
                 synchronized (lock) {
-                    boolean before = EncryptableMutablePropertySourcesWrapper.isDecryptEmbedded(envCopy);
+                    boolean before = currentDecryptEmbeddedBeforeMutation();
                     Object result = invokeTarget(invocation, attach(arguments[0]));
                     if (envCopy != null) {
                         envCopy.addLast((PropertySource<?>) arguments[0]);
@@ -71,7 +72,7 @@ public class EncryptableMutablePropertySourcesInterceptor implements MethodInter
             case "addBefore":
                 synchronized (lock) {
                     assertAnchorPresent(invocation.getThis(), (String) arguments[0]);
-                    boolean before = EncryptableMutablePropertySourcesWrapper.isDecryptEmbedded(envCopy);
+                    boolean before = currentDecryptEmbeddedBeforeMutation();
                     Object result = invokeTarget(invocation, arguments[0], attach(arguments[1]));
                     if (envCopy != null) {
                         if (invocation.getThis() instanceof PropertySources) {
@@ -86,7 +87,7 @@ public class EncryptableMutablePropertySourcesInterceptor implements MethodInter
             case "addAfter":
                 synchronized (lock) {
                     assertAnchorPresent(invocation.getThis(), (String) arguments[0]);
-                    boolean before = EncryptableMutablePropertySourcesWrapper.isDecryptEmbedded(envCopy);
+                    boolean before = currentDecryptEmbeddedBeforeMutation();
                     Object result = invokeTarget(invocation, arguments[0], attach(arguments[1]));
                     if (envCopy != null) {
                         if (invocation.getThis() instanceof PropertySources) {
@@ -100,7 +101,7 @@ public class EncryptableMutablePropertySourcesInterceptor implements MethodInter
                 }
             case "replace":
                 synchronized (lock) {
-                    boolean before = EncryptableMutablePropertySourcesWrapper.isDecryptEmbedded(envCopy);
+                    boolean before = currentDecryptEmbeddedBeforeMutation();
                     Object result = invokeTarget(invocation, arguments[0], attach(arguments[1]));
                     if (envCopy != null) {
                         envCopy.replace((String) arguments[0], (PropertySource<?>) arguments[1]);
@@ -110,7 +111,7 @@ public class EncryptableMutablePropertySourcesInterceptor implements MethodInter
                 }
             case "remove":
                 synchronized (lock) {
-                    boolean before = EncryptableMutablePropertySourcesWrapper.isDecryptEmbedded(envCopy);
+                    boolean before = currentDecryptEmbeddedBeforeMutation();
                     Object result = invocation.proceed();
                     if (envCopy != null) {
                         envCopy.remove((String) arguments[0]);
@@ -137,9 +138,18 @@ public class EncryptableMutablePropertySourcesInterceptor implements MethodInter
         }
     }
 
+    private boolean currentDecryptEmbeddedBeforeMutation() {
+        if (lastDecryptEmbedded == null) {
+            lastDecryptEmbedded = EncryptableMutablePropertySourcesWrapper.isDecryptEmbedded(envCopy);
+        }
+        return lastDecryptEmbedded;
+    }
+
     private void refreshIfPolicyChanged(Object target, boolean decryptEmbeddedBefore) {
-        if (target instanceof PropertySources) {
-            EncryptableMutablePropertySourcesWrapper.refreshCachesIfPolicyChanged((PropertySources) target, envCopy, decryptEmbeddedBefore);
+        boolean after = EncryptableMutablePropertySourcesWrapper.isDecryptEmbedded(envCopy);
+        lastDecryptEmbedded = after;
+        if (decryptEmbeddedBefore != after && target instanceof PropertySources) {
+            EncryptableMutablePropertySourcesWrapper.refreshAllPropertySources((PropertySources) target);
         }
     }
 }

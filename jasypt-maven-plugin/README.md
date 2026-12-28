@@ -321,8 +321,9 @@ mvn jasypt:encrypt -Djasypt.plugin.encoding=ISO-8859-1 -Djasypt.encryptor.passwo
 
 If the file contains bytes that are not valid in that encoding, the goal fails and leaves the file untouched instead of
 writing it back garbled. File-mutating goals (`encrypt`, `reencrypt`, `upgrade`) and the standalone CLI write through a
-sibling temporary file with strict charset encoding and atomic replace, refusing symbolic-link targets and preserving
-POSIX file permissions. `load` reads the file as a Java properties file (ISO-8859-1 with `\uXXXX` escapes), like Spring
+sibling temporary file with strict charset encoding, refuse symbolic-link targets, attempt an atomic replace (falling
+back to a non-atomic replace when `ATOMIC_MOVE` is unsupported by the filesystem), and preserve POSIX file permissions
+on a best-effort basis. `load` reads the file as a Java properties file (ISO-8859-1 with `\uXXXX` escapes), like Spring
 Boot does.
 
 ## Spring Profiles

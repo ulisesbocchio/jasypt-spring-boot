@@ -62,7 +62,7 @@ Implication:
     is not supported (issue 324 is open). Text after the placeholder (quotes, comments) is never part of the value
   - `reencrypt`: passes each value from the old encryptor to the new one; never writes decrypted text in between
 - `encrypt/AtomicFileWriter`
-  - shared by `FileService.write` and `JasyptCli.writeFile` for strict-encoding atomic sibling-temp-file writes with symlink refusal and POSIX permission preservation; keep it free of Maven API imports (`jasypt-cli` does not include `maven-plugin-api` at runtime)
+  - shared by `FileService.write` and `JasyptCli.writeFile` for strict-encoding sibling-temp-file writes with symlink refusal, best-effort atomic replace (non-atomic fallback if unsupported), and best-effort POSIX permission preservation; keep it free of Maven API imports (`jasypt-cli` does not include `maven-plugin-api` at runtime)
 
 ---
 

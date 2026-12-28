@@ -145,6 +145,19 @@ class SimplePBEByteEncryptorParametersTest {
         assertThrows(EncryptionOperationNotPossibleException.class, () -> stringEncryptor.decrypt(null));
     }
 
+    @Test
+    void preservesEmptyMessageRoundTripForStreamCiphers() {
+        SimplePBEByteEncryptor streamEncryptor = encryptor("PBEWithSHA1AndRC4_128", 17);
+        byte[] emptyCiphertext = streamEncryptor.encrypt(new byte[0]);
+        assertArrayEquals(new byte[0], streamEncryptor.decrypt(emptyCiphertext));
+
+        byte[] oneByte = new byte[] {42};
+        assertArrayEquals(oneByte, streamEncryptor.decrypt(streamEncryptor.encrypt(oneByte)));
+
+        SimplePBEStringEncryptor stringEncryptor = new SimplePBEStringEncryptor(streamEncryptor);
+        assertEquals("", stringEncryptor.decrypt(stringEncryptor.encrypt("")));
+    }
+
     private static SimplePBEByteEncryptor encryptor(String algorithm, int iterations) {
         SimplePBEByteEncryptor encryptor = new SimplePBEByteEncryptor();
         encryptor.setAlgorithm(algorithm);

@@ -87,7 +87,7 @@ public class SimplePBEByteEncryptor implements PBEByteEncryptor {
             throw decryptionFailure("Invalid PBE ciphertext", null);
         }
         int paramsLength = Byte.toUnsignedInt(encryptedMessage[0]);
-        if (paramsLength == 0 || paramsLength >= encryptedMessage.length - 1) {
+        if (paramsLength == 0 || paramsLength > encryptedMessage.length - 1) {
             throw decryptionFailure("Invalid PBE ciphertext parameters", null);
         }
         byte[] params = Arrays.copyOfRange(encryptedMessage, 1, 1 + paramsLength);
@@ -114,7 +114,11 @@ public class SimplePBEByteEncryptor implements PBEByteEncryptor {
             final Cipher cipherDecrypt = Cipher.getInstance(algorithm);
             cipherDecrypt.init(Cipher.DECRYPT_MODE, key, algorithmParameters);
             int offset = paramsLength + 1;
-            return cipherDecrypt.doFinal(encryptedMessage, offset, encryptedMessage.length - offset);
+            int bodyLength = encryptedMessage.length - offset;
+            if (bodyLength == 0 && cipherDecrypt.getBlockSize() > 0) {
+                throw decryptionFailure("Invalid PBE ciphertext body", null);
+            }
+            return cipherDecrypt.doFinal(encryptedMessage, offset, bodyLength);
         } catch (EncryptionOperationNotPossibleException e) {
             throw e;
         } catch (GeneralSecurityException | IOException | IllegalArgumentException e) {

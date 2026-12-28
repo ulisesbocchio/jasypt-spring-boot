@@ -14,6 +14,7 @@ import org.springframework.boot.WebApplicationType;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.env.ConfigurableEnvironment;
 
+import java.io.InputStream;
 import java.io.PrintStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -28,6 +29,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Properties;
 
 /**
  * Standalone command-line entry point for the file and value operations provided by the Maven plugin.
@@ -37,6 +39,34 @@ public final class JasyptCli {
     private static final String DEFAULT_ENCRYPT_SUFFIX = ")";
     private static final String DEFAULT_DECRYPT_PREFIX = "DEC(";
     private static final String DEFAULT_DECRYPT_SUFFIX = ")";
+
+    private static final List<String> DIRECT_ENCRYPTOR_OPTIONS = List.of(
+            "gcm-secret-key-location",
+            "gcm-secret-key-string",
+            "gcm-secret-key-salt",
+            "gcm-secret-key-algorithm",
+            "gcm-legacy-decryption",
+            "public-key-location",
+            "public-key-string",
+            "public-key-format",
+            "private-key-location",
+            "private-key-string",
+            "private-key-format",
+            "asymmetric-algorithm",
+            "asymmetric-hybrid",
+            "asymmetric-strict-hybrid",
+            "asymmetric-hybrid-authenticated",
+            "asymmetric-min-key-bits",
+            "key-obtention-iterations",
+            "pool-size",
+            "provider-name",
+            "provider-class-name",
+            "salt-generator-classname",
+            "iv-generator-classname",
+            "string-output-type",
+            "password-gcm-dual-read",
+            "password-gcm-legacy-algorithm"
+    );
 
     private JasyptCli() {
     }
@@ -64,6 +94,10 @@ public final class JasyptCli {
     static int run(String[] args, PrintStream output, PrintStream error, Map<String, String> environment) {
         try {
             Arguments arguments = Arguments.parse(args);
+            if (arguments.version()) {
+                output.println("jasypt " + version());
+                return 0;
+            }
             if (arguments.help()) {
                 output.println(Arguments.usage());
                 return 0;
@@ -89,6 +123,7 @@ public final class JasyptCli {
         }
 
         String password = password(arguments, "password", "password-env", environment);
+        String gcmPassword = password(arguments, "gcm-secret-key-password", "gcm-secret-key-password-env", environment);
         String oldPassword = command.equals("reencrypt")
                 ? password(arguments, "old-password", "old-password-env", environment)
                 : null;
@@ -99,6 +134,19 @@ public final class JasyptCli {
         properties.put("spring.config.location", arguments.get("config", "optional:file:./src/main/resources/"));
         properties.put("spring.main.web-application-type", "none");
         putIfPresent(properties, CliPasswordEnvironmentPostProcessor.ALGORITHM_PROPERTY, arguments.get("algorithm", null));
+        for (String option : DIRECT_ENCRYPTOR_OPTIONS) {
+            String value = arguments.get(option, null);
+            if (value != null) {
+                if ("public-key-format".equals(option) || "private-key-format".equals(option)) {
+                    try {
+                        AsymmetricCryptography.KeyFormat.valueOf(value.trim().toUpperCase(Locale.ROOT));
+                    } catch (IllegalArgumentException e) {
+                        throw new CliException("--" + option + " must be DER or PEM", e);
+                    }
+                }
+                properties.put(CliPasswordEnvironmentPostProcessor.OVERRIDE_PREFIX + option, value);
+            }
+        }
 
         List<String> springArgs = new ArrayList<>();
         String profile = arguments.get("profile", null);
@@ -110,6 +158,10 @@ public final class JasyptCli {
         if (password != null) {
             properties.put(CliPasswordEnvironmentPostProcessor.PASSWORD_PROPERTY, password);
             properties.put(CliPasswordEnvironmentPostProcessor.LITERAL_PROPERTY, arguments.has("password-env"));
+        }
+        if (gcmPassword != null) {
+            properties.put(CliPasswordEnvironmentPostProcessor.GCM_PASSWORD_PROPERTY, gcmPassword);
+            properties.put(CliPasswordEnvironmentPostProcessor.GCM_LITERAL_PROPERTY, arguments.has("gcm-secret-key-password-env"));
         }
         try (ConfigurableApplicationContext context = builder
                 .sources(Application.class)
@@ -391,24 +443,47 @@ public final class JasyptCli {
         }
     }
 
+    static String version() {
+        try (InputStream stream = JasyptCli.class.getResourceAsStream("/jasypt-cli.properties")) {
+            if (stream != null) {
+                Properties props = new Properties();
+                props.load(stream);
+                String v = props.getProperty("version");
+                if (v != null && !v.isBlank() && !v.contains("${")) {
+                    return v.trim();
+                }
+            }
+        } catch (IOException ignored) {
+            // Fall back to package metadata below.
+        }
+        Package pkg = JasyptCli.class.getPackage();
+        String implVersion = pkg != null ? pkg.getImplementationVersion() : null;
+        return (implVersion != null && !implVersion.isBlank()) ? implVersion : "dev";
+    }
+
     static final class Arguments {
         private final String command;
         private final Map<String, String> options;
         private final boolean help;
+        private final boolean version;
 
-        private Arguments(String command, Map<String, String> options, boolean help) {
+        private Arguments(String command, Map<String, String> options, boolean help, boolean version) {
             this.command = command;
             this.options = options;
             this.help = help;
+            this.version = version;
         }
 
         static Arguments parse(String[] args) {
             if (args.length == 0) {
-                return new Arguments("", Map.of(), true);
+                return new Arguments("", Map.of(), true, false);
             }
             String command = args[0];
             if (command.equals("-h") || command.equals("--help")) {
-                return new Arguments("", Map.of(), true);
+                return new Arguments("", Map.of(), true, false);
+            }
+            if (command.equals("-V") || command.equals("--version")) {
+                return new Arguments("", Map.of(), false, true);
             }
             Map<String, String> options = new HashMap<>();
             boolean help = false;
@@ -432,7 +507,7 @@ public final class JasyptCli {
                     options.put(option, args[++i]);
                 }
             }
-            return new Arguments(command, options, help);
+            return new Arguments(command, options, help, false);
         }
 
         String command() {
@@ -451,9 +526,14 @@ public final class JasyptCli {
             return help;
         }
 
+        boolean version() {
+            return version;
+        }
+
         static String usage() {
             return """
-                    Usage: java -jar jasypt-cli.jar <command> [options]
+                    Usage: jasypt <command> [options]
+                       or: java -jar jasypt-cli-<version>-exec.jar <command> [options]
 
                     Commands:
                       encrypt        Encrypt DEC(...) placeholders in a file in place
@@ -463,31 +543,11 @@ public final class JasyptCli {
                       reencrypt      Re-encrypt a file using --old-* settings
                       upgrade        Upgrade a file from the defaults of an older major version
 
-                    Options:
-                      --file <path>             File for encrypt/decrypt
+                    General Options:
+                      -h, --help                Show this help message
+                      -V, --version             Print CLI version and exit
+                      --file <path>             Target file for encrypt/decrypt/reencrypt/upgrade
                       --value <value>           Value for encrypt-value/decrypt-value
-                      --password <password>     Current password (Spring placeholders resolved; legacy option)
-                      --password-env <name>     Environment variable containing current password
-                      --algorithm <algorithm>   jasypt.encryptor.algorithm
-                      --old-password <value>    Previous password (literal; legacy option)
-                      --old-password-env <name> Environment variable containing previous password
-                      --old-algorithm <value>   Previous algorithm for reencrypt
-                      --old-private-key-string <v>          Previous private key string for reencrypt
-                      --old-private-key-location <v>        Previous private key location for reencrypt
-                      --old-private-key-format <DER|PEM>    Previous private key format for reencrypt
-                      --old-asymmetric-algorithm <v>        Previous asymmetric cipher transformation for reencrypt
-                      --old-asymmetric-hybrid <bool>        Previous asymmetric hybrid mode for reencrypt
-                      --old-asymmetric-strict-hybrid <bool> Previous asymmetric strict-hybrid mode for reencrypt
-                      --old-asymmetric-hybrid-authenticated <bool> Previous asymmetric v2 hybrid mode for reencrypt
-                      --old-asymmetric-min-key-bits <n>     Previous asymmetric min RSA key bits for reencrypt
-                      --old-gcm-secret-key-string <v>       Previous GCM secret key string for reencrypt
-                      --old-gcm-secret-key-location <v>     Previous GCM secret key location for reencrypt
-                      --old-gcm-secret-key-password <v>     Previous GCM password (literal) for reencrypt
-                      --old-gcm-secret-key-password-env <n> Env var with previous GCM password for reencrypt
-                      --old-gcm-secret-key-salt <v>         Previous GCM salt for reencrypt
-                      --old-gcm-secret-key-algorithm <v>    Previous GCM key algorithm for reencrypt
-                      --old-gcm-legacy-decryption <bool>    Allow legacy pre-6.0 GCM decryption on reencrypt
-                      --old-major-version <n>   Previous major version for upgrade (default 5)
                       --config <location>       Spring config location
                       --profile <profile>       Active Spring profile
                       --encoding <charset>      File encoding (default UTF-8)
@@ -495,6 +555,70 @@ public final class JasyptCli {
                       --encrypt-suffix <text>   Encrypted value suffix (default ))
                       --decrypt-prefix <text>   Plaintext value prefix (default DEC()
                       --decrypt-suffix <text>   Plaintext value suffix (default ))
+
+                    AES-256-GCM Options:
+                      --gcm-secret-key-location <loc>       Path/resource to Base64 256-bit key
+                      --gcm-secret-key-string <b64>         Inline Base64 256-bit key
+                      --gcm-secret-key-password-env <name>  Env var containing GCM password
+                      --gcm-secret-key-password <password>  GCM password (legacy option)
+                      --gcm-secret-key-salt <b64>           Optional Base64 salt for password GCM
+                      --gcm-secret-key-algorithm <alg>      PBKDF2 algorithm (default PBKDF2WithHmacSHA256)
+                      --gcm-legacy-decryption <bool>        Allow pre-6.0 password GCM decryption
+
+                    Asymmetric RSA Options:
+                      --public-key-location <loc>           Public key location (encrypt)
+                      --public-key-string <text>            Inline public key (encrypt)
+                      --public-key-format <DER|PEM>         Public key format (default DER)
+                      --private-key-location <loc>          Private key location (decrypt)
+                      --private-key-string <text>           Inline private key (decrypt)
+                      --private-key-format <DER|PEM>        Private key format (default DER)
+                      --asymmetric-algorithm <alg>          RSA cipher transformation
+                      --asymmetric-hybrid <bool>            Enable RSA+AES hybrid encryption
+                      --asymmetric-strict-hybrid <bool>     Require hybrid payloads on decrypt
+                      --asymmetric-hybrid-authenticated <b> Use authenticated v2 hybrid envelope
+                      --asymmetric-min-key-bits <n>         Minimum RSA key size in bits
+
+                    Password / PBE Options:
+                      --password-env <name>                 Env var containing current password
+                      --password <password>                 Current password (legacy option)
+                      --algorithm <algorithm>               Encryptor algorithm (e.g. AES-256-GCM or PBE)
+                      --key-obtention-iterations <n>        PBKDF2 / key derivation iterations
+                      --salt-generator-classname <class>    Salt generator class name
+                      --iv-generator-classname <class>      IV generator class name
+                      --string-output-type <base64|hex>     String output encoding
+                      --password-gcm-dual-read <bool>       Enable PBE + GCM dual-read mode
+                      --password-gcm-legacy-algorithm <a>   Legacy PBE algorithm for dual-read
+                      --pool-size <n>                       Encryptor pool size
+                      --provider-name <name>                JCA provider name
+                      --provider-class-name <class>         JCA provider class name
+
+                    Reencrypt / Upgrade Options:
+                      --old-major-version <n>               Previous major version for upgrade (default 5)
+                      --old-password-env <name>             Env var with previous password
+                      --old-password <value>                Previous password (literal; legacy option)
+                      --old-algorithm <value>               Previous algorithm
+                      --old-key-obtention-iterations <n>    Previous key derivation iterations
+                      --old-salt-generator-classname <cls>  Previous salt generator class
+                      --old-iv-generator-classname <cls>    Previous IV generator class
+                      --old-string-output-type <type>       Previous string output type
+                      --old-provider-name <name>            Previous JCA provider name
+                      --old-provider-class-name <class>     Previous JCA provider class
+                      --old-pool-size <n>                   Previous pool size
+                      --old-private-key-string <v>          Previous private key string
+                      --old-private-key-location <v>        Previous private key location
+                      --old-private-key-format <DER|PEM>    Previous private key format
+                      --old-asymmetric-algorithm <v>        Previous asymmetric cipher transformation
+                      --old-asymmetric-hybrid <bool>        Previous asymmetric hybrid mode
+                      --old-asymmetric-strict-hybrid <bool> Previous asymmetric strict-hybrid mode
+                      --old-asymmetric-hybrid-authenticated <b> Previous asymmetric v2 hybrid mode
+                      --old-asymmetric-min-key-bits <n>     Previous asymmetric min RSA key bits
+                      --old-gcm-secret-key-string <v>       Previous GCM secret key string
+                      --old-gcm-secret-key-location <v>     Previous GCM secret key location
+                      --old-gcm-secret-key-password-env <n> Env var with previous GCM password
+                      --old-gcm-secret-key-password <v>     Previous GCM password (literal)
+                      --old-gcm-secret-key-salt <v>         Previous GCM salt
+                      --old-gcm-secret-key-algorithm <v>    Previous GCM key algorithm
+                      --old-gcm-legacy-decryption <bool>    Allow legacy pre-6.0 GCM decryption
 
                     Tip: Use --option=value when passing values that begin with '--'.
                     """;

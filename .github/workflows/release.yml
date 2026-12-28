@@ -159,15 +159,104 @@ jobs:
             printf 'scm.url=scm:git:%s\nscm.tag=%s\n' "$SCM_URL" "$RESUME_TAG" > release.properties
           fi
           mvn --batch-mode release:perform -Darguments="-DskipTests -Dinvoker.skip=true"
-      - name: Create GitHub Release
+      - name: Package CLI release assets and create GitHub Release
         if: ${{ !inputs.dry_run }}
+        id: gh_release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.release.outputs.version }}
           TAG: ${{ steps.release.outputs.tag }}
         run: |
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            echo "GitHub Release for $TAG already exists."
+          set -euo pipefail
+          CHECKOUT_DIR="target/checkout"
+          JAR_NAME="jasypt-cli-${VERSION}-exec.jar"
+          JAR_SRC="${CHECKOUT_DIR}/jasypt-cli/target/${JAR_NAME}"
+          [ -f "$JAR_SRC" ] || { echo "::error::Expected CLI JAR at $JAR_SRC"; exit 1; }
+
+          ASSETS_DIR="$RUNNER_TEMP/release-assets"
+          rm -rf "$ASSETS_DIR"
+          mkdir -p "$ASSETS_DIR"
+
+          cp "$JAR_SRC" "$ASSETS_DIR/$JAR_NAME"
+          (cd "$ASSETS_DIR" && sha256sum "$JAR_NAME" > "${JAR_NAME}.sha256")
+
+          # Build portable tarball with bin/jasypt launcher + lib JAR + LICENSE
+          TAR_ROOT="$RUNNER_TEMP/jasypt-cli-${VERSION}"
+          rm -rf "$TAR_ROOT"
+          mkdir -p "$TAR_ROOT/bin" "$TAR_ROOT/lib"
+          cp "$JAR_SRC" "$TAR_ROOT/lib/$JAR_NAME"
+          if [ -f "${CHECKOUT_DIR}/LICENSE" ]; then
+            cp "${CHECKOUT_DIR}/LICENSE" "$TAR_ROOT/LICENSE"
+          fi
+          cat > "$TAR_ROOT/bin/jasypt" <<EOF
+          #!/usr/bin/env sh
+          set -eu
+          SCRIPT_DIR="\$(CDPATH='' cd -- "\$(dirname -- "\$0")" && pwd)"
+          if [ -n "\${JAVA_HOME:-}" ] && [ -x "\$JAVA_HOME/bin/java" ]; then
+            JAVA_CMD="\$JAVA_HOME/bin/java"
           else
-            gh release create "$TAG" --verify-tag --title "v$VERSION" --generate-notes
+            JAVA_CMD="java"
+          fi
+          exec "\$JAVA_CMD" -jar "\${SCRIPT_DIR}/../lib/${JAR_NAME}" "\$@"
+          EOF
+          chmod 0755 "$TAR_ROOT/bin/jasypt"
+          TAR_NAME="jasypt-cli-${VERSION}.tar.gz"
+          tar -czf "$ASSETS_DIR/$TAR_NAME" -C "$RUNNER_TEMP" "jasypt-cli-${VERSION}"
+          (cd "$ASSETS_DIR" && sha256sum "$TAR_NAME" > "${TAR_NAME}.sha256")
+
+          # Include install.sh pinned to this release
+          if [ -f "${CHECKOUT_DIR}/scripts/install.sh" ]; then
+            cp "${CHECKOUT_DIR}/scripts/install.sh" "$ASSETS_DIR/install.sh"
+            chmod 0755 "$ASSETS_DIR/install.sh"
+            (cd "$ASSETS_DIR" && sha256sum install.sh > install.sh.sha256)
+          fi
+
+          JAR_SHA="$(awk '{print $1}' "$ASSETS_DIR/${JAR_NAME}.sha256")"
+          echo "jar_sha=${JAR_SHA}" >> "$GITHUB_OUTPUT"
+          echo "jar_name=${JAR_NAME}" >> "$GITHUB_OUTPUT"
+
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "GitHub Release for $TAG already exists; uploading/updating assets."
+            gh release upload "$TAG" "$ASSETS_DIR"/* --clobber
+          else
+            gh release create "$TAG" "$ASSETS_DIR"/* --verify-tag --title "v$VERSION" --generate-notes
+          fi
+      - name: Update Homebrew tap
+        if: ${{ !inputs.dry_run }}
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          VERSION: ${{ steps.release.outputs.version }}
+          TAG: ${{ steps.release.outputs.tag }}
+          JAR_NAME: ${{ steps.gh_release.outputs.jar_name }}
+          JAR_SHA: ${{ steps.gh_release.outputs.jar_sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "${HOMEBREW_TAP_TOKEN:-}" ]; then
+            echo "::warning::HOMEBREW_TAP_TOKEN is not configured; skipping automated ulisesbocchio/homebrew-tap update."
+            exit 0
+          fi
+          TMPL="target/checkout/packaging/homebrew/jasypt.rb.tmpl"
+          [ -f "$TMPL" ] || { echo "::warning::Formula template not found at $TMPL; skipping Homebrew tap update."; exit 0; }
+
+          TAP_DIR="$RUNNER_TEMP/homebrew-tap"
+          rm -rf "$TAP_DIR"
+          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/ulisesbocchio/homebrew-tap.git" "$TAP_DIR"
+          mkdir -p "$TAP_DIR/Formula"
+
+          JAR_URL="https://github.com/ulisesbocchio/jasypt-spring-boot/releases/download/${TAG}/${JAR_NAME}"
+          sed \
+            -e "s|{{URL}}|${JAR_URL}|g" \
+            -e "s|{{VERSION}}|${VERSION}|g" \
+            -e "s|{{SHA256}}|${JAR_SHA}|g" \
+            "$TMPL" > "$TAP_DIR/Formula/jasypt.rb"
+
+          cd "$TAP_DIR"
+          git config user.name 'Github Actions Bot'
+          git config user.email 'actions@users.noreply.github.com'
+          git add Formula/jasypt.rb
+          if git diff --cached --quiet; then
+            echo "Homebrew formula is already up to date for ${VERSION}."
+          else
+            git commit -m "jasypt ${VERSION}"
+            git push origin HEAD:main
           fi

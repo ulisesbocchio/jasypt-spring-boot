@@ -38,6 +38,18 @@ public final class KeyResourceLocations {
                         "Unsupported key resource location scheme '" + scheme
                                 + "': only 'classpath:' and 'file:' are allowed");
             }
+            if ("file".equals(scheme)) {
+                String remainder = trimmed.substring(colon + 1);
+                if (remainder.startsWith("//")) {
+                    String afterSlashes = remainder.substring(2);
+                    int slash = afterSlashes.indexOf('/');
+                    String authority = slash < 0 ? afterSlashes : afterSlashes.substring(0, slash);
+                    if (!authority.isEmpty() && !"localhost".equalsIgnoreCase(authority)) {
+                        throw new IllegalArgumentException(
+                                "Remote host authority is not allowed in file key resource location");
+                    }
+                }
+            }
         }
         return resourceLoader.getResource(trimmed);
     }

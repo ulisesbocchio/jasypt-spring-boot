@@ -57,12 +57,12 @@ Implication:
 
 ### Placeholder encryption/decryption logic
 - `encrypt/EncryptionService`
-  - does regex-based placeholder replacement with `Pattern.DOTALL`
-  - quotes prefix/suffix with `Pattern.quote`
+  - uses a linear `indexOf` + `StringBuilder` scan for non-empty delimiters (avoiding quadratic regex backtracking on unclosed prefixes) and falls back to `Pattern.DOTALL` regex with `Pattern.quote` for empty delimiters
   - `encrypt` and `decrypt`: a placeholder ends at the first suffix, as in 4.0.4; a value that contains the suffix
     is not supported (issue 324 is open). Text after the placeholder (quotes, comments) is never part of the value
   - `reencrypt`: passes each value from the old encryptor to the new one; never writes decrypted text in between
-  - replacement is built manually via `Matcher#appendReplacement` + `StringBuffer` to avoid regex-group expansion issues
+- `encrypt/AtomicFileWriter`
+  - shared by `FileService.write` and `JasyptCli.writeFile` for strict-encoding sibling-temp-file writes with symlink refusal, best-effort atomic replace (non-atomic fallback if unsupported), and best-effort POSIX permission preservation; keep it free of Maven API imports (`jasypt-cli` does not include `maven-plugin-api` at runtime)
 
 ---
 

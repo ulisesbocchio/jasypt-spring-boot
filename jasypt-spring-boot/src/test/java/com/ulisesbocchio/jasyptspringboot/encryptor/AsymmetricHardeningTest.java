@@ -132,6 +132,9 @@ class AsymmetricHardeningTest {
                 "ftp://example.com/key.pem",
                 "jar:file:/tmp/a.jar!/key.pem",
                 "HTTP://EXAMPLE.COM/key.pem",
+                "file://example.com/key.pem",
+                "FILE://EXAMPLE.COM/key.pem",
+                "file://user@localhost/key.pem",
                 ":missing-scheme",
                 "   "
         }) {
@@ -141,6 +144,8 @@ class AsymmetricHardeningTest {
 
         assertThat(KeyResourceLocations.load(loader, "classpath:private_key.pem")).isNotNull();
         assertThat(KeyResourceLocations.load(loader, "file:/tmp/key.pem")).isNotNull();
+        assertThat(KeyResourceLocations.load(loader, "file:///tmp/key.pem")).isNotNull();
+        assertThat(KeyResourceLocations.load(loader, "file://localhost/tmp/key.pem")).isNotNull();
         assertThat(KeyResourceLocations.load(loader, "private_key.pem")).isNotNull();
         assertThat(KeyResourceLocations.load(loader, "C:/keys/key.pem")).isNotNull();
 

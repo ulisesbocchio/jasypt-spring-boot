@@ -12,8 +12,10 @@ import javax.inject.Inject;
  */
 public class JasyptExtension {
     private final Property<String> password;
+    private final Property<String> passwordEnv;
     private final Property<String> algorithm;
     private final Property<String> config;
+    private final Property<String> profile;
     private final RegularFileProperty file;
     private final Property<String> value;
     private final Property<String> encoding;
@@ -22,14 +24,28 @@ public class JasyptExtension {
     private final Property<String> decryptPrefix;
     private final Property<String> decryptSuffix;
     private final Property<String> oldPassword;
+    private final Property<String> oldPasswordEnv;
     private final Property<String> oldAlgorithm;
+    private final Property<String> oldPrivateKeyString;
+    private final Property<String> oldPrivateKeyLocation;
+    private final Property<String> oldPrivateKeyFormat;
+    private final Property<Boolean> oldAsymmetricHybrid;
+    private final Property<String> oldGcmSecretKeyString;
+    private final Property<String> oldGcmSecretKeyLocation;
+    private final Property<String> oldGcmSecretKeyPassword;
+    private final Property<String> oldGcmSecretKeyPasswordEnv;
+    private final Property<String> oldGcmSecretKeySalt;
+    private final Property<String> oldGcmSecretKeyAlgorithm;
+    private final Property<Boolean> oldGcmLegacyDecryption;
     private final Property<Integer> oldMajorVersion;
 
     @Inject
     public JasyptExtension(ObjectFactory objects, ProjectLayout layout) {
         password = objects.property(String.class);
+        passwordEnv = objects.property(String.class);
         algorithm = objects.property(String.class);
         config = objects.property(String.class);
+        profile = objects.property(String.class);
         file = objects.fileProperty();
         value = objects.property(String.class);
         encoding = objects.property(String.class);
@@ -38,9 +54,22 @@ public class JasyptExtension {
         decryptPrefix = objects.property(String.class);
         decryptSuffix = objects.property(String.class);
         oldPassword = objects.property(String.class);
+        oldPasswordEnv = objects.property(String.class);
         oldAlgorithm = objects.property(String.class);
+        oldPrivateKeyString = objects.property(String.class);
+        oldPrivateKeyLocation = objects.property(String.class);
+        oldPrivateKeyFormat = objects.property(String.class);
+        oldAsymmetricHybrid = objects.property(Boolean.class);
+        oldGcmSecretKeyString = objects.property(String.class);
+        oldGcmSecretKeyLocation = objects.property(String.class);
+        oldGcmSecretKeyPassword = objects.property(String.class);
+        oldGcmSecretKeyPasswordEnv = objects.property(String.class);
+        oldGcmSecretKeySalt = objects.property(String.class);
+        oldGcmSecretKeyAlgorithm = objects.property(String.class);
+        oldGcmLegacyDecryption = objects.property(Boolean.class);
         oldMajorVersion = objects.property(Integer.class);
 
+        config.convention(defaultConfigLocation(layout));
         file.convention(layout.getProjectDirectory().file("src/main/resources/application.properties"));
         encoding.convention("UTF-8");
         encryptPrefix.convention("ENC(");
@@ -50,8 +79,20 @@ public class JasyptExtension {
         oldMajorVersion.convention(5);
     }
 
+    private static String defaultConfigLocation(ProjectLayout layout) {
+        String uri = layout.getProjectDirectory().dir("src/main/resources").getAsFile().toURI().toString();
+        if (!uri.endsWith("/")) {
+            uri = uri + "/";
+        }
+        return "optional:" + uri;
+    }
+
     public Property<String> getPassword() {
         return password;
+    }
+
+    public Property<String> getPasswordEnv() {
+        return passwordEnv;
     }
 
     public Property<String> getAlgorithm() {
@@ -60,6 +101,10 @@ public class JasyptExtension {
 
     public Property<String> getConfig() {
         return config;
+    }
+
+    public Property<String> getProfile() {
+        return profile;
     }
 
     public RegularFileProperty getFile() {
@@ -94,8 +139,56 @@ public class JasyptExtension {
         return oldPassword;
     }
 
+    public Property<String> getOldPasswordEnv() {
+        return oldPasswordEnv;
+    }
+
     public Property<String> getOldAlgorithm() {
         return oldAlgorithm;
+    }
+
+    public Property<String> getOldPrivateKeyString() {
+        return oldPrivateKeyString;
+    }
+
+    public Property<String> getOldPrivateKeyLocation() {
+        return oldPrivateKeyLocation;
+    }
+
+    public Property<String> getOldPrivateKeyFormat() {
+        return oldPrivateKeyFormat;
+    }
+
+    public Property<Boolean> getOldAsymmetricHybrid() {
+        return oldAsymmetricHybrid;
+    }
+
+    public Property<String> getOldGcmSecretKeyString() {
+        return oldGcmSecretKeyString;
+    }
+
+    public Property<String> getOldGcmSecretKeyLocation() {
+        return oldGcmSecretKeyLocation;
+    }
+
+    public Property<String> getOldGcmSecretKeyPassword() {
+        return oldGcmSecretKeyPassword;
+    }
+
+    public Property<String> getOldGcmSecretKeyPasswordEnv() {
+        return oldGcmSecretKeyPasswordEnv;
+    }
+
+    public Property<String> getOldGcmSecretKeySalt() {
+        return oldGcmSecretKeySalt;
+    }
+
+    public Property<String> getOldGcmSecretKeyAlgorithm() {
+        return oldGcmSecretKeyAlgorithm;
+    }
+
+    public Property<Boolean> getOldGcmLegacyDecryption() {
+        return oldGcmLegacyDecryption;
     }
 
     public Property<Integer> getOldMajorVersion() {

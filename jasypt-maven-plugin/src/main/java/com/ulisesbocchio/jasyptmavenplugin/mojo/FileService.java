@@ -1,5 +1,8 @@
 package com.ulisesbocchio.jasyptmavenplugin.mojo;
 
+import com.ulisesbocchio.jasyptmavenplugin.encrypt.AtomicFileWriter;
+import org.apache.maven.plugin.MojoExecutionException;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
@@ -10,8 +13,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
-
-import org.apache.maven.plugin.MojoExecutionException;
 
 /**
  * A service for operating on files.
@@ -77,7 +78,7 @@ public class FileService {
     }
 
     /**
-     * Write to a file.
+     * Write to a file atomically with strict character encoding and symlink protection.
      *
      * @param path     the file path
      * @param contents the contents to write
@@ -86,9 +87,12 @@ public class FileService {
      */
     public static void write(final Path path, final String contents, final Charset charset) throws MojoExecutionException {
         try {
-            Files.write(path, contents.getBytes(charset));
+            AtomicFileWriter.write(path, contents, charset);
+        } catch (CharacterCodingException e) {
+            throw new MojoExecutionException("Unable to write file " + path + " as " + charset.name()
+                    + ". Characters cannot be encoded with the selected charset", e);
         } catch (IOException e) {
-            throw new MojoExecutionException("Unable to write file " + path, e);
+            throw new MojoExecutionException("Unable to write file " + path + ": " + e.getMessage(), e);
         }
     }
 

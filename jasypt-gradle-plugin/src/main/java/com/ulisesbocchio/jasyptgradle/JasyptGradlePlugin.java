@@ -21,23 +21,40 @@ public final class JasyptGradlePlugin implements Plugin<Project> {
     }
 
     private static void register(Project project, JasyptExtension extension, String name, String command) {
+        boolean fileCommand = !"encrypt-value".equals(command) && !"decrypt-value".equals(command);
         TaskProvider<JasyptTask> task = project.getTasks().register(name, JasyptTask.class);
         task.configure(configured -> {
             configured.setGroup("jasypt");
             configured.setDescription("Run Jasypt " + command + ".");
             configured.getCommand().set(command);
-            configured.getFile().set(extension.getFile());
+            if (fileCommand) {
+                configured.getFile().set(extension.getFile());
+            }
             configured.getValue().set(extension.getValue());
             configured.getPassword().set(extension.getPassword());
+            configured.getPasswordEnv().set(extension.getPasswordEnv());
             configured.getAlgorithm().set(extension.getAlgorithm());
             configured.getConfig().set(extension.getConfig());
+            configured.getProfile().set(extension.getProfile());
             configured.getEncoding().set(extension.getEncoding());
             configured.getEncryptPrefix().set(extension.getEncryptPrefix());
             configured.getEncryptSuffix().set(extension.getEncryptSuffix());
             configured.getDecryptPrefix().set(extension.getDecryptPrefix());
             configured.getDecryptSuffix().set(extension.getDecryptSuffix());
             configured.getOldPassword().set(extension.getOldPassword());
+            configured.getOldPasswordEnv().set(extension.getOldPasswordEnv());
             configured.getOldAlgorithm().set(extension.getOldAlgorithm());
+            configured.getOldPrivateKeyString().set(extension.getOldPrivateKeyString());
+            configured.getOldPrivateKeyLocation().set(extension.getOldPrivateKeyLocation());
+            configured.getOldPrivateKeyFormat().set(extension.getOldPrivateKeyFormat());
+            configured.getOldAsymmetricHybrid().set(extension.getOldAsymmetricHybrid());
+            configured.getOldGcmSecretKeyString().set(extension.getOldGcmSecretKeyString());
+            configured.getOldGcmSecretKeyLocation().set(extension.getOldGcmSecretKeyLocation());
+            configured.getOldGcmSecretKeyPassword().set(extension.getOldGcmSecretKeyPassword());
+            configured.getOldGcmSecretKeyPasswordEnv().set(extension.getOldGcmSecretKeyPasswordEnv());
+            configured.getOldGcmSecretKeySalt().set(extension.getOldGcmSecretKeySalt());
+            configured.getOldGcmSecretKeyAlgorithm().set(extension.getOldGcmSecretKeyAlgorithm());
+            configured.getOldGcmLegacyDecryption().set(extension.getOldGcmLegacyDecryption());
             configured.getOldMajorVersion().set(extension.getOldMajorVersion());
         });
     }

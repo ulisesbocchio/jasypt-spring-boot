@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -83,6 +84,78 @@ class JasyptGradlePluginTest {
 
         assertThat(runner().withArguments("jasyptDecryptValue", "-PfixtureValue=" + encrypted).build().getOutput())
                 .contains("plain-value");
+    }
+
+    @Test
+    void encryptAndDecryptValueSucceedWithoutPropertiesFileAndWithDoubleDashValueAndEnvPassword() throws Exception {
+        Files.delete(file());
+        Files.writeString(projectDir.resolve("build.gradle"), """
+                plugins {
+                    id 'com.github.ulisesbocchio.jasypt'
+                }
+
+                jasypt {
+                    passwordEnv = 'GRADLE_JASYPT_PASS'
+                    value = providers.gradleProperty('fixtureValue')
+                }
+                """);
+
+        Map<String, String> env = new java.util.HashMap<>(System.getenv());
+        env.put("GRADLE_JASYPT_PASS", "env-test-password");
+
+        String output = runner()
+                .withEnvironment(env)
+                .withArguments("jasyptEncryptValue", "-PfixtureValue=--dash-secret")
+                .build()
+                .getOutput();
+        int start = output.indexOf("ENC(");
+        assertThat(start).isNotNegative();
+        int end = output.indexOf(')', start);
+        String encrypted = output.substring(start, end + 1);
+
+        String decrypted = runner()
+                .withEnvironment(env)
+                .withArguments("jasyptDecryptValue", "-PfixtureValue=" + encrypted)
+                .build()
+                .getOutput();
+        assertThat(decrypted).contains("--dash-secret");
+    }
+
+    @Test
+    void subprojectUsesOwnResourcesDirectoryForDefaultConfig() throws Exception {
+        Files.writeString(projectDir.resolve("settings.gradle"), """
+                rootProject.name = 'multi-fixture'
+                include 'sub'
+                """);
+        Files.writeString(projectDir.resolve("build.gradle"), "");
+        Path subDir = projectDir.resolve("sub");
+        Files.createDirectories(subDir.resolve("src/main/resources"));
+        Files.writeString(subDir.resolve("build.gradle"), """
+                plugins {
+                    id 'com.github.ulisesbocchio.jasypt'
+                }
+
+                jasypt {
+                    value = providers.gradleProperty('fixtureValue')
+                }
+                """);
+        Files.writeString(subDir.resolve("src/main/resources/application.properties"),
+                "jasypt.encryptor.password=subproject-password\n");
+
+        String output = runner()
+                .withArguments(":sub:jasyptEncryptValue", "-PfixtureValue=sub-secret")
+                .build()
+                .getOutput();
+        int start = output.indexOf("ENC(");
+        assertThat(start).isNotNegative();
+        int end = output.indexOf(')', start);
+        String encrypted = output.substring(start, end + 1);
+
+        String decrypted = runner()
+                .withArguments(":sub:jasyptDecryptValue", "-PfixtureValue=" + encrypted)
+                .build()
+                .getOutput();
+        assertThat(decrypted).contains("sub-secret");
     }
 
     @Test

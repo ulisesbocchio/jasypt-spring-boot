@@ -81,4 +81,40 @@ class FileServiceTest {
 
         assertThat(properties).containsEntry("a", "1").containsEntry("b", "two words").containsEntry("existing", "kept").hasSize(3);
     }
+
+    @Test
+    void writeFailsOnUnmappableCharactersAndLeavesExistingFileUntouched() throws Exception {
+        Path file = dir.resolve("latin1.properties");
+        Files.writeString(file, "original=kept\n", StandardCharsets.ISO_8859_1);
+
+        assertThatThrownBy(() -> FileService.write(file, "key=密码\n", StandardCharsets.ISO_8859_1))
+                .isInstanceOf(MojoExecutionException.class)
+                .hasMessageContaining("ISO-8859-1");
+
+        assertThat(Files.readString(file, StandardCharsets.ISO_8859_1)).isEqualTo("original=kept\n");
+    }
+
+    @Test
+    void writeRefusesSymbolicLinksAndLeavesNoTempFiles() throws Exception {
+        Path target = dir.resolve("real.properties");
+        Files.writeString(target, "original=kept\n", StandardCharsets.UTF_8);
+        Path link = dir.resolve("link.properties");
+        try {
+            Files.createSymbolicLink(link, target);
+        } catch (UnsupportedOperationException | java.io.IOException e) {
+            return; // Symlinks unsupported in this environment
+        }
+
+        assertThatThrownBy(() -> FileService.write(link, "mutated=true\n"))
+                .isInstanceOf(MojoExecutionException.class)
+                .hasMessageContaining("symbolic link");
+        assertThat(Files.readString(target, StandardCharsets.UTF_8)).isEqualTo("original=kept\n");
+
+        FileService.write(target, "updated=true\n");
+        assertThat(Files.readString(target, StandardCharsets.UTF_8)).isEqualTo("updated=true\n");
+        try (var stream = Files.list(dir)) {
+            assertThat(stream.map(p -> p.getFileName().toString()))
+                    .noneMatch(name -> name.startsWith(".jasypt-") && name.endsWith(".tmp"));
+        }
+    }
 }

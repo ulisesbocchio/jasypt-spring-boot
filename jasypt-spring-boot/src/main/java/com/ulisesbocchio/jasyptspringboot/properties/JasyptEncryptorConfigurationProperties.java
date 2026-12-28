@@ -264,6 +264,15 @@ public class JasyptEncryptorConfigurationProperties {
     private String gcmSecretKeySalt = null;
 
     /**
+     * Maximum iteration count accepted from a password-mode AES-GCM ciphertext header. Defaults to 1,000,000.
+     * Raise this trusted local limit to read values created with a higher count. It does not limit the explicitly
+     * configured legacy iteration count.
+     *
+     * @see SimpleGCMConfig#getMaxDecryptionIterations()
+     */
+    private String gcmMaxDecryptionIterations = null;
+
+    /**
      * Whether values encrypted with {@code jasypt.encryptor.gcm-secret-key-password} by versions before 6.0 can still
      * be decrypted. Those values do not carry their salt and iteration count, so their key is derived with
      * {@code jasypt.encryptor.gcm-secret-key-salt}, or an all-zero salt when that is not set, and with

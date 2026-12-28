@@ -28,6 +28,9 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.Semaphore;
+import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -37,8 +40,9 @@ import java.util.function.Supplier;
  * <p>
  * With a password, an encrypted value is
  * {@code "JSB" 0x02 | iterations (4 bytes, big-endian) | salt (16 bytes) | IV (12 bytes) | ciphertext and tag}. The
- * key is derived from the password with the salt and iteration count found in the value, and everything before the IV
- * is authenticated as additional data. Versions before 6.0 wrote password mode values as
+ * key is derived from the password with the salt and iteration count found in the value, subject to the trusted
+ * {@link SimpleGCMConfig#getMaxDecryptionIterations()} limit, and everything before the IV is authenticated as
+ * additional data. Versions before 6.0 wrote password mode values as
  * {@code IV | ciphertext and tag} with a salt and iteration count that had to be known from configuration; such values
  * are only read when {@link SimpleGCMConfig#isLegacyDecryption()} is set.
  *
@@ -55,7 +59,7 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
     public static final int GCM_IV_LENGTH = 12;
     /** Constant <code>GCM_TAG_LENGTH=128</code> */
     public static final int GCM_TAG_LENGTH = 128;
-    /** Largest iteration count accepted from configuration or from an encrypted value. */
+    /** Largest iteration count accepted from configuration. */
     public static final int MAX_KEY_ITERATIONS = 100_000_000;
 
     private static final byte[] PASSWORD_FORMAT_MAGIC = {'J', 'S', 'B', 2};
@@ -68,6 +72,7 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
     private final String algorithm;
     private final Singleton<IvGenerator> ivGenerator;
     private final Supplier<Cipher> cipherSupplier;
+    private final Function<String, SecretKeyFactory> secretKeyFactorySupplier;
 
     /** {@inheritDoc} */
     @SneakyThrows
@@ -87,7 +92,14 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
     public byte[] decrypt(byte[] encryptedMessage) {
         KeySource source = keySource.get();
         if (source.password == null) {
-            return decrypt(source.key, encryptedMessage, 0);
+            if (encryptedMessage == null || encryptedMessage.length < MIN_ENCRYPTED_LENGTH) {
+                throw decryptionFailure("AES-GCM decryption failed: encrypted value is too short.", null);
+            }
+            try {
+                return decrypt(source.key, encryptedMessage, 0);
+            } catch (GeneralSecurityException | IllegalArgumentException e) {
+                throw decryptionFailure("AES-GCM decryption failed: the key is wrong or the encrypted value was altered.", e);
+            }
         }
         return decryptWithPassword(source.password, encryptedMessage);
     }
@@ -120,9 +132,13 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
     }
 
     private byte[] decryptWithPassword(PasswordKeys keys, byte[] encryptedMessage) {
+        if (encryptedMessage == null) {
+            throw decryptionFailure("AES-GCM decryption failed: encrypted value is null.", null);
+        }
         GeneralSecurityException failure = null;
         Integer iterations = readPasswordFormatIterations(encryptedMessage);
-        if (iterations != null) {
+        boolean exceedsLimit = iterations != null && iterations > keys.maxDecryptionIterations;
+        if (iterations != null && !exceedsLimit) {
             byte[] salt = Arrays.copyOfRange(encryptedMessage, PASSWORD_FORMAT_HEADER_LENGTH - AES_KEY_PASSWORD_SALT_LENGTH, PASSWORD_FORMAT_HEADER_LENGTH);
             try {
                 return decrypt(keys.derive(salt, iterations), encryptedMessage, PASSWORD_FORMAT_HEADER_LENGTH);
@@ -131,9 +147,12 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
             }
         }
         if (!keys.legacyDecryption) {
+            if (exceedsLimit) {
+                throw decryptionFailure("AES-GCM decryption failed: the ciphertext iteration count exceeds the configured maximum.", null);
+            }
             throw decryptionFailure(iterations != null ?
                     "AES-GCM decryption failed: the password is wrong or the encrypted value was altered." :
-                    "AES-GCM decryption failed: the value is not in the password mode format written since version 5.0. "
+                    "AES-GCM decryption failed: the value is not in the password mode format written since version 6.0. "
                             + "If it was encrypted by an earlier version, enable legacy decryption "
                             + "(jasypt.encryptor.gcm-legacy-decryption=true or SimpleGCMConfig.setLegacyDecryption(true)) "
                             + "to keep reading it, or re-encrypt it.", failure);
@@ -143,6 +162,9 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
             Assert.isTrue(encryptedMessage.length >= MIN_ENCRYPTED_LENGTH, "Encrypted value is too short");
             return decrypt(keys.legacyKey.get(), encryptedMessage, 0);
         } catch (GeneralSecurityException | IllegalArgumentException e) {
+            if (exceedsLimit) {
+                throw decryptionFailure("AES-GCM decryption failed: the ciphertext iteration count exceeds the configured maximum and legacy decryption failed.", e);
+            }
             throw decryptionFailure("AES-GCM decryption failed, both in the current format and in the format written "
                     + "before version 6.0: the password, or the salt or iteration count used before 6.0, is wrong, or the "
                     + "encrypted value was altered.", e);
@@ -161,7 +183,7 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
         byte[] magic = new byte[PASSWORD_FORMAT_MAGIC.length];
         header.get(magic);
         int iterations = header.getInt();
-        return Arrays.equals(magic, PASSWORD_FORMAT_MAGIC) && iterations > 0 && iterations <= MAX_KEY_ITERATIONS ? iterations : null;
+        return Arrays.equals(magic, PASSWORD_FORMAT_MAGIC) && iterations > 0 ? iterations : null;
     }
 
     private static EncryptionOperationNotPossibleException decryptionFailure(String message, Throwable cause) {
@@ -178,7 +200,7 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
         } else if (config.getSecretKeyPassword() != null) {
             Assert.notNull(config.getSecretKeySaltGenerator(), "Secret key Salt must be provided with password");
             Assert.notNull(config.getSecretKeyAlgorithm(), "Secret key algorithm must be provided with password");
-            return new KeySource(null, new PasswordKeys(config));
+            return new KeySource(null, new PasswordKeys(config, secretKeyFactorySupplier));
         } else {
             Assert.state(config.getSecretKey() != null || config.getSecretKeyResource() != null || config.getSecretKeyLocation() != null, "No key provided");
             return new KeySource(loadSecretKeyFromResource(config.loadSecretKeyResource()), null);
@@ -246,9 +268,22 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
      */
     @SneakyThrows
     public static SecretKey getAESKeyFromPassword(char[] password, byte[] salt, int iterations, String algorithm){
-        SecretKeyFactory factory = SecretKeyFactory.getInstance(algorithm);
-        KeySpec spec = new PBEKeySpec(password, salt, iterations, AES_KEY_SIZE);
-        return new SecretKeySpec(factory.generateSecret(spec).getEncoded(), "AES");
+        return deriveAESKey(password, salt, iterations, SecretKeyFactory.getInstance(algorithm));
+    }
+
+    @SneakyThrows
+    private static SecretKey deriveAESKey(char[] password, byte[] salt, int iterations, SecretKeyFactory factory) {
+        PBEKeySpec spec = new PBEKeySpec(password, salt, iterations, AES_KEY_SIZE);
+        byte[] encoded = null;
+        try {
+            encoded = factory.generateSecret(spec).getEncoded();
+            return new SecretKeySpec(encoded, "AES");
+        } finally {
+            spec.clearPassword();
+            if (encoded != null) {
+                Arrays.fill(encoded, (byte) 0);
+            }
+        }
     }
 
     /**
@@ -260,12 +295,34 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
         this.keySource = Singleton.from(this::loadKeySource, config);
         this.ivGenerator = Singleton.from(config::getActualIvGenerator);
         this.algorithm = config.getAlgorithm();
-        this.cipherSupplier = config.getActualProvider()
+        Optional<Provider> actualProvider = config.getActualProvider();
+        Optional<String> providerName = Optional.ofNullable(config.getProviderName())
+                .filter(name -> !name.trim().isEmpty());
+        this.cipherSupplier = actualProvider
                 .<Supplier<Cipher>>map(provider -> () -> instantiateCipher(provider))
-                .orElseGet(() -> Optional.ofNullable(config.getProviderName())
-                        .filter(name -> !name.trim().isEmpty())
+                .orElseGet(() -> providerName
                         .<Supplier<Cipher>>map(name -> () -> instantiateCipher(name))
                         .orElseGet(() -> this::instantiateCipher));
+        this.secretKeyFactorySupplier = actualProvider
+                .<Function<String, SecretKeyFactory>>map(provider -> alg -> instantiateSecretKeyFactory(alg, provider))
+                .orElseGet(() -> providerName
+                        .<Function<String, SecretKeyFactory>>map(name -> alg -> instantiateSecretKeyFactory(alg, name))
+                        .orElseGet(() -> this::instantiateSecretKeyFactory));
+    }
+
+    @SneakyThrows
+    private SecretKeyFactory instantiateSecretKeyFactory(String keyAlgorithm, Provider provider) {
+        return SecretKeyFactory.getInstance(keyAlgorithm, provider);
+    }
+
+    @SneakyThrows
+    private SecretKeyFactory instantiateSecretKeyFactory(String keyAlgorithm, String providerName) {
+        return SecretKeyFactory.getInstance(keyAlgorithm, providerName);
+    }
+
+    @SneakyThrows
+    private SecretKeyFactory instantiateSecretKeyFactory(String keyAlgorithm) {
+        return SecretKeyFactory.getInstance(keyAlgorithm);
     }
 
     @SneakyThrows
@@ -312,22 +369,23 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
         private final char[] password;
         private final String keyAlgorithm;
         private final boolean legacyDecryption;
+        private final int maxDecryptionIterations;
         private final Singleton<PasswordDerivedKey> encryptionKey;
         private final Singleton<SecretKey> legacyKey;
-        private final Map<String, SecretKey> derivedKeys = new LinkedHashMap<String, SecretKey>(16, 0.75f, true) {
-            @Override
-            protected boolean removeEldestEntry(Map.Entry<String, SecretKey> eldest) {
-                return size() > DERIVED_KEY_CACHE_SIZE;
-            }
-        };
+        private final DerivedKeyCache derivedKeys;
 
-        private PasswordKeys(SimpleGCMConfig config) {
+        private PasswordKeys(SimpleGCMConfig config, Function<String, SecretKeyFactory> secretKeyFactorySupplier) {
             this.password = config.getSecretKeyPasswordChars();
             this.keyAlgorithm = config.getSecretKeyAlgorithm();
             this.legacyDecryption = config.isLegacyDecryption();
+            this.maxDecryptionIterations = checkIterations(config.getMaxDecryptionIterations());
+            this.derivedKeys = new DerivedKeyCache((salt, iterations) ->
+                    deriveAESKey(password, salt, iterations, secretKeyFactorySupplier.apply(keyAlgorithm)));
             int iterations = checkIterations(config.getSecretKeyIterations());
             SaltGenerator saltGenerator = config.getSecretKeySaltGenerator();
             this.encryptionKey = Singleton.from(() -> {
+                Assert.state(iterations <= maxDecryptionIterations,
+                        "Encryption iterations exceed the configured maximum decryption iterations");
                 byte[] salt = saltGenerator.generateSalt(AES_KEY_PASSWORD_SALT_LENGTH);
                 Assert.state(salt != null && salt.length == AES_KEY_PASSWORD_SALT_LENGTH, "The salt must be " + AES_KEY_PASSWORD_SALT_LENGTH + " bytes long");
                 byte[] header = ByteBuffer.allocate(PASSWORD_FORMAT_HEADER_LENGTH)
@@ -340,7 +398,7 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
             int legacyIterations = legacyDecryption ? checkIterations(config.getLegacySecretKeyIterations()) : 0;
             SaltGenerator legacySaltGenerator = config.getLegacySecretKeySaltGenerator();
             this.legacyKey = Singleton.from(() ->
-                    getAESKeyFromPassword(password, legacySaltGenerator, legacyIterations, keyAlgorithm));
+                    derive(legacySaltGenerator.generateSalt(AES_KEY_PASSWORD_SALT_LENGTH), legacyIterations));
         }
 
         private static int checkIterations(int iterations) {
@@ -348,9 +406,49 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
             return iterations;
         }
 
-        private synchronized SecretKey derive(byte[] salt, int iterations) {
-            return derivedKeys.computeIfAbsent(iterations + ":" + Base64.getEncoder().encodeToString(salt),
-                    k -> getAESKeyFromPassword(password, salt, iterations, keyAlgorithm));
+        private SecretKey derive(byte[] salt, int iterations) {
+            return derivedKeys.get(salt, iterations);
+        }
+    }
+
+    /** Serializes cache misses without holding the cache lock during key derivation. */
+    static final class DerivedKeyCache {
+        private final Semaphore derivationPermit = new Semaphore(1);
+        private final BiFunction<byte[], Integer, SecretKey> deriveKey;
+        private final Map<String, SecretKey> derivedKeys = new LinkedHashMap<String, SecretKey>(16, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<String, SecretKey> eldest) {
+                return size() > DERIVED_KEY_CACHE_SIZE;
+            }
+        };
+
+        DerivedKeyCache(BiFunction<byte[], Integer, SecretKey> deriveKey) {
+            this.deriveKey = deriveKey;
+        }
+
+        private synchronized SecretKey cached(String id) {
+            return derivedKeys.get(id);
+        }
+
+        SecretKey get(byte[] salt, int iterations) {
+            String id = iterations + ":" + Base64.getEncoder().encodeToString(salt);
+            SecretKey key = cached(id);
+            if (key != null) {
+                return key;
+            }
+            derivationPermit.acquireUninterruptibly();
+            try {
+                key = cached(id);
+                if (key == null) {
+                    key = deriveKey.apply(salt, iterations);
+                    synchronized (this) {
+                        derivedKeys.put(id, key);
+                    }
+                }
+                return key;
+            } finally {
+                derivationPermit.release();
+            }
         }
     }
 }

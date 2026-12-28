@@ -35,9 +35,17 @@ public class SimpleGCMConfig {
     private String secretKeyAlgorithm = "PBKDF2WithHmacSHA256";
     /**
      * PBKDF2 iterations used to derive the key from {@link #secretKeyPassword} when encrypting. The value is stored in
-     * every encrypted value, so decryption does not depend on it.
+     * every encrypted value, so decryption does not depend on this setting, but the stored count must not exceed
+     * {@link #maxDecryptionIterations}.
      */
     private int secretKeyIterations = KeyDerivationDefaults.HMAC_SHA256_ITERATIONS;
+    /**
+     * Maximum iteration count accepted from a password-mode ciphertext header. This is a trusted local resource
+     * limit, independent of the configured encryption and legacy-decryption iteration counts. Raise it explicitly
+     * when reading values written with a higher count, including values encrypted by this instance. Valid values
+     * are 1 through {@link SimpleGCMByteEncryptor#MAX_KEY_ITERATIONS}; the default is 1,000,000.
+     */
+    private int maxDecryptionIterations = 1_000_000;
     /**
      * Whether values written in password mode by versions before 6.0 can still be decrypted. Those values do not
      * carry their salt and iteration count, so their key is derived from {@link #getLegacySecretKeySaltGenerator()}
@@ -114,7 +122,11 @@ public class SimpleGCMConfig {
 
     @SneakyThrows
     private Provider instantiateProvider(String className) {
-        return (Provider) Class.forName(className).getDeclaredConstructor().newInstance();
+        Class<?> clazz = loadClassWithoutInit(className);
+        if (!Provider.class.isAssignableFrom(clazz)) {
+            throw new IllegalArgumentException("Configured provider class " + className + " does not extend " + Provider.class.getName());
+        }
+        return (Provider) clazz.getDeclaredConstructor().newInstance();
     }
 
     public Optional<Provider> getActualProvider() {
@@ -125,7 +137,19 @@ public class SimpleGCMConfig {
 
     @SneakyThrows
     private IvGenerator instantiateIvGenerator() {
-        return (IvGenerator)Class.forName(this.ivGeneratorClassName).newInstance();
+        Class<?> clazz = loadClassWithoutInit(this.ivGeneratorClassName);
+        if (!IvGenerator.class.isAssignableFrom(clazz)) {
+            throw new IllegalArgumentException("Configured IV generator class " + this.ivGeneratorClassName + " does not implement " + IvGenerator.class.getName());
+        }
+        return (IvGenerator) clazz.getDeclaredConstructor().newInstance();
+    }
+
+    private static Class<?> loadClassWithoutInit(String className) throws ClassNotFoundException {
+        try {
+            return Class.forName(className, false, org.springframework.util.ClassUtils.getDefaultClassLoader());
+        } catch (ClassNotFoundException e) {
+            return Class.forName(className, false, SimpleGCMConfig.class.getClassLoader());
+        }
     }
 
     /**

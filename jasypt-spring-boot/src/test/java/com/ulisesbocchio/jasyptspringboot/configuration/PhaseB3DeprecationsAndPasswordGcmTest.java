@@ -94,6 +94,16 @@ class PhaseB3DeprecationsAndPasswordGcmTest {
         String gcmOut = encryptor.encrypt("new-authenticated-secret");
         assertThat(Base64.getDecoder().decode(gcmOut)).startsWith(new byte[]{'J', 'S', 'B', 2});
         assertThat(encryptor.decrypt(gcmOut)).isEqualTo("new-authenticated-secret");
+
+        // Single-read password GCM also substitutes SecureRandomIvGenerator if a stale NoIvGenerator remains configured
+        JasyptEncryptorConfigurationProperties singleRead = new JasyptEncryptorConfigurationProperties();
+        singleRead.setPassword("des-migration-pass");
+        singleRead.setAlgorithm("AES-256-GCM");
+        singleRead.setKeyObtentionIterations("1000");
+        singleRead.setIvGeneratorClassname("org.jasypt.iv.NoIvGenerator");
+        singleRead.setPasswordGcmDualRead(false);
+        StringEncryptor singleEncryptor = new StringEncryptorBuilder(singleRead, "jasypt.encryptor").build();
+        assertThat(singleEncryptor.decrypt(singleEncryptor.encrypt("single-read-secret"))).isEqualTo("single-read-secret");
     }
 
     @Test

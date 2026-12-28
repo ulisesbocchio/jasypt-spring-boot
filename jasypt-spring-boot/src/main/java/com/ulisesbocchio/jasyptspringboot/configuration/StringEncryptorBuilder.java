@@ -158,11 +158,18 @@ public class StringEncryptorBuilder {
         config.setSecretKeyIterations(getIterations(configProps.getKeyObtentionIterationsInt(), config.getSecretKeyAlgorithm()));
         String configuredIvClass = get(configProps::getIvGeneratorClassname, propertyPrefix + ".iv-generator-classname",
                 "com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomIvGenerator");
-        // GCM always requires a 12-byte IV; when dual-read migrates from a NoIvGenerator legacy PBE algorithm
-        // (such as PBEWithMD5AndDES), keep NoIvGenerator for the legacy reader while using SecureRandomIvGenerator for GCM.
-        String gcmIvClass = (configProps.isPasswordGcmDualRead() && isNoIvGeneratorClass(configuredIvClass))
-                ? "com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomIvGenerator"
-                : configuredIvClass;
+        // GCM always requires a 12-byte IV; substitute SecureRandomIvGenerator when a NoIvGenerator is configured
+        // (preserving NoIvGenerator for the legacy PBE reader if dual-read is enabled).
+        String gcmIvClass;
+        if (isNoIvGeneratorClass(configuredIvClass)) {
+            if (!configProps.isPasswordGcmDualRead()) {
+                log.warn("{}.iv-generator-classname={} is incompatible with AES-GCM; using SecureRandomIvGenerator instead.",
+                        propertyPrefix, configuredIvClass);
+            }
+            gcmIvClass = "com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomIvGenerator";
+        } else {
+            gcmIvClass = configuredIvClass;
+        }
         config.setIvGeneratorClassName(gcmIvClass);
         StringEncryptor gcmEncryptor = new SimpleGCMStringEncryptor(config);
         if (!configProps.isPasswordGcmDualRead()) {

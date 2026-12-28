@@ -73,4 +73,13 @@ public class DefaultLazyPropertyDetector implements EncryptablePropertyDetector 
     public String unwrapEncryptedValue(String property) {
         return detector.get().unwrapEncryptedValue(property);
     }
+
+    /**
+     * Returns the currently resolved delegate detector.
+     *
+     * @return the underlying {@link EncryptablePropertyDetector}
+     */
+    public EncryptablePropertyDetector getDelegate() {
+        return detector.get();
+    }
 }

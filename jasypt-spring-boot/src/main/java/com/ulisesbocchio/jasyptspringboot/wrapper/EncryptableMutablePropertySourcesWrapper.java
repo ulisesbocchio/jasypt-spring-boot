@@ -3,6 +3,8 @@ package com.ulisesbocchio.jasyptspringboot.wrapper;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySource;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySourceConverter;
 import com.ulisesbocchio.jasyptspringboot.configuration.EnvCopy;
+import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
+import org.springframework.core.env.CompositePropertySource;
 import org.springframework.core.env.MutablePropertySources;
 import org.springframework.core.env.PropertySource;
 import org.springframework.core.env.PropertySources;
@@ -47,52 +49,136 @@ public class EncryptableMutablePropertySourcesWrapper extends MutablePropertySou
         return propertyConverter.makeEncryptable(propertySource);
     }
 
+    /**
+     * Reads the current {@code jasypt.encryptor.property.decrypt-embedded} setting from an unwrapped {@link EnvCopy}.
+     *
+     * @param envCopy the unwrapped environment copy, or {@code null}
+     * @return whether embedded fragment decryption is currently enabled
+     */
+    public static boolean isDecryptEmbedded(EnvCopy envCopy) {
+        return envCopy != null && JasyptEncryptorConfigurationProperties.bindConfigProps(envCopy.get()).getProperty().isDecryptEmbedded();
+    }
+
+    /**
+     * Refreshes all encryptable property source caches in {@code sources} if the embedded-decryption setting changed.
+     *
+     * @param sources the live property sources container
+     * @param envCopy the unwrapped environment copy
+     * @param decryptEmbeddedBefore the setting value before the mutation
+     */
+    public static void refreshCachesIfPolicyChanged(PropertySources sources, EnvCopy envCopy, boolean decryptEmbeddedBefore) {
+        if (decryptEmbeddedBefore != isDecryptEmbedded(envCopy)) {
+            for (PropertySource<?> source : sources) {
+                refreshPropertySource(source);
+            }
+        }
+    }
+
+    private boolean isDecryptEmbedded() {
+        return isDecryptEmbedded(envCopy);
+    }
+
+    private void refreshCachesIfPolicyChanged(boolean decryptEmbeddedBefore) {
+        refreshCachesIfPolicyChanged(this, envCopy, decryptEmbeddedBefore);
+    }
+
+    /**
+     * Refreshes an encryptable property source (and any nested composite sources) if it already carries a cache.
+     *
+     * @param propertySource the property source to refresh
+     */
+    public static void refreshPropertySource(PropertySource<?> propertySource) {
+        if (propertySource instanceof EncryptablePropertySource) {
+            ((EncryptablePropertySource<?>) propertySource).refresh();
+        }
+        if (propertySource instanceof CompositePropertySource) {
+            ((CompositePropertySource) propertySource).getPropertySources()
+                    .forEach(EncryptableMutablePropertySourcesWrapper::refreshPropertySource);
+        }
+    }
+
+    private PropertySource<?> attach(PropertySource<?> propertySource) {
+        if (propertySource instanceof EncryptablePropertySource) {
+            refreshPropertySource(propertySource);
+        }
+        return makeEncryptable(propertySource);
+    }
+
     /** {@inheritDoc} */
     @Override
     public void addFirst(PropertySource<?> propertySource) {
-        envCopy.addFirst(propertySource);
-        super.addFirst(makeEncryptable(propertySource));
+        synchronized (policyLock()) {
+            boolean before = isDecryptEmbedded();
+            envCopy.addFirst(propertySource);
+            super.addFirst(attach(propertySource));
+            refreshCachesIfPolicyChanged(before);
+        }
     }
 
     /** {@inheritDoc} */
     @Override
     public void addLast(PropertySource<?> propertySource) {
-        envCopy.addLast(propertySource);
-        super.addLast(makeEncryptable(propertySource));
+        synchronized (policyLock()) {
+            boolean before = isDecryptEmbedded();
+            envCopy.addLast(propertySource);
+            super.addLast(attach(propertySource));
+            refreshCachesIfPolicyChanged(before);
+        }
     }
 
     /** {@inheritDoc} */
     public void addLastClean(PropertySource<?> propertySource) {
-        envCopy.addLast(propertySource);
-        super.addLast(propertySource);
+        synchronized (policyLock()) {
+            boolean before = isDecryptEmbedded();
+            envCopy.addLast(propertySource);
+            super.addLast(propertySource);
+            refreshCachesIfPolicyChanged(before);
+        }
     }
 
     /** {@inheritDoc} */
     @Override
     public void addBefore(String relativePropertySourceName, PropertySource<?> propertySource) {
-        envCopy.addBefore(relativePropertySourceName, propertySource);
-        super.addBefore(relativePropertySourceName, makeEncryptable(propertySource));
+        synchronized (policyLock()) {
+            boolean before = isDecryptEmbedded();
+            envCopy.addBefore(relativePropertySourceName, propertySource);
+            super.addBefore(relativePropertySourceName, attach(propertySource));
+            refreshCachesIfPolicyChanged(before);
+        }
     }
 
     /** {@inheritDoc} */
     @Override
     public void addAfter(String relativePropertySourceName, PropertySource<?> propertySource) {
-        envCopy.addAfter(relativePropertySourceName, propertySource);
-        super.addAfter(relativePropertySourceName, makeEncryptable(propertySource));
+        synchronized (policyLock()) {
+            boolean before = isDecryptEmbedded();
+            envCopy.addAfter(relativePropertySourceName, propertySource);
+            super.addAfter(relativePropertySourceName, attach(propertySource));
+            refreshCachesIfPolicyChanged(before);
+        }
     }
 
     /** {@inheritDoc} */
     @Override
     public void replace(String name, PropertySource<?> propertySource) {
-        envCopy.replace(name, propertySource);
-        super.replace(name, makeEncryptable(propertySource));
+        synchronized (policyLock()) {
+            boolean before = isDecryptEmbedded();
+            envCopy.replace(name, propertySource);
+            super.replace(name, attach(propertySource));
+            refreshCachesIfPolicyChanged(before);
+        }
     }
 
     /** {@inheritDoc} */
     @Override
     public PropertySource<?> remove(String name) {
-        envCopy.remove(name);
-        PropertySource<?> ps = super.remove(name);
+        PropertySource<?> ps;
+        synchronized (policyLock()) {
+            boolean before = isDecryptEmbedded();
+            envCopy.remove(name);
+            ps = super.remove(name);
+            refreshCachesIfPolicyChanged(before);
+        }
         // Return the original source unwrapping the Encryptable wrappers. Spring boot does some weird things
         // with property sources by type on its initialization. In particular, BootstrapApplicationListener
         // reorders property sources by removing sources by name and applies type checks which break when
@@ -101,5 +187,9 @@ public class EncryptableMutablePropertySourcesWrapper extends MutablePropertySou
             ps = ((EncryptablePropertySource<?>) ps).getDelegate();
         }
         return ps;
+    }
+
+    private Object policyLock() {
+        return envCopy != null ? envCopy : this;
     }
 }

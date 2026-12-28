@@ -158,7 +158,7 @@ public class EncryptablePropertyResolverConfiguration {
             final EnvCopy envCopy, final ConfigurableEnvironment environment) {
         final String customResolverBeanName = envCopy.get().resolveRequiredPlaceholders(RESOLVER_BEAN_PLACEHOLDER);
         final boolean isCustom = envCopy.get().containsProperty(RESOLVER_BEAN_PROPERTY);
-        return new DefaultLazyPropertyResolver(propertyDetector, encryptor, customResolverBeanName, isCustom, bf, environment);
+        return new DefaultLazyPropertyResolver(propertyDetector, encryptor, customResolverBeanName, isCustom, bf, environment, envCopy.get());
     }
 
 }

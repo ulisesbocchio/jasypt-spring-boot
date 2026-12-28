@@ -41,13 +41,14 @@ class DecryptMojoTest extends MojoTestSupport {
      * https://github.com/ulisesbocchio/jasypt-spring-boot/issues/348
      */
     @Test
-    void failureSaysWhichValueCouldNotBeDecryptedAndWhatToCheck() throws Exception {
+    void failureOmitsCiphertextAndSaysWhatToCheck() throws Exception {
         String foreign = TestEncryptors.rejectedBy(TestEncryptors.withPassword(PASSWORD), TestEncryptors.withPassword("another-password"), "s3cret");
         Path file = file("application.properties", "password=ENC(" + foreign + ")\n");
 
         assertThatThrownBy(() -> execute(set(new DecryptMojo(), "path", location(file))))
                 .isInstanceOf(MojoExecutionException.class)
-                .hasMessageContaining("Error Decrypting: could not decrypt '" + foreign.substring(0, 40))
+                .hasMessageContaining("Error Decrypting: could not decrypt")
+                .hasMessageNotContaining(foreign.substring(0, 40))
                 .hasMessageContaining("password")
                 .hasMessageContaining("algorithm");
     }

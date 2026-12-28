@@ -45,6 +45,19 @@ class LoadMojoTest extends MojoTestSupport {
     }
 
     @Test
+    void escapesControlCharactersInLoggedKeysWithoutChangingLoadedKeys() throws Exception {
+        String key = "line\ninjected\r\t\u001b[31m\u007f\u0085\u2028\u202e\udb40\udc01'\\end";
+        Path file = file("application.properties",
+                "line\\ninjected\\r\\t\\u001b[31m\\u007f\\u0085\\u2028\\u202e\\udb40\\udc01'\\\\end=synthetic-value\n");
+
+        String log = execute(set(mojoFor(file), "keyPrefix", "cfg."));
+
+        assertThat(project.getProperties()).containsEntry("cfg." + key, "synthetic-value").hasSize(1);
+        assertThat(log).contains("Loaded 'line\\ninjected\\r\\t\\u001b[31m\\u007f\\u0085\\u2028\\u202e\\udb40\\udc01\\'\\\\end' property")
+                .doesNotContain(key, "\u001b", "\u007f", "\u0085", "\u2028", "\u202e", "\udb40\udc01", "synthetic-value");
+    }
+
+    @Test
     void reportsAFileWithoutProperties() throws Exception {
         Path file = file("application.properties", "# nothing here\n");
 

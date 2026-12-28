@@ -377,6 +377,7 @@ both the plugin and the application read them.
 Version 6.0.0 does not echo input values in the plugin's conversion logs. DEBUG messages identify a
 simple property key and line number when available, otherwise only the line. `encrypt-value` prints its encrypted result
 without echoing the input. `decrypt` and `decrypt-value` intentionally print plaintext as their result; protect that output.
+The `load` goal escapes control characters in logged property names; decryption errors do not include ciphertext.
 
 This is a contract for the plugin's own messages, not a guarantee that Maven, other plugins, the shell or process listings
 hide command-line properties. Verbose Maven diagnostics can expose arguments supplied with `-D`, including credentials.

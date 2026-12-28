@@ -190,6 +190,52 @@ class EarlyPropertySourceExclusionsTest {
     }
 
     @Test
+    void resolvesEarlyFlagPlaceholderTargetingPreWrappedSource() {
+        // Plain false in pre-wrapped source -> skips early wrapping without conversion failure
+        StandardEnvironment falseEnv = new StandardEnvironment();
+        IncludedSource includedFalse = new IncludedSource("included", Map.of("value", "plain"));
+        PropertySource<?> prewrappedFalse = converter(List.of())
+                .makeEncryptable(new MapPropertySource("prewrapped-switch", Map.of("switch", "false")));
+        falseEnv.getPropertySources().addFirst(includedFalse);
+        falseEnv.getPropertySources().addFirst(prewrappedFalse);
+        falseEnv.getPropertySources().addFirst(new MapPropertySource("ordinary", Map.of(
+                "jasypt.encryptor.early", "${switch}")));
+
+        new EarlyEncryptablePropertySourcesEnvironmentPostProcessor().postProcessEnvironment(falseEnv, null);
+
+        assertThat(falseEnv.getPropertySources().get("included")).isSameAs(includedFalse);
+
+        // Plain true in pre-wrapped source -> enables early wrapping
+        StandardEnvironment trueEnv = new StandardEnvironment();
+        IncludedSource includedTrue = new IncludedSource("included", Map.of("value", "plain"));
+        PropertySource<?> prewrappedTrue = converter(List.of())
+                .makeEncryptable(new MapPropertySource("prewrapped-switch", Map.of("switch", "true")));
+        trueEnv.getPropertySources().addFirst(includedTrue);
+        trueEnv.getPropertySources().addFirst(prewrappedTrue);
+        trueEnv.getPropertySources().addFirst(new MapPropertySource("ordinary", Map.of(
+                "jasypt.encryptor.early", "${switch}")));
+
+        new EarlyEncryptablePropertySourcesEnvironmentPostProcessor().postProcessEnvironment(trueEnv, null);
+
+        assertThat(trueEnv.getPropertySources().get("included")).isInstanceOf(EncryptablePropertySource.class);
+
+        // Encrypted true in pre-wrapped source -> decrypts through wrapper and enables early wrapping
+        StandardEnvironment encryptedEnv = new StandardEnvironment();
+        IncludedSource includedEncrypted = new IncludedSource("included", Map.of("value", "plain"));
+        PropertySource<?> prewrappedEncrypted = new EncryptablePropertySourceConverter(InterceptionMode.WRAPPER, List.of(),
+                value -> "ENC(true-cipher)".equals(value) ? "true" : value, (source, name) -> true)
+                .makeEncryptable(new MapPropertySource("prewrapped-switch", Map.of("switch", "ENC(true-cipher)")));
+        encryptedEnv.getPropertySources().addFirst(includedEncrypted);
+        encryptedEnv.getPropertySources().addFirst(prewrappedEncrypted);
+        encryptedEnv.getPropertySources().addFirst(new MapPropertySource("ordinary", Map.of(
+                "jasypt.encryptor.early", "${switch}")));
+
+        new EarlyEncryptablePropertySourcesEnvironmentPostProcessor().postProcessEnvironment(encryptedEnv, null);
+
+        assertThat(encryptedEnv.getPropertySources().get("included")).isInstanceOf(EncryptablePropertySource.class);
+    }
+
+    @Test
     void doesNotRemoveAnEarlyWrapperWhenAnExclusionArrivesLater() {
         StandardEnvironment environment = new StandardEnvironment();
         environment.getPropertySources().addFirst(new ExcludedSource("remote", Map.of("value", "plain")));

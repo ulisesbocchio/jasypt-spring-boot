@@ -43,8 +43,9 @@ public class EarlyEncryptablePropertySourcesEnvironmentPostProcessor implements 
         if (environment instanceof EncryptableEnvironment) {
             return;
         }
-        Binder binder = unwrappedBinder(environment);
-        if (!isEarlyEnabled(environment, binder)) {
+        MutablePropertySources unwrappedSources = unwrapPropertySources(environment);
+        Binder binder = binderFor(unwrappedSources);
+        if (!isEarlyEnabled(environment, unwrappedSources, binder)) {
             return;
         }
         InterceptionMode interceptionMode = binder.bind(PROXY_PROPERTY, Boolean.class).orElse(false)
@@ -58,8 +59,16 @@ public class EarlyEncryptablePropertySourcesEnvironmentPostProcessor implements 
                 .initializeBootstrap(environment);
     }
 
-    private static boolean isEarlyEnabled(ConfigurableEnvironment environment, Binder unwrappedBinder) {
+    private static boolean isEarlyEnabled(ConfigurableEnvironment environment,
+                                          MutablePropertySources unwrappedSources,
+                                          Binder unwrappedBinder) {
         if (hasPrewrappedEarlyProperty(environment)) {
+            return Binder.get(environment).bind(EARLY_PROPERTY, Boolean.class).orElse(false);
+        }
+        String rawValue = new Binder(ConfigurationPropertySources.from(unwrappedSources))
+                .bind(EARLY_PROPERTY, String.class)
+                .orElse(null);
+        if (rawValue != null && rawValue.contains("${")) {
             return Binder.get(environment).bind(EARLY_PROPERTY, Boolean.class).orElse(false);
         }
         return unwrappedBinder.bind(EARLY_PROPERTY, Boolean.class).orElse(false);
@@ -102,7 +111,7 @@ public class EarlyEncryptablePropertySourcesEnvironmentPostProcessor implements 
         }
     }
 
-    private static Binder unwrappedBinder(ConfigurableEnvironment environment) {
+    private static MutablePropertySources unwrapPropertySources(ConfigurableEnvironment environment) {
         MutablePropertySources sources = new MutablePropertySources();
         for (PropertySource<?> source : environment.getPropertySources()) {
             PropertySource<?> original = unwrapRecursively(source, Collections.newSetFromMap(new IdentityHashMap<>()));
@@ -111,6 +120,10 @@ public class EarlyEncryptablePropertySourcesEnvironmentPostProcessor implements 
                 sources.addLast(original);
             }
         }
+        return sources;
+    }
+
+    private static Binder binderFor(MutablePropertySources sources) {
         return new Binder(ConfigurationPropertySources.from(sources),
                 new PropertySourcesPlaceholdersResolver(sources),
                 ApplicationConversionService.getSharedInstance());

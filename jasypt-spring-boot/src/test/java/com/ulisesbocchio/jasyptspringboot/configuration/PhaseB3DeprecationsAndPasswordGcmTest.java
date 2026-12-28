@@ -59,11 +59,41 @@ class PhaseB3DeprecationsAndPasswordGcmTest {
             assertThat(raw).startsWith(new byte[]{'J', 'S', 'B', 2});
             assertThat(encryptor.decrypt(encrypted)).isEqualTo("authenticated-secret");
 
+            // Whitespace/newline-wrapped Base64 must decrypt identically even when dual-read is disabled
+            String wrapped = "  " + encrypted.substring(0, 12) + "\r\n\t" + encrypted.substring(12) + "\n";
+            assertThat(encryptor.decrypt(wrapped)).isEqualTo("authenticated-secret");
+
             SimpleGCMConfig gcmConfig = new SimpleGCMConfig();
             gcmConfig.setSecretKeyPassword("gcm-optin-pass");
             gcmConfig.setSecretKeyIterations(1000);
             assertThat(new SimpleGCMStringEncryptor(gcmConfig).decrypt(encrypted)).isEqualTo("authenticated-secret");
         }
+    }
+
+    @Test
+    void dualReadMigratesFromNoIvLegacyPbeWithoutBreakingGcmWrites() {
+        JasyptEncryptorConfigurationProperties oldPbe = new JasyptEncryptorConfigurationProperties();
+        oldPbe.setPassword("des-migration-pass");
+        oldPbe.setAlgorithm("PBEWithMD5AndDES");
+        oldPbe.setKeyObtentionIterations("1000");
+        oldPbe.setIvGeneratorClassname("org.jasypt.iv.NoIvGenerator");
+        String legacyDesCiphertext = new StringEncryptorBuilder(oldPbe, "jasypt.encryptor")
+                .build()
+                .encrypt("legacy-des-secret");
+
+        JasyptEncryptorConfigurationProperties dual = new JasyptEncryptorConfigurationProperties();
+        dual.setPassword("des-migration-pass");
+        dual.setAlgorithm("AES-256-GCM");
+        dual.setKeyObtentionIterations("1000");
+        dual.setIvGeneratorClassname("org.jasypt.iv.NoIvGenerator");
+        dual.setPasswordGcmDualRead(true);
+        dual.setPasswordGcmLegacyAlgorithm("PBEWithMD5AndDES");
+
+        StringEncryptor encryptor = new StringEncryptorBuilder(dual, "jasypt.encryptor").build();
+        assertThat(encryptor.decrypt(legacyDesCiphertext)).isEqualTo("legacy-des-secret");
+        String gcmOut = encryptor.encrypt("new-authenticated-secret");
+        assertThat(Base64.getDecoder().decode(gcmOut)).startsWith(new byte[]{'J', 'S', 'B', 2});
+        assertThat(encryptor.decrypt(gcmOut)).isEqualTo("new-authenticated-secret");
     }
 
     @Test

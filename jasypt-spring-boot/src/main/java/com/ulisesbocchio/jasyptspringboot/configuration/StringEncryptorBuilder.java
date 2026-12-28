@@ -156,8 +156,14 @@ public class StringEncryptorBuilder {
             config.setDerivedKeyCacheSize(configProps.getGcmDerivedKeyCacheSize());
         }
         config.setSecretKeyIterations(getIterations(configProps.getKeyObtentionIterationsInt(), config.getSecretKeyAlgorithm()));
-        config.setIvGeneratorClassName(get(configProps::getIvGeneratorClassname, propertyPrefix + ".iv-generator-classname",
-                "com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomIvGenerator"));
+        String configuredIvClass = get(configProps::getIvGeneratorClassname, propertyPrefix + ".iv-generator-classname",
+                "com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomIvGenerator");
+        // GCM always requires a 12-byte IV; when dual-read migrates from a NoIvGenerator legacy PBE algorithm
+        // (such as PBEWithMD5AndDES), keep NoIvGenerator for the legacy reader while using SecureRandomIvGenerator for GCM.
+        String gcmIvClass = (configProps.isPasswordGcmDualRead() && isNoIvGeneratorClass(configuredIvClass))
+                ? "com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomIvGenerator"
+                : configuredIvClass;
+        config.setIvGeneratorClassName(gcmIvClass);
         StringEncryptor gcmEncryptor = new SimpleGCMStringEncryptor(config);
         if (!configProps.isPasswordGcmDualRead()) {
             return gcmEncryptor;
@@ -197,12 +203,28 @@ public class StringEncryptorBuilder {
         return iterations == KeyDerivationDefaults.LEGACY_ITERATIONS ? encryptor : new IterationsHintEncryptor(encryptor, iterations, propertyPrefix);
     }
 
-    private static boolean isPasswordGcmAlgorithm(String algorithm) {
+    /**
+     * Returns {@code true} when {@code algorithm} selects authenticated password-mode AES-256-GCM
+     * ({@code AES-256-GCM} or {@code AES/GCM/NoPadding}, case-insensitive).
+     *
+     * @param algorithm configured algorithm name
+     * @return {@code true} if the algorithm selects password-mode AES-GCM
+     */
+    public static boolean isPasswordGcmAlgorithm(String algorithm) {
         if (algorithm == null) {
             return false;
         }
         String normalized = algorithm.trim().toUpperCase(Locale.ROOT);
         return "AES-256-GCM".equals(normalized) || "AES/GCM/NOPADDING".equals(normalized);
+    }
+
+    private static boolean isNoIvGeneratorClass(String className) {
+        if (className == null) {
+            return false;
+        }
+        String trimmed = className.trim();
+        return "org.jasypt.iv.NoIvGenerator".equals(trimmed)
+                || "com.ulisesbocchio.jasyptspringboot.crypto.NoIvGenerator".equals(trimmed);
     }
 
     private void warnAsymmetricDefaultsIfNeeded(SimpleAsymmetricConfig config) {

@@ -42,12 +42,29 @@ public class ByteEncryptorStringEncryptorDelegate implements StringEncryptor {
         }
         final byte[] decoded;
         try {
-            decoded = Base64.getDecoder().decode(encryptedMessage);
+            decoded = Base64.getDecoder().decode(stripAsciiWhitespace(encryptedMessage));
         } catch (IllegalArgumentException e) {
             EncryptionOperationNotPossibleException failure = new EncryptionOperationNotPossibleException("Invalid Base64 ciphertext");
             failure.initCause(e);
             throw failure;
         }
         return new String(delegate.decrypt(decoded), StandardCharsets.UTF_8);
+    }
+
+    private static String stripAsciiWhitespace(String input) {
+        int len = input.length();
+        StringBuilder sb = null;
+        for (int i = 0; i < len; i++) {
+            char c = input.charAt(i);
+            if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
+                if (sb == null) {
+                    sb = new StringBuilder(len);
+                    sb.append(input, 0, i);
+                }
+            } else if (sb != null) {
+                sb.append(c);
+            }
+        }
+        return sb == null ? input : sb.toString();
     }
 }

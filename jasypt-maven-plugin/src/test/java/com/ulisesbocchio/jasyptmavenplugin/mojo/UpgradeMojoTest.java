@@ -149,6 +149,47 @@ class UpgradeMojoTest extends MojoTestSupport {
     }
 
     @Test
+    void upgradesVersion6PbeToOptInPasswordAesGcmAndPreservesExplicitLegacyPbe() throws Exception {
+        // 1) Upgrading v6 PBE-CBC to target algorithm=AES-256-GCM reads old PBE and writes JSB\x02 GCM
+        com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties v6Pbe =
+                new com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties();
+        v6Pbe.setPassword(PASSWORD);
+        v6Pbe.setKeyObtentionIterations("1000");
+        String oldPbeCiphertext = new com.ulisesbocchio.jasyptspringboot.configuration.StringEncryptorBuilder(v6Pbe, "jasypt.test")
+                .build()
+                .encrypt("pbe-to-gcm-secret");
+
+        systemProperty("jasypt.encryptor.password", PASSWORD);
+        systemProperty("jasypt.encryptor.algorithm", "AES-256-GCM");
+        systemProperty("jasypt.encryptor.key-obtention-iterations", "1000");
+
+        Path file = file("pbe-to-gcm.properties", "password=ENC(" + oldPbeCiphertext + ")\n");
+        execute(set(set(new UpgradeMojo(), "path", location(file)), "oldMajorVersion", 6));
+
+        List<String> encrypted = TestEncryptors.encryptedValues(contents(file));
+        assertThat(encrypted).hasSize(1);
+        assertThat(Base64.getDecoder().decode(encrypted.get(0))).startsWith(new byte[]{'J', 'S', 'B', 2});
+        com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties targetGcm =
+                new com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties();
+        targetGcm.setPassword(PASSWORD);
+        targetGcm.setAlgorithm("AES-256-GCM");
+        targetGcm.setKeyObtentionIterations("1000");
+        assertThat(new com.ulisesbocchio.jasyptspringboot.configuration.StringEncryptorBuilder(targetGcm, "jasypt.test")
+                .build()
+                .decrypt(encrypted.get(0))).isEqualTo("pbe-to-gcm-secret");
+
+        // 2) Explicit historical PBE algorithm (e.g. PBEWITHHMACSHA256ANDAES_256) is preserved by configureFrom6
+        org.springframework.core.env.StandardEnvironment env = new org.springframework.core.env.StandardEnvironment();
+        env.getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource("explicitPbe",
+                java.util.Map.of(
+                        "jasypt.encryptor.password", PASSWORD,
+                        "jasypt.encryptor.algorithm", "PBEWITHHMACSHA256ANDAES_256")));
+        com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties resolved =
+                com.ulisesbocchio.jasyptmavenplugin.encrypt.UpgradePresets.forMajorVersion(6, env);
+        assertThat(resolved.getAlgorithm()).isEqualTo("PBEWITHHMACSHA256ANDAES_256");
+    }
+
+    @Test
     void failsForAnUnknownMajorVersion() throws Exception {
         Path file = file("application.properties", "password=ENC(" + version2Encryptor.encrypt("s3cret") + ")\n");
         String before = contents(file);

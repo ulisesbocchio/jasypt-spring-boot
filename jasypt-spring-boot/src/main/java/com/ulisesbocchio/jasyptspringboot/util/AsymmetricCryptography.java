@@ -311,8 +311,7 @@ public class AsymmetricCryptography {
         return decryptRsa(msg, key);
     }
 
-    @SneakyThrows
-    private byte[] decryptRsa(byte[] msg, PrivateKey key) {
+    private byte[] decryptRsa(byte[] msg, PrivateKey key) throws GeneralSecurityException {
         OAEPParameterSpec oaepSpec = oaepPrimarySpec(algorithm);
         if (oaepSpec != null) {
             try {
@@ -368,11 +367,53 @@ public class AsymmetricCryptography {
         return KeyGenerator.getInstance(keyAlgorithm);
     }
 
-    private static OAEPParameterSpec oaepPrimarySpec(String transformation) {
+    private SecretKey unwrapAesKey(byte[] encryptedKey, PrivateKey key) throws GeneralSecurityException {
+        OAEPParameterSpec oaepSpec = oaepPrimarySpec(algorithm);
+        if (oaepSpec != null) {
+            try {
+                final Cipher cipher = createCipher(algorithm);
+                cipher.init(Cipher.UNWRAP_MODE, key, oaepSpec);
+                return (SecretKey) cipher.unwrap(encryptedKey, "AES", Cipher.SECRET_KEY);
+            } catch (GeneralSecurityException primaryFailure) {
+                OAEPParameterSpec legacySpec = oaepLegacySha1MgfSpec(algorithm);
+                if (legacySpec != null) {
+                    try {
+                        final Cipher fallback = createCipher(algorithm);
+                        fallback.init(Cipher.UNWRAP_MODE, key, legacySpec);
+                        return (SecretKey) fallback.unwrap(encryptedKey, "AES", Cipher.SECRET_KEY);
+                    } catch (GeneralSecurityException fallbackFailure) {
+                        primaryFailure.addSuppressed(fallbackFailure);
+                    }
+                }
+                throw primaryFailure;
+            }
+        }
+        final Cipher cipher = createCipher(algorithm);
+        cipher.init(Cipher.UNWRAP_MODE, key);
+        return (SecretKey) cipher.unwrap(encryptedKey, "AES", Cipher.SECRET_KEY);
+    }
+
+    private static String normalizeTransformation(String transformation) {
         if (transformation == null) {
             return null;
         }
-        switch (transformation.toUpperCase(Locale.ROOT)) {
+        String[] parts = transformation.split("/", -1);
+        StringBuilder normalized = new StringBuilder(transformation.length());
+        for (int i = 0; i < parts.length; i++) {
+            if (i > 0) {
+                normalized.append('/');
+            }
+            normalized.append(parts[i].trim());
+        }
+        return normalized.toString().toUpperCase(Locale.ROOT);
+    }
+
+    private static OAEPParameterSpec oaepPrimarySpec(String transformation) {
+        String normalized = normalizeTransformation(transformation);
+        if (normalized == null) {
+            return null;
+        }
+        switch (normalized) {
             case "RSA/ECB/OAEPWITHSHA-256ANDMGF1PADDING":
                 return new OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA256, PSource.PSpecified.DEFAULT);
             case "RSA/ECB/OAEPWITHSHA-384ANDMGF1PADDING":
@@ -385,10 +426,11 @@ public class AsymmetricCryptography {
     }
 
     private static OAEPParameterSpec oaepLegacySha1MgfSpec(String transformation) {
-        if (transformation == null) {
+        String normalized = normalizeTransformation(transformation);
+        if (normalized == null) {
             return null;
         }
-        switch (transformation.toUpperCase(Locale.ROOT)) {
+        switch (normalized) {
             case "RSA/ECB/OAEPWITHSHA-256ANDMGF1PADDING":
                 return new OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA1, PSource.PSpecified.DEFAULT);
             case "RSA/ECB/OAEPWITHSHA-384ANDMGF1PADDING":
@@ -417,12 +459,21 @@ public class AsymmetricCryptography {
         int ciphertextOffset = format.position();
         int ciphertextLength = format.remaining();
 
-        byte[] rawAesKey = decryptRsa(encryptedKey, key);
         SecretKey secretKey;
         try {
-            secretKey = new SecretKeySpec(rawAesKey, "AES");
-        } finally {
-            Arrays.fill(rawAesKey, (byte) 0);
+            byte[] rawAesKey = decryptRsa(encryptedKey, key);
+            try {
+                secretKey = new SecretKeySpec(rawAesKey, "AES");
+            } finally {
+                Arrays.fill(rawAesKey, (byte) 0);
+            }
+        } catch (GeneralSecurityException | UnsupportedOperationException decryptFailure) {
+            try {
+                secretKey = unwrapAesKey(encryptedKey, key);
+            } catch (GeneralSecurityException | UnsupportedOperationException unwrapFailure) {
+                decryptFailure.addSuppressed(unwrapFailure);
+                throw decryptFailure;
+            }
         }
         Cipher aes = createCipher("AES/GCM/NoPadding");
         aes.init(Cipher.DECRYPT_MODE, secretKey, new GCMParameterSpec(HYBRID_TAG_LENGTH, iv));

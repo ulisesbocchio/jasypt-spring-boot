@@ -197,6 +197,14 @@ class AsymmetricHardeningTest {
         byte[] legacyCiphertext = legacySha1.doFinal("legacy-mgf1-sha1".getBytes(StandardCharsets.UTF_8));
         assertThat(encryptor.decrypt(legacyCiphertext))
                 .isEqualTo("legacy-mgf1-sha1".getBytes(StandardCharsets.UTF_8));
+        // Whitespace-padded transformation components must still select explicit MGF1-SHA256 & legacy fallback
+        SimpleAsymmetricConfig paddedOaepConfig = config(keys2048, false, false, false, 2048);
+        paddedOaepConfig.setAlgorithm(" RSA / ECB / OAEPWithSHA-256AndMGF1Padding ");
+        SimpleAsymmetricByteEncryptor paddedEncryptor = new SimpleAsymmetricByteEncryptor(paddedOaepConfig);
+        assertThat(paddedEncryptor.decrypt(ciphertext)).isEqualTo(plaintext);
+        assertThat(paddedEncryptor.decrypt(legacyCiphertext))
+                .isEqualTo("legacy-mgf1-sha1".getBytes(StandardCharsets.UTF_8));
+        assertThat(encryptor.decrypt(paddedEncryptor.encrypt(plaintext))).isEqualTo(plaintext);
     }
 
     @Test
@@ -211,11 +219,11 @@ class AsymmetricHardeningTest {
                 .hasMessageContaining("recording-rsa-provider-invoked");
         assertThat(RecordingRsaProvider.INVOKED.get()).isTrue();
 
-        BadProviderCanary.INITIALIZED.set(false);
+        BAD_PROVIDER_CANARY_INITIALIZED.set(false);
         SimpleAsymmetricConfig badProvider = new SimpleAsymmetricConfig();
         badProvider.setProviderClassName(BadProviderCanary.class.getName());
         assertThatThrownBy(badProvider::getActualProvider).isInstanceOf(IllegalArgumentException.class);
-        assertThat(BadProviderCanary.INITIALIZED.get()).isFalse();
+        assertThat(BAD_PROVIDER_CANARY_INITIALIZED.get()).isFalse();
     }
 
     public static final class RecordingRsaProvider extends Provider {
@@ -257,10 +265,11 @@ class AsymmetricHardeningTest {
         }
     }
 
+    private static final AtomicBoolean BAD_PROVIDER_CANARY_INITIALIZED = new AtomicBoolean(false);
+
     static final class BadProviderCanary {
-        static final AtomicBoolean INITIALIZED = new AtomicBoolean(false);
         static {
-            INITIALIZED.set(true);
+            BAD_PROVIDER_CANARY_INITIALIZED.set(true);
         }
     }
 

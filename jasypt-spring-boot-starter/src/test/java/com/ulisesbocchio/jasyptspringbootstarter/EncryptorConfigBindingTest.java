@@ -43,7 +43,8 @@ class EncryptorConfigBindingTest {
     private EnvironmentVariables environmentVariables;
 
     private static final String PASSWORD = "synthetic-password";
-    private static final String ALGORITHM = "PBEWITHHMACSHA512ANDAES_256";
+    // Non-default on purpose: if algorithm binding is lost, decryption fails.
+    private static final String ALGORITHM = "PBEWithMD5AndDES";
 
     private ConfigurableApplicationContext context;
 

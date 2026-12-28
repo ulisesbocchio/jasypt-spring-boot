@@ -383,6 +383,7 @@ Things to know about a custom encryptor bean:
 * When you inject a `StringEncryptor` by type you get your own bean. The `StringEncryptor` that `jasypt-spring-boot` defines, named `lazyJasyptStringEncryptor`, is a fallback bean (`@Fallback`): it is injected by type only when the application defines no `StringEncryptor` of its own, and it can always be injected with `@Qualifier("lazyJasyptStringEncryptor")`. The same goes for custom `EncryptablePropertyDetector`, `EncryptablePropertyResolver` and `EncryptablePropertyFilter` beans.
 * The bean is created the first time an encrypted property is read, and that can be very early: when the logging configuration has an encrypted property, or when an environment variable holds an encrypted value, it happens before Spring has registered its bean post-processors. `@Autowired`, `@Value`, `@PostConstruct` and `@ConfigurationProperties` work for the bean and for the beans it depends on even then, but anything else that relies on a bean post-processor, such as AOP proxies, may not be applied to them.
 * Nothing the bean needs in order to be created can depend on an encrypted property, since decrypting it requires the bean. If you keep encrypted values in environment variables, give the encryptor its settings with `@Value` or read them from the `Environment` rather than from a `@ConfigurationProperties` bean: binding configuration properties reads every environment variable. The startup error tells you when this is the problem.
+* The default encryptor, detector and filter each read their `jasypt.encryptor.*` settings once, the first time they are used, from the property sources present at that moment. Sources added before the first encrypted property is read (for example by a configuration-center client during refresh) are seen; changing the password, prefix or suffix after first use requires a restart.
 * To build the bean from the same `jasypt.encryptor.*` settings the default encryptor uses, call `JasyptEncryptorConfigurationProperties.bindConfigProps(environment)` with the injected `ConfigurableEnvironment` and pass the result to `StringEncryptorBuilder`. That helper binds from an unwrapped copy of the property sources, so it never decrypts `ENC(...)` values while binding and is safe even when the bean defers its creation to the first decryption. Do not bind with `Binder.get(environment)` directly: Boot copies the whole system-environment map while binding, which decrypts every encrypted environment variable and recurses into the encryptor being created (a `StackOverflowError` when creation is deferred to first use).
 
 ## Custom Property Detector, Prefix, Suffix and/or Resolver
@@ -685,6 +686,9 @@ discarded by that reset. If your logging configuration uses no encrypted propert
 ```properties
 jasypt.encryptor.reset-logging-system=false
 ```
+`jasypt.encryptor.*` settings are read raw, without decryption, since they are needed to build the encryptor itself:
+do not encrypt them, and do not set them through a placeholder that references an encrypted property
+(`jasypt.encryptor.reset-logging-system=${some.encrypted.flag}` will not resolve to the decrypted value).
 
 ## Maven Plugin
 

@@ -32,7 +32,11 @@ public class SimpleAsymmetricByteEncryptor implements ByteEncryptor {
      * @param config a {@link com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricConfig} object
      */
     public SimpleAsymmetricByteEncryptor(SimpleAsymmetricConfig config) {
-        crypto = new AsymmetricCryptography(config.getResourceLoader(), config.getAlgorithm());
+        crypto = new AsymmetricCryptography(
+                config.getResourceLoader(),
+                config.getAlgorithm(),
+                config.getActualProvider().orElse(null),
+                config.getProviderName());
         hybrid = config.isHybrid();
         strictHybrid = config.isStrictHybrid();
         hybridAuthenticatedEnvelope = config.isHybridAuthenticatedEnvelope();

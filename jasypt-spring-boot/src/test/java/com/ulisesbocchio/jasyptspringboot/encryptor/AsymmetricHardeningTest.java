@@ -12,9 +12,20 @@ import org.springframework.core.io.DefaultResourceLoader;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.security.KeyFactorySpi;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.security.PrivateKey;
+import java.security.Provider;
+import java.security.PublicKey;
+import java.security.spec.InvalidKeySpecException;
+import java.security.spec.KeySpec;
+import java.security.spec.MGF1ParameterSpec;
 import java.util.Base64;
+import java.util.concurrent.atomic.AtomicBoolean;
+import javax.crypto.Cipher;
+import javax.crypto.spec.OAEPParameterSpec;
+import javax.crypto.spec.PSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -160,6 +171,97 @@ class AsymmetricHardeningTest {
         assertThatThrownBy(gcmConfig::loadSecretKeyResource)
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Unsupported key resource location scheme");
+    }
+
+    @Test
+    void oaepUsesExplicitMatchingMgf1HashAndFallsBackToLegacySha1Mgf1OnDecrypt() throws Exception {
+        String transformation = "RSA/ECB/OAEPWithSHA-256AndMGF1Padding";
+        SimpleAsymmetricConfig oaepConfig = config(keys2048, false, false, false, 2048);
+        oaepConfig.setAlgorithm(transformation);
+        SimpleAsymmetricByteEncryptor encryptor = new SimpleAsymmetricByteEncryptor(oaepConfig);
+
+        byte[] plaintext = "oaep-mgf1-sha256".getBytes(StandardCharsets.UTF_8);
+        byte[] ciphertext = encryptor.encrypt(plaintext);
+
+        // Must decrypt with explicit MGF1-SHA256 (matching FIPS/Bouncy Castle/OpenSSL expectations)
+        Cipher explicitSha256 = Cipher.getInstance(transformation);
+        explicitSha256.init(Cipher.DECRYPT_MODE, keys2048.getPrivate(),
+                new OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA256, PSource.PSpecified.DEFAULT));
+        assertThat(explicitSha256.doFinal(ciphertext)).isEqualTo(plaintext);
+        assertThat(encryptor.decrypt(ciphertext)).isEqualTo(plaintext);
+
+        // Legacy 6.1.4 SunJCE ciphertext (MGF1-SHA1) must still decrypt transparently
+        Cipher legacySha1 = Cipher.getInstance(transformation);
+        legacySha1.init(Cipher.ENCRYPT_MODE, keys2048.getPublic(),
+                new OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA1, PSource.PSpecified.DEFAULT));
+        byte[] legacyCiphertext = legacySha1.doFinal("legacy-mgf1-sha1".getBytes(StandardCharsets.UTF_8));
+        assertThat(encryptor.decrypt(legacyCiphertext))
+                .isEqualTo("legacy-mgf1-sha1".getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void asymmetricConfigRoutesConfiguredProviderAndRejectsInvalidProviderWithoutInit() {
+        RecordingRsaProvider.INVOKED.set(false);
+        SimpleAsymmetricConfig providerConfig = config(keys2048, false, false, false, 0);
+        providerConfig.setProviderClassName(RecordingRsaProvider.class.getName());
+        SimpleAsymmetricByteEncryptor encryptor = new SimpleAsymmetricByteEncryptor(providerConfig);
+
+        assertThatThrownBy(() -> encryptor.encrypt("hello".getBytes(StandardCharsets.UTF_8)))
+                .isInstanceOf(InvalidKeySpecException.class)
+                .hasMessageContaining("recording-rsa-provider-invoked");
+        assertThat(RecordingRsaProvider.INVOKED.get()).isTrue();
+
+        BadProviderCanary.INITIALIZED.set(false);
+        SimpleAsymmetricConfig badProvider = new SimpleAsymmetricConfig();
+        badProvider.setProviderClassName(BadProviderCanary.class.getName());
+        assertThatThrownBy(badProvider::getActualProvider).isInstanceOf(IllegalArgumentException.class);
+        assertThat(BadProviderCanary.INITIALIZED.get()).isFalse();
+    }
+
+    public static final class RecordingRsaProvider extends Provider {
+        static final AtomicBoolean INVOKED = new AtomicBoolean(false);
+
+        public RecordingRsaProvider() {
+            super("RecordingRsaProvider", "1.0", "Verifies RSA KeyFactory provider routing");
+            putService(new Service(this, "KeyFactory", "RSA",
+                    RecordingRsaKeyFactorySpi.class.getName(), null, null) {
+                @Override
+                public Object newInstance(Object constructorParameter) {
+                    return new RecordingRsaKeyFactorySpi();
+                }
+            });
+        }
+    }
+
+    public static final class RecordingRsaKeyFactorySpi extends KeyFactorySpi {
+        @Override
+        protected PublicKey engineGeneratePublic(KeySpec keySpec) throws InvalidKeySpecException {
+            RecordingRsaProvider.INVOKED.set(true);
+            throw new InvalidKeySpecException("recording-rsa-provider-invoked");
+        }
+
+        @Override
+        protected PrivateKey engineGeneratePrivate(KeySpec keySpec) throws InvalidKeySpecException {
+            RecordingRsaProvider.INVOKED.set(true);
+            throw new InvalidKeySpecException("recording-rsa-provider-invoked");
+        }
+
+        @Override
+        protected <T extends KeySpec> T engineGetKeySpec(java.security.Key key, Class<T> keySpec) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        protected java.security.Key engineTranslateKey(java.security.Key key) {
+            throw new UnsupportedOperationException();
+        }
+    }
+
+    static final class BadProviderCanary {
+        static final AtomicBoolean INITIALIZED = new AtomicBoolean(false);
+        static {
+            INITIALIZED.set(true);
+        }
     }
 
     private static SimpleAsymmetricConfig config(KeyPair pair, boolean hybrid, boolean strictHybrid, boolean authenticated, int minKeyBits) {

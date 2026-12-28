@@ -388,7 +388,7 @@ non-colliding custom delimiters or the Base64 plaintext marker as documented abo
 
 ## Troubleshooting
 
-### `Error Decrypting: could not decrypt '...'`
+### `Error Decrypting: could not decrypt value. Check ...`
 The value was encrypted with different settings than the ones the goal is running with. Check the password first, then
 `jasypt.encryptor.algorithm`, `iv-generator-classname`, `key-obtention-iterations` and the other `jasypt.encryptor.*`
 settings, including the ones in your `application.properties` and in the active profile. `decrypt` tries every

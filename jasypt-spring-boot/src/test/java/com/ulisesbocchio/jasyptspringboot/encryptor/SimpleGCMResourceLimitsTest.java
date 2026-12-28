@@ -5,11 +5,17 @@ import org.junit.jupiter.api.Test;
 
 import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
+import javax.crypto.SecretKeyFactorySpi;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.security.NoSuchProviderException;
+import java.security.InvalidKeyException;
+import java.security.Provider;
+import java.security.spec.InvalidKeySpecException;
+import java.security.spec.KeySpec;
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -34,13 +40,37 @@ class SimpleGCMResourceLimitsTest {
     }
 
     @Test
-    void enforcesConfiguredLimitBeforeDerivingEvenOnCacheHit() {
+    void enforcesConfiguredLimitBeforeDerivingEvenOnCacheHit() throws Exception {
         SimpleGCMByteEncryptor writer = new SimpleGCMByteEncryptor(config(4, 4));
         byte[] ciphertext = writer.encrypt(MESSAGE);
+
+        // Uncached rejection
         SimpleGCMByteEncryptor limited = new SimpleGCMByteEncryptor(config(1, 3));
         EncryptionOperationNotPossibleException failure = assertThrows(EncryptionOperationNotPossibleException.class,
                 () -> limited.decrypt(ciphertext));
         assertTrue(failure.getMessage().contains("exceeds the configured maximum"));
+
+        // Seed the derived-key cache with the exact same (salt, 4) entry via the legacy path,
+        // then verify header-bearing ciphertext still enforces the configured iteration ceiling.
+        byte[] headerSalt = Arrays.copyOfRange(ciphertext, 8, 24);
+        SimpleGCMConfig seededConfig = config(1, 3);
+        seededConfig.setLegacyDecryption(true);
+        seededConfig.setLegacySecretKeyIterations(4);
+        seededConfig.setSecretKeySalt(Base64.getEncoder().encodeToString(headerSalt));
+        byte[] legacyIv = new byte[12];
+        legacyIv[0] = 7;
+        SecretKey key = SimpleGCMByteEncryptor.getAESKeyFromPassword(
+                seededConfig.getSecretKeyPasswordChars(), headerSalt, 4, seededConfig.getSecretKeyAlgorithm());
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(128, legacyIv));
+        byte[] legacyBody = cipher.doFinal(MESSAGE);
+        byte[] legacyCiphertext = ByteBuffer.allocate(legacyIv.length + legacyBody.length).put(legacyIv).put(legacyBody).array();
+
+        SimpleGCMByteEncryptor cachedLimited = new SimpleGCMByteEncryptor(seededConfig);
+        assertArrayEquals(MESSAGE, cachedLimited.decrypt(legacyCiphertext));
+        EncryptionOperationNotPossibleException cachedFailure = assertThrows(EncryptionOperationNotPossibleException.class,
+                () -> cachedLimited.decrypt(ciphertext));
+        assertTrue(cachedFailure.getMessage().contains("exceeds the configured maximum"));
 
         assertArrayEquals(MESSAGE, new SimpleGCMByteEncryptor(config(1, 4)).decrypt(ciphertext));
         assertArrayEquals(MESSAGE, new SimpleGCMByteEncryptor(config(3, 3)).decrypt(
@@ -182,11 +212,48 @@ class SimpleGCMResourceLimitsTest {
     }
 
     @Test
-    void passwordDerivationHonorsConfiguredProviderName() {
+    void passwordDerivationHonorsConfiguredProvider() {
+        RecordingKeyFactoryProvider.INVOKED.set(false);
         SimpleGCMConfig config = config(1, 10);
-        config.setProviderName("nonexistent-provider-for-pbkdf2");
+        config.setProviderClassName(RecordingKeyFactoryProvider.class.getName());
         SimpleGCMByteEncryptor encryptor = new SimpleGCMByteEncryptor(config);
-        assertThrows(NoSuchProviderException.class, () -> encryptor.encrypt(MESSAGE));
+
+        InvalidKeySpecException failure = assertThrows(InvalidKeySpecException.class, () -> encryptor.encrypt(MESSAGE));
+        assertTrue(RecordingKeyFactoryProvider.INVOKED.get());
+        assertEquals("recording-kdf-provider-invoked", failure.getMessage());
+    }
+
+    public static final class RecordingKeyFactoryProvider extends Provider {
+        static final AtomicBoolean INVOKED = new AtomicBoolean(false);
+
+        public RecordingKeyFactoryProvider() {
+            super("RecordingKdfProvider", "1.0", "Verifies SecretKeyFactory provider routing");
+            putService(new Service(this, "SecretKeyFactory", "PBKDF2WithHmacSHA256",
+                    RecordingSecretKeyFactorySpi.class.getName(), null, null) {
+                @Override
+                public Object newInstance(Object constructorParameter) {
+                    return new RecordingSecretKeyFactorySpi();
+                }
+            });
+        }
+    }
+
+    public static final class RecordingSecretKeyFactorySpi extends SecretKeyFactorySpi {
+        @Override
+        protected SecretKey engineGenerateSecret(KeySpec keySpec) throws InvalidKeySpecException {
+            RecordingKeyFactoryProvider.INVOKED.set(true);
+            throw new InvalidKeySpecException("recording-kdf-provider-invoked");
+        }
+
+        @Override
+        protected KeySpec engineGetKeySpec(SecretKey key, Class<?> keySpec) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        protected SecretKey engineTranslateKey(SecretKey key) throws InvalidKeyException {
+            throw new InvalidKeyException();
+        }
     }
 
     @Test

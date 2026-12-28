@@ -22,7 +22,10 @@ public class SimpleGCMStringEncryptor extends ByteEncryptorStringEncryptorDelega
      * <p>Deprecated constructor retained for binary compatibility.</p>
      *
      * @param delegate a {@link com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricByteEncryptor} object
-     * @deprecated use {@link #SimpleGCMStringEncryptor(SimpleGCMByteEncryptor)} instead
+     * @deprecated for asymmetric encryption, use
+     * {@link SimpleAsymmetricStringEncryptor#SimpleAsymmetricStringEncryptor(SimpleAsymmetricByteEncryptor)} to
+     * preserve compatibility with existing asymmetric ciphertext; for AES-GCM encryption, use
+     * {@link #SimpleGCMStringEncryptor(SimpleGCMByteEncryptor)} instead
      */
     @Deprecated
     public SimpleGCMStringEncryptor(SimpleAsymmetricByteEncryptor delegate) {

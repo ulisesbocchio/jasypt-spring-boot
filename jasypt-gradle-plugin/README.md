@@ -59,11 +59,11 @@ Run the file operations with:
 
 The default file is `src/main/resources/application.properties` and (starting in `6.1.4`) the default `config` location
 is `optional:file:<projectDir>/src/main/resources/` (resolved per subproject). File-mutating tasks (`jasyptEncrypt`,
-`jasyptReencrypt`, `jasyptUpgrade`) write only when the content changes via a sibling temporary file, enforcing strict
-charset encoding, refusing symbolic-link targets, and making a best-effort atomic replace (falling back to a non-atomic
-move if unsupported by the filesystem) and best-effort POSIX permission preservation; `jasyptDecrypt` prints the result
-without modifying the file. Value tasks (`jasyptEncryptValue`, `jasyptDecryptValue`) use the `value` extension property
-and (starting in `6.1.4`) do not require `application.properties` to exist.
+`jasyptReencrypt`, `jasyptUpgrade`) write only when the content changes; starting in `6.1.4`, they write via a sibling
+temporary file, enforce strict charset encoding, refuse symbolic-link targets, and make a best-effort atomic replace
+(falling back to a non-atomic move if unsupported by the filesystem) and best-effort POSIX permission preservation.
+`jasyptDecrypt` prints the result without modifying the file. Value tasks (`jasyptEncryptValue`, `jasyptDecryptValue`)
+use the `value` extension property and (starting in `6.1.4`) do not require `application.properties` to exist.
 
 `jasyptEncrypt` encrypts `DEC(...)` values without re-encrypting existing `ENC(...)` values. Ensure the selected
 password and settings match the existing ciphertext and the receiving application, or the file may require different

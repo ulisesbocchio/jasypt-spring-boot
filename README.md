@@ -1004,8 +1004,9 @@ The following are the configuration properties you can use to config asymmetric 
   You should either use `private-key-string` or `private-key-location`, the String format takes precedence if set.
   To specify a private key in DER format with `private-key-string`, please encode the key bytes to `base64`.
   Starting in `6.1.4`, `private-key-location` and `public-key-location` accept local `classpath:` and `file:` Spring
-  resource locations (filesystem keys require the `file:` prefix, as bare paths resolve on the classpath) and reject
-  remote or nested URL schemes such as `http:`, `https:`, `ftp:`, and `jar:`.
+  resource locations (filesystem keys require `file:/path`, `file:///path`, or `file:relative/path`, as bare paths
+  resolve on the classpath) and reject remote/nested URL schemes (`http:`, `https:`, `ftp:`, `jar:`) as well as
+  remote-host `file://host/...` URLs.
   The private key is enough to decrypt; the public key properties are only needed to encrypt, for instance with the
   [Maven Plugin](#maven-plugin). Spring Boot's relaxed binding also accepts the camel case form of these names
   (`privateKeyString`), which the samples below use.
@@ -1143,7 +1144,7 @@ The `SimpleGCMByteEncryptor` uses an `IvGenerator` to encrypt properties. You ca
 `SecureRandomIvGenerator`.
 ### Using a key
 When using a key via `jasypt.encryptor.gcm-secret-key-string` or `jasypt.encryptor.gcm-secret-key-location`, make sure you encode your key in base64.
-The base64 string value could set to `jasypt.encryptor.gcm-secret-key-string`, or just can save it in a file and use a spring resource locator to that file in property `jasypt.encryptor.gcm-secret-key-location` (starting in `6.1.4`, `classpath:` and `file:` are supported — filesystem keys require the `file:` prefix because bare paths resolve on the classpath — while remote or nested URL schemes such as `http:`, `https:`, `ftp:`, and `jar:` are rejected). For instance:
+The base64 string value could set to `jasypt.encryptor.gcm-secret-key-string`, or just can save it in a file and use a spring resource locator to that file in property `jasypt.encryptor.gcm-secret-key-location` (starting in `6.1.4`, local `classpath:` and `file:` locations are supported — filesystem keys require `file:/path`, `file:///path`, or `file:relative/path` because bare paths resolve on the classpath — while remote/nested URL schemes such as `http:`, `https:`, `ftp:`, and `jar:` and remote-host `file://host/...` URLs are rejected). For instance:
 ```properties
 jasypt.encryptor.gcm-secret-key-string=PNG5egJcwiBrd+E8go1tb9PdPvuRSmLSV3jjXBmWlIU=
 #OR
@@ -1199,8 +1200,10 @@ not one per value. Configure `gcm-secret-key-salt` with random bytes of your own
 to share one salt no matter when they were encrypted.
 * Starting in `6.1.4`, to guard against untrusted ciphertexts claiming an excessive PBKDF2 iteration count,
 `jasypt.encryptor.gcm-max-decryption-iterations` (default `1000000`) bounds the PBKDF2 iteration count before key
-derivation for both decryption and encryption (if `key-obtention-iterations` exceeds this limit, encryption fails before
-deriving a key). Raise this limit when intentionally reading or creating trusted values with a higher iteration count.
+derivation for both current-format decryption and encryption (if `key-obtention-iterations` exceeds this limit,
+encryption fails before deriving a key; it does not bound explicitly configured legacy key derivation under
+`gcm-legacy-decryption=true`). Raise this limit when intentionally reading or creating trusted values with a higher
+iteration count.
 
 Versions before 6.0.0 did not store the salt, used an all-zero salt when `gcm-secret-key-salt` was not set, and
 defaulted to 1000 iterations ([CVE-2026-9370](https://nvd.nist.gov/vuln/detail/CVE-2026-9370)). Values encrypted by them

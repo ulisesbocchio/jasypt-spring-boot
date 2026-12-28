@@ -70,11 +70,27 @@ jasypt:
     password: ${JASYPT_ENCRYPTOR_PASSWORD}
     algorithm: AES-256-GCM
     password-gcm-dual-read: true
-    # Retain any non-default legacy PBE settings (such as key-obtention-iterations=1000 or
-    # custom salt/IV generators) until all legacy PBE values have been rotated.
+    # If your old jasypt.encryptor.algorithm was not PBEWITHHMACSHA512ANDAES_256, copy it here
+    # before rollout so legacy values remain readable:
+    # password-gcm-legacy-algorithm: <your-previous-pbe-algorithm>
+    # Retain any non-default legacy PBE settings (such as key-obtention-iterations: 1000 for
+    # pre-6.0 values, or custom salt/IV generators) until all legacy PBE values are rotated.
 ```
 
-Once all readers have dual-read enabled, re-encrypt legacy PBE-only files in place with `mvn jasypt:upgrade -Djasypt.plugin.old.major-version=6 -Djasypt.plugin.path=file:src/main/resources/application.yml` (for files that already mix PBE and GCM values, migrate remaining PBE entries individually via `decrypt-value` / `encrypt-value`). When all secrets use `AES-256-GCM`, remove `password-gcm-dual-read` and any temporary legacy PBE settings.
+Once all readers have dual-read enabled, rotate legacy PBE-only files in place with `jasypt:reencrypt` so legacy settings stay on the old side and new GCM writes always use `600000` iterations (since each GCM ciphertext embeds its iteration count, writing GCM values under a temporary `key-obtention-iterations=1000` permanently embeds `1000` iterations and requires re-encrypting those GCM values later; see [Dual-Read Zero-Downtime Migration](encryption-modes.md#dual-read-zero-downtime-migration-from-pbe-cbc)):
+
+```bash
+mvn jasypt:reencrypt \
+  -Djasypt.plugin.path=file:src/main/resources/application.yml \
+  -Djasypt.plugin.old.password="the password" \
+  -Djasypt.plugin.old.algorithm=PBEWITHHMACSHA512ANDAES_256 \
+  -Djasypt.plugin.old.key-obtention-iterations=1000 \
+  -Djasypt.encryptor.password="the password" \
+  -Djasypt.encryptor.algorithm=AES-256-GCM \
+  -Djasypt.encryptor.key-obtention-iterations=600000
+```
+
+For files that already use 6.x PBE defaults, `mvn jasypt:upgrade -Djasypt.plugin.old.major-version=6 -Djasypt.plugin.path=file:src/main/resources/application.yml` rotates in one command. For files that already mix PBE and GCM values, migrate remaining PBE entries individually via `decrypt-value` / `encrypt-value` (passing `-Djasypt.encryptor.key-obtention-iterations=600000` on the `encrypt-value` call). If any GCM values were already written with a temporary lower iteration count, decrypt and re-encrypt them with `600000` iterations (removing the property alone only affects future writes). When all secrets use `AES-256-GCM` at the intended iteration count, remove `password-gcm-dual-read`, `password-gcm-legacy-algorithm`, and any temporary legacy PBE settings.
 
 ### 4. Replace Legacy `org.jasypt.*` Generator Class Names
 
@@ -133,6 +149,8 @@ Key things to know when running `jasypt:upgrade`:
 ```bash
 # Password-based (PBE) single-value migration
 mvn jasypt:decrypt-value -Djasypt.encryptor.password="the password" -Djasypt.encryptor.key-obtention-iterations=1000 -Djasypt.plugin.value="ENC(...)"
+# Default algorithm (PBEWITHHMACSHA512ANDAES_256): 210000 iterations.
+# For PBEWITHHMACSHA256ANDAES_256 or another non-SHA-512 algorithm, use 600000 iterations.
 mvn jasypt:encrypt-value -Djasypt.encryptor.password="the password" -Djasypt.encryptor.key-obtention-iterations=210000 -Djasypt.plugin.value="DEC(the decrypted value)"
 
 # Password-mode AES-GCM single-value migration (do not set jasypt.encryptor.password, which takes precedence)

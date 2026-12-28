@@ -126,7 +126,7 @@ JASYPT_ENCRYPTOR_PASSWORD="my-password" java -jar jasypt-cli-6.2.0-exec.jar encr
   --password-env JASYPT_ENCRYPTOR_PASSWORD --value "my-secret"
 
 # Gradle
-./gradlew jasyptEncryptValue -PjasyptValue="my-secret"
+JASYPT_ENCRYPTOR_PASSWORD="my-password" ./gradlew jasyptEncryptValue -PjasyptValue="my-secret"
 ```
 
 ### Rotate Keys or Settings (`reencrypt`)

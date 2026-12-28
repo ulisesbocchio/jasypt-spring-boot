@@ -190,6 +190,30 @@ class EncryptorConfigBindingTest {
         }
     }
 
+    // #484 wiring: plain property reads during startup must not freeze the default
+    // detector/filter before a late source publishes custom prefix/suffix settings.
+    @Test
+    void lateDetectorSettingsAfterStartupReads(@TempDir Path dir) throws IOException {
+        String cipher = encryptedHello().substring("ENC(".length(), encryptedHello().length() - 1);
+        Files.writeString(dir.resolve("application.yml"), "some:\n  prop: SECRET[" + cipher + "]\n");
+        context = builder(LateDetectorConfig.class, dir).run();
+        assertThat(context.getEnvironment().getProperty("some.prop")).isEqualTo("hello");
+    }
+
+    @Configuration
+    @EnableAutoConfiguration
+    static class LateDetectorConfig {
+        @Bean
+        SmartInitializingSingleton lateDetectorSource(ConfigurableEnvironment environment) {
+            return () -> environment.getPropertySources().addFirst(new MapPropertySource(
+                    "lateConfigCenter",
+                    Map.of("jasypt.encryptor.password", PASSWORD,
+                            "jasypt.encryptor.algorithm", ALGORITHM,
+                            "jasypt.encryptor.property.prefix", "SECRET[",
+                            "jasypt.encryptor.property.suffix", "]")));
+        }
+    }
+
     @Configuration
     @EnableAutoConfiguration
     static class CustomEagerConfig {

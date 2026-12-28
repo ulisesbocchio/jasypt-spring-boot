@@ -11,6 +11,7 @@ import org.jasypt.encryption.StringEncryptor;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
+import org.springframework.core.env.CompositePropertySource;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.PropertySource;
 import org.springframework.core.env.StandardEnvironment;
@@ -103,5 +104,63 @@ class EncryptorConfigBindingTest {
         assertThat(detector.unwrapEncryptedValue("SECRET[abc]")).isEqualTo("abc");
         assertThat(filter.shouldInclude(new MapPropertySource("s", Map.of()), "excluded.prop")).isFalse();
         assertThat(filter.shouldInclude(new MapPropertySource("s", Map.of()), "included.prop")).isTrue();
+    }
+
+    // #484 wiring: detector/filter beans from EncryptablePropertyResolverConfiguration
+    // must not lock in defaults on an early plain property read; a late source with
+    // custom prefix/suffix and filter exclusions still takes effect.
+    @Test
+    void wiringLateDetectorAndFilterAfterPlainRead() {
+        StandardEnvironment environment = new StandardEnvironment();
+        DefaultListableBeanFactory beanFactory = new DefaultListableBeanFactory();
+        EncryptablePropertyResolverConfiguration config = new EncryptablePropertyResolverConfiguration();
+        var detector = config.encryptablePropertyDetector(environment, beanFactory);
+        var filter = config.encryptablePropertyFilter(environment, beanFactory);
+
+        // Plain reads before the late source arrives (startup logging/spring.* lookups).
+        assertThat(detector.isEncrypted("plain-value")).isFalse();
+        assertThat(filter.shouldInclude(new MapPropertySource("s", Map.of()), "excluded.prop")).isTrue();
+
+        environment.getPropertySources().addFirst(new MapPropertySource("lateConfigCenter", Map.of(
+                "jasypt.encryptor.property.prefix", "SECRET[",
+                "jasypt.encryptor.property.suffix", "]",
+                "jasypt.encryptor.property.filter.exclude-names[0]", "^excluded\\..*")));
+
+        assertThat(detector.isEncrypted("SECRET[abc]")).isTrue();
+        assertThat(detector.unwrapEncryptedValue("SECRET[abc]")).isEqualTo("abc");
+        assertThat(filter.shouldInclude(new MapPropertySource("s", Map.of()), "excluded.prop")).isFalse();
+    }
+
+    // #485 defense-in-depth: wrapped children nested inside an unwrapped composite
+    // (including a self-referencing composite) must not decrypt during binding.
+    @Test
+    void bindConfigPropsUnwrapsNestedCompositeChildren() {
+        AtomicBoolean resolverCalled = new AtomicBoolean(false);
+        EncryptablePropertySourceConverter converter = new EncryptablePropertySourceConverter(
+                InterceptionMode.WRAPPER,
+                Collections.emptyList(),
+                value -> {
+                    resolverCalled.set(true);
+                    return value;
+                },
+                (source, name) -> true
+        );
+        CompositePropertySource inner = new CompositePropertySource("inner");
+        inner.addPropertySource(converter.makeEncryptable(new MapPropertySource("wrappedChild", Map.of(
+                "jasypt.encryptor.password", "synthetic-secret",
+                "center.secret", "ENC(synthetic-ciphertext)"))));
+        CompositePropertySource outer = new CompositePropertySource("outer");
+        outer.addPropertySource(inner);
+        outer.addPropertySource(outer);
+
+        StandardEnvironment environment = new StandardEnvironment();
+        environment.getPropertySources().addFirst(outer);
+        ConfigurationPropertySources.attach(environment);
+
+        JasyptEncryptorConfigurationProperties bound =
+                JasyptEncryptorConfigurationProperties.bindConfigProps(environment);
+
+        assertThat(resolverCalled).isFalse();
+        assertThat(bound.getPassword()).isEqualTo("synthetic-secret");
     }
 }

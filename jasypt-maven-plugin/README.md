@@ -24,7 +24,7 @@ Add the plugin to your `pom.xml`:
     <plugin>
       <groupId>com.github.ulisesbocchio</groupId>
       <artifactId>jasypt-maven-plugin</artifactId>
-      <version>6.1.4</version>
+      <version>6.2.0</version>
     </plugin>
   </plugins>
 </build>
@@ -39,15 +39,15 @@ the repository with:
 mvn -pl jasypt-cli -am package
 ```
 
-Then run the same file and value operations without a Maven project. These examples use the 6.1.4 release.
+Then run the same file and value operations without a Maven project. These examples use the 6.2.0 release.
 Before modifying a file, check that your installed CLI's `--help` lists `--password-env`:
 
 ```bash
-java -jar jasypt-cli-6.1.4-exec.jar --help
-java -jar jasypt-cli-6.1.4-exec.jar encrypt \
+java -jar jasypt-cli-6.2.0-exec.jar --help
+java -jar jasypt-cli-6.2.0-exec.jar encrypt \
   --file ./config/application.properties \
   --password-env JASYPT_ENCRYPTOR_PASSWORD
-java -jar jasypt-cli-6.1.4-exec.jar decrypt-value \
+java -jar jasypt-cli-6.2.0-exec.jar decrypt-value \
   --password-env JASYPT_ENCRYPTOR_PASSWORD \
   --value "ENC(encrypted_value)"
 ```
@@ -112,7 +112,7 @@ not have to exist.
 
 The defaults are those of jasypt-spring-boot 6.0.0. To read values written with 5.0.x defaults, use the `upgrade`
 goal's `jasypt.plugin.old.major-version=5` setting. All properties are listed in the
-[Configuration properties reference](../README.md#configuration-properties-reference) of the main README.
+[Configuration properties reference](../docs/configuration-reference.md).
 
 ### Asymmetric Encryption Properties
 
@@ -280,7 +280,7 @@ mvn jasypt:upgrade -Djasypt.encryptor.password="mypassword"
   asymmetric settings (OAEP + authenticated hybrid), `5`, `4` or `3` (the default is `5`) for values encrypted with the
   key derivation defaults of versions before 6.0, `2` for values encrypted with the 2.x defaults
 
-See [Re-encrypt existing values](../README.md#re-encrypt-existing-values) for what the goal can and cannot convert.
+See [Re-encrypt existing values](../docs/migration.md#re-encrypt-existing-values) for what the goal can and cannot convert.
 
 ### load
 

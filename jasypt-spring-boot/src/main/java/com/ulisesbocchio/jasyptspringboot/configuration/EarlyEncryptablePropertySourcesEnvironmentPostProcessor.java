@@ -13,10 +13,12 @@ import org.springframework.boot.context.properties.bind.PropertySourcesPlacehold
 import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
 import org.springframework.boot.convert.ApplicationConversionService;
 import org.springframework.core.Ordered;
+import org.springframework.core.env.CompositePropertySource;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.MutablePropertySources;
 import org.springframework.core.env.PropertySource;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -42,7 +44,7 @@ public class EarlyEncryptablePropertySourcesEnvironmentPostProcessor implements 
             return;
         }
         Binder binder = unwrappedBinder(environment);
-        if (!binder.bind(EARLY_PROPERTY, Boolean.class).orElse(false)) {
+        if (!isEarlyEnabled(environment, binder)) {
             return;
         }
         InterceptionMode interceptionMode = binder.bind(PROXY_PROPERTY, Boolean.class).orElse(false)
@@ -56,10 +58,54 @@ public class EarlyEncryptablePropertySourcesEnvironmentPostProcessor implements 
                 .initializeBootstrap(environment);
     }
 
+    private static boolean isEarlyEnabled(ConfigurableEnvironment environment, Binder unwrappedBinder) {
+        if (hasPrewrappedEarlyProperty(environment)) {
+            return Binder.get(environment).bind(EARLY_PROPERTY, Boolean.class).orElse(false);
+        }
+        return unwrappedBinder.bind(EARLY_PROPERTY, Boolean.class).orElse(false);
+    }
+
+    private static boolean hasPrewrappedEarlyProperty(ConfigurableEnvironment environment) {
+        List<PropertySource<?>> prewrappedDelegates = new ArrayList<>();
+        Set<PropertySource<?>> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (PropertySource<?> source : environment.getPropertySources()) {
+            collectPrewrappedDelegates(source, false, prewrappedDelegates, visited);
+        }
+        if (prewrappedDelegates.isEmpty()) {
+            return false;
+        }
+        return new Binder(ConfigurationPropertySources.from(prewrappedDelegates))
+                .bind(EARLY_PROPERTY, String.class)
+                .isBound();
+    }
+
+    private static void collectPrewrappedDelegates(PropertySource<?> source, boolean insideEncryptable,
+                                                   List<PropertySource<?>> target, Set<PropertySource<?>> visited) {
+        if (source == null || !visited.add(source)) {
+            return;
+        }
+        if (source instanceof EncryptablePropertySource) {
+            PropertySource<?> unwrapped = unwrapSingle(source);
+            if (unwrapped != null && !(unwrapped instanceof EncryptablePropertySource)) {
+                collectPrewrappedDelegates(unwrapped, true, target, visited);
+            }
+            return;
+        }
+        if (source instanceof CompositePropertySource) {
+            for (PropertySource<?> child : ((CompositePropertySource) source).getPropertySources()) {
+                collectPrewrappedDelegates(child, insideEncryptable, target, visited);
+            }
+            return;
+        }
+        if (insideEncryptable && !CONFIGURATION_PROPERTIES_CLASS.equals(source.getClass().getName())) {
+            target.add(source);
+        }
+    }
+
     private static Binder unwrappedBinder(ConfigurableEnvironment environment) {
         MutablePropertySources sources = new MutablePropertySources();
         for (PropertySource<?> source : environment.getPropertySources()) {
-            PropertySource<?> original = unwrap(source);
+            PropertySource<?> original = unwrapRecursively(source, Collections.newSetFromMap(new IdentityHashMap<>()));
             if (original != null && !(original instanceof EncryptablePropertySource)
                     && !CONFIGURATION_PROPERTIES_CLASS.equals(original.getClass().getName())) {
                 sources.addLast(original);
@@ -70,7 +116,29 @@ public class EarlyEncryptablePropertySourcesEnvironmentPostProcessor implements 
                 ApplicationConversionService.getSharedInstance());
     }
 
-    private static PropertySource<?> unwrap(PropertySource<?> source) {
+    private static PropertySource<?> unwrapRecursively(PropertySource<?> source, Set<PropertySource<?>> visited) {
+        PropertySource<?> current = unwrapSingle(source);
+        if (current == null || current instanceof EncryptablePropertySource) {
+            return null;
+        }
+        if (!(current instanceof CompositePropertySource)) {
+            return current;
+        }
+        if (!visited.add(current)) {
+            return null;
+        }
+        CompositePropertySource originalComposite = (CompositePropertySource) current;
+        CompositePropertySource copy = new CompositePropertySource(originalComposite.getName());
+        for (PropertySource<?> child : originalComposite.getPropertySources()) {
+            PropertySource<?> unwrappedChild = unwrapRecursively(child, visited);
+            if (unwrappedChild != null && !CONFIGURATION_PROPERTIES_CLASS.equals(unwrappedChild.getClass().getName())) {
+                copy.addPropertySource(unwrappedChild);
+            }
+        }
+        return copy;
+    }
+
+    private static PropertySource<?> unwrapSingle(PropertySource<?> source) {
         PropertySource<?> current = source;
         Set<PropertySource<?>> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         while (current instanceof EncryptablePropertySource && seen.add(current)) {

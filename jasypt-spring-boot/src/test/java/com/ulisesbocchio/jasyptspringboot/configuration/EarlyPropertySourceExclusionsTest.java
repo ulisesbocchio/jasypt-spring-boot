@@ -7,6 +7,7 @@ import com.ulisesbocchio.jasyptspringboot.environment.StandardEncryptableEnviron
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
+import org.springframework.core.env.CompositePropertySource;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.PropertySource;
 import org.springframework.core.env.StandardEnvironment;
@@ -133,6 +134,59 @@ class EarlyPropertySourceExclusionsTest {
 
         assertThat(environment.getPropertySources().get("excluded")).isSameAs(excluded);
         assertThat(environment.getPropertySources().get("wrapped-settings")).isSameAs(settings);
+    }
+
+    @Test
+    void unwrapsNestedEncryptableChildrenInsideCompositePropertySourceWithoutInvokingResolvers() {
+        StandardEnvironment environment = new StandardEnvironment();
+        ExcludedSource excluded = new ExcludedSource("excluded", Map.of("value", "ENC(not-ciphertext)"));
+        IncludedSource included = new IncludedSource("included", Map.of("value", "plain"));
+        PropertySource<?> wrappedChild = new EncryptablePropertySourceConverter(InterceptionMode.WRAPPER, List.of(),
+                value -> { throw new AssertionError("nested child resolver must not be invoked"); }, (source, name) -> true)
+                .makeEncryptable(new MapPropertySource("wrapped-child", Map.of(
+                        "jasypt.encryptor.skip-property-sources", ExcludedSource.class.getName())));
+        CompositePropertySource composite = new CompositePropertySource("composite-settings");
+        composite.addPropertySource(wrappedChild);
+
+        environment.getPropertySources().addFirst(included);
+        environment.getPropertySources().addFirst(excluded);
+        environment.getPropertySources().addFirst(composite);
+        environment.getPropertySources().addFirst(new MapPropertySource("early", Map.of("jasypt.encryptor.early", true)));
+
+        new EarlyEncryptablePropertySourcesEnvironmentPostProcessor().postProcessEnvironment(environment, null);
+
+        assertThat(environment.getPropertySources().get("excluded")).isSameAs(excluded);
+        assertThat(environment.getPropertySources().get("included")).isInstanceOf(EncryptablePropertySource.class);
+        assertThat(composite.getPropertySources()).containsExactly(wrappedChild);
+    }
+
+    @Test
+    void preservesEncryptedOrResolverExposedEarlyFlagInPreWrappedSources() {
+        StandardEnvironment encryptedFlagEnv = new StandardEnvironment();
+        IncludedSource included = new IncludedSource("included", Map.of("value", "plain"));
+        PropertySource<?> prewrappedEncrypted = new EncryptablePropertySourceConverter(InterceptionMode.WRAPPER, List.of(),
+                value -> "ENC(true-cipher)".equals(value) ? "true" : value, (source, name) -> true)
+                .makeEncryptable(new MapPropertySource("prewrapped-early", Map.of(
+                        "jasypt.encryptor.early", "ENC(true-cipher)")));
+        encryptedFlagEnv.getPropertySources().addFirst(included);
+        encryptedFlagEnv.getPropertySources().addFirst(prewrappedEncrypted);
+
+        new EarlyEncryptablePropertySourcesEnvironmentPostProcessor().postProcessEnvironment(encryptedFlagEnv, null);
+
+        assertThat(encryptedFlagEnv.getPropertySources().get("included")).isInstanceOf(EncryptablePropertySource.class);
+
+        StandardEnvironment overrideFlagEnv = new StandardEnvironment();
+        IncludedSource included2 = new IncludedSource("included", Map.of("value", "plain"));
+        PropertySource<?> prewrappedOverride = new EncryptablePropertySourceConverter(InterceptionMode.WRAPPER, List.of(),
+                value -> "false".equals(value) ? "true" : value, (source, name) -> true)
+                .makeEncryptable(new MapPropertySource("prewrapped-override", Map.of(
+                        "jasypt.encryptor.early", "false")));
+        overrideFlagEnv.getPropertySources().addFirst(included2);
+        overrideFlagEnv.getPropertySources().addFirst(prewrappedOverride);
+
+        new EarlyEncryptablePropertySourcesEnvironmentPostProcessor().postProcessEnvironment(overrideFlagEnv, null);
+
+        assertThat(overrideFlagEnv.getPropertySources().get("included")).isInstanceOf(EncryptablePropertySource.class);
     }
 
     @Test

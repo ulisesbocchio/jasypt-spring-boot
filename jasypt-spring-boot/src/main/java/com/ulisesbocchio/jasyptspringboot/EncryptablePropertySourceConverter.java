@@ -92,7 +92,12 @@ public class EncryptablePropertySourceConverter {
     @SuppressWarnings("unchecked")
     public static Class<PropertySource<?>> getPropertiesClass(String className) {
         try {
-            Class<?> clazz = Class.forName(className);
+            Class<?> clazz;
+            try {
+                clazz = Class.forName(className, false, org.springframework.util.ClassUtils.getDefaultClassLoader());
+            } catch (ClassNotFoundException e) {
+                clazz = Class.forName(className, false, EncryptablePropertySourceConverter.class.getClassLoader());
+            }
             if (PropertySource.class.isAssignableFrom(clazz)) {
                 return (Class<PropertySource<?>>) clazz;
             }

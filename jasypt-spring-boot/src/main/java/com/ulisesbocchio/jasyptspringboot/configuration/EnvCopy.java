@@ -6,7 +6,9 @@ import com.ulisesbocchio.jasyptspringboot.util.ClassUtils;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySource;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.core.env.MutablePropertySources;
 import org.springframework.core.env.PropertySource;
+import org.springframework.core.env.PropertySources;
 import org.springframework.core.env.StandardEnvironment;
 
 import java.util.Optional;
@@ -26,17 +28,30 @@ public class EnvCopy {
      * @param environment a {@link org.springframework.core.env.ConfigurableEnvironment} object
      */
     public EnvCopy(final ConfigurableEnvironment environment) {
-        copy = new StandardEnvironment();
-        Optional
-                .ofNullable(environment instanceof EncryptableEnvironment ? ((EncryptableEnvironment) environment).getOriginalPropertySources() : environment.getPropertySources())
-                .ifPresent(sources -> sources.forEach(this::addLast));
+        copy = new StandardEnvironment() {
+            @Override
+            protected void customizePropertySources(MutablePropertySources propertySources) {
+                // Only mirror sources actually present in the supplied environment.
+            }
+        };
+        PropertySources sources = environment.getPropertySources();
+        if (sources == null && environment instanceof EncryptableEnvironment) {
+            sources = ((EncryptableEnvironment) environment).getOriginalPropertySources();
+        }
+        Optional.ofNullable(sources).ifPresent(s -> s.forEach(this::addLast));
     }
 
     @SuppressWarnings({"rawtypes"})
     private PropertySource<?> getOriginal(PropertySource<?> propertySource) {
-        return propertySource instanceof EncryptablePropertySource
-                ? ((EncryptablePropertySource) propertySource).getDelegate()
-                : propertySource;
+        PropertySource<?> current = propertySource;
+        while (current instanceof EncryptablePropertySource) {
+            PropertySource<?> delegate = ((EncryptablePropertySource) current).getDelegate();
+            if (delegate == null || delegate == current) {
+                break;
+            }
+            current = delegate;
+        }
+        return current;
     }
 
     /**
@@ -97,6 +112,55 @@ public class EnvCopy {
         if (isAllowed(propertySource)) {
             final PropertySource<?> original = getOriginal(propertySource);
             copy.getPropertySources().addAfter(relativePropertySourceName, original);
+        }
+    }
+
+    /**
+     * Inserts {@code propertySource} at the position matching {@code liveSources} when
+     * {@code relativePropertySourceName} is excluded from this copy (for example {@code configurationProperties}).
+     *
+     * @param liveSources the authoritative property sources after the mutation
+     * @param relativePropertySourceName the relative source name passed by the caller
+     * @param propertySource the added property source
+     * @param before whether the caller invoked {@code addBefore} ({@code true}) or {@code addAfter} ({@code false})
+     */
+    public void addRelative(PropertySources liveSources, String relativePropertySourceName, PropertySource<?> propertySource, boolean before) {
+        if (!isAllowed(propertySource)) {
+            return;
+        }
+        final PropertySource<?> original = getOriginal(propertySource);
+        if (copy.getPropertySources().contains(relativePropertySourceName)) {
+            if (before) {
+                copy.getPropertySources().addBefore(relativePropertySourceName, original);
+            } else {
+                copy.getPropertySources().addAfter(relativePropertySourceName, original);
+            }
+            return;
+        }
+        String previousAllowed = null;
+        String nextAllowed = null;
+        boolean seenInserted = false;
+        for (PropertySource<?> ps : liveSources) {
+            if (ps.getName().equals(original.getName())) {
+                seenInserted = true;
+                continue;
+            }
+            if (!copy.getPropertySources().contains(ps.getName())) {
+                continue;
+            }
+            if (!seenInserted) {
+                previousAllowed = ps.getName();
+            } else {
+                nextAllowed = ps.getName();
+                break;
+            }
+        }
+        if (nextAllowed != null) {
+            copy.getPropertySources().addBefore(nextAllowed, original);
+        } else if (previousAllowed != null) {
+            copy.getPropertySources().addAfter(previousAllowed, original);
+        } else {
+            copy.getPropertySources().addLast(original);
         }
     }
 

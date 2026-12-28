@@ -192,13 +192,14 @@ jobs:
             git fetch origin "refs/tags/${TAG}:refs/tags/${TAG}"
             git checkout --force "refs/tags/${TAG}"
             CHECKOUT_DIR="."
-            gh release download "$TAG" --pattern "$JAR_NAME" --pattern "${JAR_NAME}.sha256" --dir "$ASSETS_DIR" 2>/dev/null || true
-            if [ -f "$ASSETS_DIR/$JAR_NAME" ]; then
+            if gh release download "$TAG" --pattern "$JAR_NAME" --dir "$ASSETS_DIR" && [ -f "$ASSETS_DIR/$JAR_NAME" ]; then
               echo "Reusing existing GitHub Release CLI JAR for $TAG."
-              if [ ! -f "$ASSETS_DIR/${JAR_NAME}.sha256" ]; then
+              if ! gh release download "$TAG" --pattern "${JAR_NAME}.sha256" --dir "$ASSETS_DIR" || [ ! -f "$ASSETS_DIR/${JAR_NAME}.sha256" ]; then
+                rm -f "$ASSETS_DIR/${JAR_NAME}.sha256"
                 (cd "$ASSETS_DIR" && sha256sum "$JAR_NAME" > "${JAR_NAME}.sha256")
               fi
             else
+              rm -f "$ASSETS_DIR/$JAR_NAME" "$ASSETS_DIR/${JAR_NAME}.sha256"
               mvn --batch-mode -ntp -pl jasypt-cli -am package -DskipTests -Dinvoker.skip=true
               cp "jasypt-cli/target/${JAR_NAME}" "$ASSETS_DIR/$JAR_NAME"
               (cd "$ASSETS_DIR" && sha256sum "$JAR_NAME" > "${JAR_NAME}.sha256")
@@ -281,8 +282,8 @@ jobs:
           if [ -f "$TAP_DIR/Formula/jasypt.rb" ]; then
             EXISTING_VER="$(sed -nE 's/^[[:space:]]*version[[:space:]]+"([^"]+)".*/\1/p' "$TAP_DIR/Formula/jasypt.rb" | head -n 1)"
             if [ -n "$EXISTING_VER" ] && [ "$EXISTING_VER" != "$VERSION" ]; then
-              HIGHER="$(printf '%s\n%s\n' "$EXISTING_VER" "$VERSION" | sort -V | tail -n 1)"
-              if [ "$HIGHER" = "$EXISTING_VER" ]; then
+              IS_NEWER="$(python3 -c 'import re, sys; key = lambda v: ([int(x) if x.isdigit() else 0 for x in re.split(r"[.]", v.partition("-")[0])], 1 if "-" not in v else 0, v.partition("-")[2].lower()); print("yes" if key(sys.argv[1]) > key(sys.argv[2]) else "no")' "$EXISTING_VER" "$VERSION")"
+              if [ "$IS_NEWER" = "yes" ]; then
                 echo "Tap already has newer version ${EXISTING_VER} (> ${VERSION}); skipping Homebrew formula downgrade."
                 exit 0
               fi

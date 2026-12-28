@@ -100,7 +100,8 @@ def collect_anchors(md_path: pathlib.Path) -> set[str]:
             anchors.add(m.group(1))
         m = re.match(r"^#{1,6}\s+(.+)$", line)
         if m:
-            base = github_slug(m.group(1))
+            raw_heading = re.sub(r"\s+#+\s*$", "", m.group(1).strip())
+            base = github_slug(raw_heading)
             candidate = base
             suffix = 1
             while candidate in assigned_headings:
@@ -178,21 +179,41 @@ def check_cli_flags_in_docs() -> list[str]:
                 line = line.strip()
                 if not line or line.startswith("#"):
                     continue
-                if re.search(r"(?:^|\s)(?:jasypt|java\s+-jar\s+\S*jasypt-cli\S*\.jar)\s+", line):
-                    if "install.sh" in line or "brew " in line:
+                if "jasypt" not in line or "install.sh" in line or "brew " in line:
+                    continue
+                try:
+                    lex = shlex.shlex(line, posix=True, punctuation_chars=";&|")
+                    lex.whitespace_split = True
+                    all_tokens = list(lex)
+                except ValueError:
+                    all_tokens = line.split()
+                segments: list[list[str]] = [[]]
+                for tok in all_tokens:
+                    if tok in ("|", "||", "&&", ";"):
+                        segments.append([])
+                    else:
+                        segments[-1].append(tok)
+                for seg in segments:
+                    idx = 0
+                    while idx < len(seg) and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", seg[idx]):
+                        idx += 1
+                    seg = seg[idx:]
+                    if not seg:
+                        continue
+                    arg_start = None
+                    if seg[0] == "jasypt" or seg[0].endswith("/jasypt"):
+                        arg_start = 1
+                    elif seg[0] == "java" and len(seg) >= 3 and seg[1] == "-jar" and "jasypt-cli" in seg[2] and seg[2].endswith(".jar"):
+                        arg_start = 3
+                    if arg_start is None:
                         continue
                     commands_checked += 1
-                    after_cmd = re.split(r"(?:jasypt-cli\S*\.jar|\bjasypt)\s+", line, maxsplit=1)[-1]
-                    try:
-                        tokens = shlex.split(after_cmd)
-                    except ValueError:
-                        tokens = after_cmd.split()
                     skip_next = False
-                    for tok in tokens:
+                    for tok in seg[arg_start:]:
                         if skip_next:
                             skip_next = False
                             continue
-                        if tok in ("|", "||", "&&", ";", ">", ">>", "<"):
+                        if tok.startswith(">") or tok.startswith("<"):
                             break
                         if tok.startswith("--") and len(tok) > 2:
                             flag_name = tok[2:].split("=", 1)[0]

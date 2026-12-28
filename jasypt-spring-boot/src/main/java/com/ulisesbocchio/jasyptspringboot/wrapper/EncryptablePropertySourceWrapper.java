@@ -33,6 +33,12 @@ public class EncryptablePropertySourceWrapper<T> extends PropertySource<T> imple
 
     /** {@inheritDoc} */
     @Override
+    public boolean containsProperty(String name) {
+        return encryptableDelegate.containsProperty(name);
+    }
+
+    /** {@inheritDoc} */
+    @Override
     public Object getProperty(String name) {
         return encryptableDelegate.getProperty(name);
     }

@@ -30,6 +30,12 @@ public class EncryptableEnumerablePropertySourceWrapper<T> extends EnumerablePro
 
     /** {@inheritDoc} */
     @Override
+    public boolean containsProperty(String name) {
+        return encryptableDelegate.containsProperty(name);
+    }
+
+    /** {@inheritDoc} */
+    @Override
     public Object getProperty(String name) {
         return encryptableDelegate.getProperty(name);
     }

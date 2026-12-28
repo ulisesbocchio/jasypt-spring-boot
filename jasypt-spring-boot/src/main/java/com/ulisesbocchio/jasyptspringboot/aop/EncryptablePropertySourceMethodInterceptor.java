@@ -10,6 +10,8 @@ import org.springframework.boot.origin.OriginLookup;
 import org.springframework.core.env.PropertySource;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 
+import java.lang.reflect.Method;
+
 /**
  * <p>EncryptablePropertySourceMethodInterceptor class.</p>
  *
@@ -44,21 +46,22 @@ public class EncryptablePropertySourceMethodInterceptor<T> extends CachingDelega
     /** {@inheritDoc} */
     @Override
     public Object invoke(MethodInvocation invocation) throws Throwable {
-        if (isRefreshCall(invocation)) {
+        Method method = invocation.getMethod();
+        if (isGetPropertyCall(method)) {
+            return getProperty(getNameArgument(invocation));
+        }
+        if (isRefreshCall(method)) {
             refresh();
             return null;
         }
-        if (isGetDelegateCall(invocation)) {
+        if (isGetDelegateCall(method)) {
             return getDelegate();
         }
-        if (isGetPropertyCall(invocation)) {
-            return getProperty(getNameArgument(invocation));
-        }
-        if (isGetSourceCall(invocation)) {
+        if (isGetSourceCall(method)) {
             return getSource();
         }
-        if (isNotImplementedByDelegate(invocation)) {
-            return AopUtils.invokeJoinpointUsingReflection(this, invocation.getMethod(), invocation.getArguments());
+        if (isNotImplementedByDelegate(method)) {
+            return AopUtils.invokeJoinpointUsingReflection(this, method, invocation.getArguments());
         }
         return invocation.proceed();
     }
@@ -68,30 +71,29 @@ public class EncryptablePropertySourceMethodInterceptor<T> extends CachingDelega
      * to the proxied class. Spring Boot calls those methods (i.e. {@code isImmutable}, {@code getOrigin}) on any
      * property source that exposes them, and a delegate that doesn't implement them can't answer.
      */
-    private boolean isNotImplementedByDelegate(MethodInvocation invocation) {
-        return !invocation.getMethod().getDeclaringClass().isInstance(getDelegate());
+    private boolean isNotImplementedByDelegate(Method method) {
+        return !method.getDeclaringClass().isInstance(getDelegate());
     }
 
     private String getNameArgument(MethodInvocation invocation) {
         return (String) invocation.getArguments()[0];
     }
 
-    private boolean isGetDelegateCall(MethodInvocation invocation) {
-        return invocation.getMethod().getName().equals("getDelegate");
+    private boolean isGetDelegateCall(Method method) {
+        return method.getParameterCount() == 0 && "getDelegate".equals(method.getName());
     }
 
-    private boolean isGetSourceCall(MethodInvocation invocation) {
-        return invocation.getMethod().getName().equals("getSource")
-                && invocation.getMethod().getParameterCount() == 0;
+    private boolean isGetSourceCall(Method method) {
+        return method.getParameterCount() == 0 && "getSource".equals(method.getName());
     }
 
-    private boolean isRefreshCall(MethodInvocation invocation) {
-        return invocation.getMethod().getName().equals("refresh");
+    private boolean isRefreshCall(Method method) {
+        return method.getParameterCount() == 0 && "refresh".equals(method.getName());
     }
 
-    private boolean isGetPropertyCall(MethodInvocation invocation) {
-        return invocation.getMethod().getName().equals("getProperty")
-                && invocation.getMethod().getParameters().length == 1
-                && invocation.getMethod().getParameters()[0].getType() == String.class;
+    private boolean isGetPropertyCall(Method method) {
+        return method.getParameterCount() == 1
+                && "getProperty".equals(method.getName())
+                && method.getParameterTypes()[0] == String.class;
     }
 }

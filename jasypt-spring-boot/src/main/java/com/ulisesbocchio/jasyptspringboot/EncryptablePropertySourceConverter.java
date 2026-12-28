@@ -192,7 +192,6 @@ public class EncryptablePropertySourceConverter {
      */
     public MutablePropertySources proxyMutablePropertySources(MutablePropertySources propertySources, EnvCopy envCopy) {
         ProxyFactory proxyFactory = new ProxyFactory();
-        proxyFactory.setTarget(MutablePropertySources.class);
         proxyFactory.setProxyTargetClass(true);
         proxyFactory.addInterface(PropertySources.class);
         proxyFactory.setTarget(propertySources);

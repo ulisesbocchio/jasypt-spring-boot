@@ -74,14 +74,22 @@ public class EncryptableCompositePropertySourceWrapper extends CompositeProperty
 
     /** {@inheritDoc} */
     @Override
+    public Object getSource() {
+        return original.getSource();
+    }
+
+    /** {@inheritDoc} */
+    @Override
     public void addPropertySource(PropertySource<?> propertySource) {
         composite().addPropertySource(propertySource);
+        refresh();
     }
 
     /** {@inheritDoc} */
     @Override
     public void addFirstPropertySource(PropertySource<?> propertySource) {
         composite().addFirstPropertySource(propertySource);
+        refresh();
     }
 
     /** {@inheritDoc} */

@@ -219,7 +219,7 @@ public class JasyptEncryptorConfigurationProperties {
     private String privateKeyString = null;
 
     /**
-     * Specify a PEM/DER private key location, in Spring's resource nomenclature (i.e. classpath:resource/path or file://path/to/file)
+     * Specify a PEM/DER private key location, in Spring's resource nomenclature (i.e. classpath:resource/path or file:/path/to/file)
      *
      * @see com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricStringEncryptor
      * @see SimpleAsymmetricConfig#getPrivateKeyLocation()
@@ -244,7 +244,7 @@ public class JasyptEncryptorConfigurationProperties {
     private String publicKeyString = null;
 
     /**
-     * Specify a PEM/DER public key location, in Spring's resource nomenclature (i.e. classpath:resource/path or file://path/to/file)
+     * Specify a PEM/DER public key location, in Spring's resource nomenclature (i.e. classpath:resource/path or file:/path/to/file)
      *
      * @see com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricStringEncryptor
      * @see SimpleAsymmetricConfig#getPublicKeyLocation()

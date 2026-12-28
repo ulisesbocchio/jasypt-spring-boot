@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+"""Verify documentation links, strict GitHub heading anchors, and CLI flag parity."""
+
+from __future__ import annotations
+
+import pathlib
+import re
+import shlex
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+FENCE_OPEN_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})(.*)$")
+REF_DEF_RE = re.compile(r'^\s{0,3}\[([^\]]+)\]:\s*(\S+)')
+
+
+def github_slug(heading_text: str) -> str:
+    text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", heading_text.strip())
+    text = text.replace("`", "").lower()
+    cleaned = "".join(ch for ch in text if ch.isalnum() or ch in (" ", "-", "_"))
+    return cleaned.replace(" ", "-")
+
+
+def split_fenced_blocks(text: str) -> tuple[list[str], list[tuple[str, str]]]:
+    """Return (non_fenced_lines, list of (info_string, code_body)) supporting ``` and ~~~ fences."""
+    non_fenced: list[str] = []
+    code_blocks: list[tuple[str, str]] = []
+    in_fence = False
+    fence_char = ""
+    fence_len = 0
+    block_info = ""
+    block_lines: list[str] = []
+
+    for line in text.splitlines():
+        if not in_fence:
+            m = FENCE_OPEN_RE.match(line)
+            if m:
+                marker = m.group(1)
+                info = m.group(2).strip()
+                # CommonMark: backtick info strings cannot contain backticks
+                if marker[0] == "`" and "`" in info:
+                    non_fenced.append(line)
+                    continue
+                in_fence = True
+                fence_char = marker[0]
+                fence_len = len(marker)
+                block_info = info
+                block_lines = []
+                continue
+            non_fenced.append(line)
+        else:
+            stripped = line.lstrip(" ")
+            if (len(line) - len(stripped) <= 3
+                    and len(stripped) >= fence_len
+                    and set(stripped.rstrip()) == {fence_char}):
+                code_blocks.append((block_info, "\n".join(block_lines)))
+                in_fence = False
+                continue
+            block_lines.append(line)
+
+    if in_fence:
+        code_blocks.append((block_info, "\n".join(block_lines)))
+    return non_fenced, code_blocks
+
+
+def strip_inline_code(line: str) -> str:
+    """Remove CommonMark inline code spans (`...`, ``...``) while preserving outer text."""
+    out: list[str] = []
+    i = 0
+    n = len(line)
+    while i < n:
+        if line[i] == "`":
+            j = i
+            while j < n and line[j] == "`":
+                j += 1
+            ticks = line[i:j]
+            end = line.find(ticks, j)
+            if end != -1:
+                i = end + len(ticks)
+                continue
+        out.append(line[i])
+        i += 1
+    return "".join(out)
+
+
+def extract_link_destination(raw: str) -> str:
+    """Strip optional angle brackets and link titles from a Markdown destination."""
+    s = raw.strip()
+    if s.startswith("<") and ">" in s:
+        return s[1 : s.index(">")].strip()
+    # Split off optional title ("...", '...', (...)) after whitespace
+    return s.split()[0] if s else ""
+
+
+def collect_anchors(md_path: pathlib.Path) -> set[str]:
+    anchors: set[str] = set()
+    assigned_headings: set[str] = set()
+    non_fenced, _ = split_fenced_blocks(md_path.read_text(encoding="utf-8"))
+    for line in non_fenced:
+        for m in re.finditer(r'id="([^"]+)"', line):
+            anchors.add(m.group(1))
+        m = re.match(r"^#{1,6}\s+(.+)$", line)
+        if m:
+            raw_heading = re.sub(r"\s+#+\s*$", "", m.group(1).strip())
+            base = github_slug(raw_heading)
+            candidate = base
+            suffix = 1
+            while candidate in assigned_headings:
+                candidate = f"{base}-{suffix}"
+                suffix += 1
+            assigned_headings.add(candidate)
+            anchors.add(candidate)
+    return anchors
+
+
+def extract_cli_flags(cli_java: pathlib.Path) -> set[str]:
+    text = cli_java.read_text(encoding="utf-8")
+    flags = set(re.findall(r"--([a-z][a-z0-9-]*)", text))
+    m = re.search(r"DIRECT_ENCRYPTOR_OPTIONS\s*=\s*List\.of\((.*?)\);", text, flags=re.S)
+    if m:
+        flags.update(re.findall(r'"([a-z][a-z0-9-]*)"', m.group(1)))
+    return flags
+
+
+def check_markdown_links() -> list[str]:
+    cache: dict[pathlib.Path, set[str]] = {}
+
+    def anchors_for(path: pathlib.Path) -> set[str]:
+        if path not in cache:
+            cache[path] = collect_anchors(path)
+        return cache[path]
+
+    errors: list[str] = []
+    checked = 0
+    for md in sorted(ROOT.rglob("*.md")):
+        if any(part in (".git", "target", ".mvn", "node_modules") for part in md.parts):
+            continue
+        non_fenced, _ = split_fenced_blocks(md.read_text(encoding="utf-8"))
+        destinations: list[str] = []
+
+        for line in non_fenced:
+            ref_match = REF_DEF_RE.match(line)
+            if ref_match:
+                destinations.append(extract_link_destination(ref_match.group(2)))
+                continue
+            cleaned = strip_inline_code(line)
+            for m in re.finditer(r"(?<!!)\[[^\]]+\]\(([^)]+)\)", cleaned):
+                destinations.append(extract_link_destination(m.group(1)))
+
+        for url in destinations:
+            if not url or url.startswith(("http://", "https://", "mailto:")):
+                continue
+            checked += 1
+            path_part, _, frag = url.partition("#")
+            target = (md.parent / path_part).resolve() if path_part else md.resolve()
+            if not target.exists():
+                errors.append(f"{md.relative_to(ROOT)}: broken file link -> {url}")
+            elif frag and target.suffix == ".md" and frag not in anchors_for(target):
+                errors.append(f"{md.relative_to(ROOT)}: broken anchor -> {url}")
+    print(f"Checked {checked} relative Markdown links & anchors.")
+    return errors
+
+
+def check_cli_flags_in_docs() -> list[str]:
+    cli_java = ROOT / "jasypt-cli/src/main/java/com/ulisesbocchio/jasyptcli/JasyptCli.java"
+    valid_flags = extract_cli_flags(cli_java)
+    errors: list[str] = []
+    commands_checked = 0
+
+    for md in sorted(ROOT.rglob("*.md")):
+        if any(part in (".git", "target", ".mvn", "node_modules") for part in md.parts):
+            continue
+        _, code_blocks = split_fenced_blocks(md.read_text(encoding="utf-8"))
+        for info, block in code_blocks:
+            lang = info.split()[0].lower() if info else ""
+            if lang not in ("bash", "sh", "shell"):
+                continue
+            joined = re.sub(r"\\\n\s*", " ", block)
+            for line in joined.splitlines():
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if "jasypt" not in line or "install.sh" in line or "brew " in line:
+                    continue
+                try:
+                    lex = shlex.shlex(line, posix=True, punctuation_chars=";&|")
+                    lex.whitespace_split = True
+                    all_tokens = list(lex)
+                except ValueError:
+                    all_tokens = line.split()
+                segments: list[list[str]] = [[]]
+                for tok in all_tokens:
+                    if tok in ("|", "||", "&&", ";"):
+                        segments.append([])
+                    else:
+                        segments[-1].append(tok)
+                for seg in segments:
+                    idx = 0
+                    while idx < len(seg) and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", seg[idx]):
+                        idx += 1
+                    seg = seg[idx:]
+                    if not seg:
+                        continue
+                    arg_start = None
+                    if seg[0] == "jasypt" or seg[0].endswith("/jasypt"):
+                        arg_start = 1
+                    elif seg[0] == "java" and len(seg) >= 3 and seg[1] == "-jar" and "jasypt-cli" in seg[2] and seg[2].endswith(".jar"):
+                        arg_start = 3
+                    if arg_start is None:
+                        continue
+                    commands_checked += 1
+                    skip_next = False
+                    for tok in seg[arg_start:]:
+                        if skip_next:
+                            skip_next = False
+                            continue
+                        if tok.startswith(">") or tok.startswith("<"):
+                            break
+                        if tok.startswith("--") and len(tok) > 2:
+                            flag_name = tok[2:].split("=", 1)[0]
+                            if flag_name not in valid_flags:
+                                errors.append(
+                                    f"{md.relative_to(ROOT)}: unknown jasypt CLI flag '--{flag_name}' in: {line}"
+                                )
+                            if "=" not in tok and flag_name not in ("help", "version"):
+                                skip_next = True
+    print(f"Checked {commands_checked} documented jasypt CLI invocations against JasyptCli.java.")
+    return errors
+
+
+def main() -> int:
+    errors = check_markdown_links() + check_cli_flags_in_docs()
+    if errors:
+        print("Documentation verification FAILED:", file=sys.stderr)
+        for err in errors:
+            print(f"  - {err}", file=sys.stderr)
+        return 1
+    print("Documentation verification PASSED (0 errors).")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

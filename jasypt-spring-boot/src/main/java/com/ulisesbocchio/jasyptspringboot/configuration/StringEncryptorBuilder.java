@@ -1,5 +1,11 @@
 package com.ulisesbocchio.jasyptspringboot.configuration;
 
+import com.ulisesbocchio.jasyptspringboot.crypto.GeneratorRegistry;
+import com.ulisesbocchio.jasyptspringboot.crypto.IvGenerator;
+import com.ulisesbocchio.jasyptspringboot.crypto.JasyptCompatiblePBEConfig;
+import com.ulisesbocchio.jasyptspringboot.crypto.JasyptCompatiblePBEStringEncryptor;
+import com.ulisesbocchio.jasyptspringboot.crypto.SaltGenerator;
+import com.ulisesbocchio.jasyptspringboot.encryptor.EncryptorAdapters;
 import com.ulisesbocchio.jasyptspringboot.encryptor.KeyDerivationDefaults;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricConfig;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricStringEncryptor;
@@ -9,8 +15,6 @@ import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfiguratio
 import com.ulisesbocchio.jasyptspringboot.util.AsymmetricCryptography;
 import lombok.extern.slf4j.Slf4j;
 import org.jasypt.encryption.StringEncryptor;
-import org.jasypt.encryption.pbe.PooledPBEStringEncryptor;
-import org.jasypt.encryption.pbe.config.SimpleStringPBEConfig;
 import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 
 import java.util.function.Supplier;
@@ -118,20 +122,75 @@ public class StringEncryptorBuilder {
     }
 
     private StringEncryptor createPBEDefault() {
-        PooledPBEStringEncryptor encryptor = new PooledPBEStringEncryptor();
-        SimpleStringPBEConfig config = new SimpleStringPBEConfig();
+        JasyptCompatiblePBEConfig config = new JasyptCompatiblePBEConfig();
         config.setPassword(getRequired(configProps::getPassword, propertyPrefix + ".password"));
         config.setAlgorithm(get(configProps::getAlgorithm, propertyPrefix + ".algorithm", "PBEWITHHMACSHA512ANDAES_256"));
         int iterations = getIterations(configProps.getKeyObtentionIterationsInt(), config.getAlgorithm());
         config.setKeyObtentionIterations(iterations);
-        config.setPoolSize(get(configProps::getPoolSize, propertyPrefix + ".pool-size", "1"));
+        String poolSize = get(configProps::getPoolSize, propertyPrefix + ".pool-size", "1");
+        if (poolSize != null && !poolSize.trim().isEmpty()) {
+            int parsedPoolSize = Integer.parseInt(poolSize.trim());
+            if (parsedPoolSize <= 0) {
+                throw new IllegalArgumentException(propertyPrefix + ".pool-size must be a positive integer");
+            }
+        }
         config.setProviderName(get(configProps::getProviderName, propertyPrefix + ".provider-name", null));
         config.setProviderClassName(get(configProps::getProviderClassName, propertyPrefix + ".provider-class-name", null));
-        config.setSaltGeneratorClassName(get(configProps::getSaltGeneratorClassname, propertyPrefix + ".salt-generator-classname", "com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomSaltGenerator"));
-        config.setIvGeneratorClassName(get(configProps::getIvGeneratorClassname, propertyPrefix + ".iv-generator-classname", "com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomIvGenerator"));
+        String saltClass = get(configProps::getSaltGeneratorClassname, propertyPrefix + ".salt-generator-classname",
+                "com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomSaltGenerator");
+        config.setSaltGenerator(resolveSaltGenerator(saltClass));
+        String ivClass = get(configProps::getIvGeneratorClassname, propertyPrefix + ".iv-generator-classname",
+                "com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomIvGenerator");
+        config.setIvGenerator(resolveIvGenerator(ivClass));
         config.setStringOutputType(get(configProps::getStringOutputType, propertyPrefix + ".string-output-type", "base64"));
-        encryptor.setConfig(config);
+        StringEncryptor encryptor = EncryptorAdapters.toJasypt(new JasyptCompatiblePBEStringEncryptor(config));
         return iterations == KeyDerivationDefaults.LEGACY_ITERATIONS ? encryptor : new IterationsHintEncryptor(encryptor, iterations, propertyPrefix);
+    }
+
+    private static SaltGenerator resolveSaltGenerator(String className) {
+        if (className == null || className.isBlank() || GeneratorRegistry.isKnownSaltAlias(className)) {
+            return GeneratorRegistry.resolveSaltGenerator(className);
+        }
+        try {
+            Class<?> clazz = GeneratorRegistry.loadClassWithoutInit(className.trim());
+            if (SaltGenerator.class.isAssignableFrom(clazz)) {
+                return (SaltGenerator) clazz.getDeclaredConstructor().newInstance();
+            }
+            if (org.jasypt.salt.SaltGenerator.class.isAssignableFrom(clazz)) {
+                return EncryptorAdapters.toCryptoSaltGenerator(
+                        (org.jasypt.salt.SaltGenerator) clazz.getDeclaredConstructor().newInstance());
+            }
+            throw new IllegalArgumentException("Configured salt generator class " + className
+                    + " does not implement " + SaltGenerator.class.getName() + " or "
+                    + org.jasypt.salt.SaltGenerator.class.getName());
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Unable to instantiate salt generator class " + className, e);
+        }
+    }
+
+    private static IvGenerator resolveIvGenerator(String className) {
+        if (className == null || className.isBlank() || GeneratorRegistry.isKnownIvAlias(className)) {
+            return GeneratorRegistry.resolveIvGenerator(className);
+        }
+        try {
+            Class<?> clazz = GeneratorRegistry.loadClassWithoutInit(className.trim());
+            if (IvGenerator.class.isAssignableFrom(clazz)) {
+                return (IvGenerator) clazz.getDeclaredConstructor().newInstance();
+            }
+            if (org.jasypt.iv.IvGenerator.class.isAssignableFrom(clazz)) {
+                return EncryptorAdapters.toCryptoIvGenerator(
+                        (org.jasypt.iv.IvGenerator) clazz.getDeclaredConstructor().newInstance());
+            }
+            throw new IllegalArgumentException("Configured IV generator class " + className
+                    + " does not implement " + IvGenerator.class.getName() + " or "
+                    + org.jasypt.iv.IvGenerator.class.getName());
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Unable to instantiate IV generator class " + className, e);
+        }
     }
 
     private int getIterations(Integer configured, String algorithm) {

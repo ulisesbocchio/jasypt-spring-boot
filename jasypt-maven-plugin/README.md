@@ -293,6 +293,7 @@ mvn jasypt:load flyway:migrate -Djasypt.encryptor.password="mypassword"
 **Parameters:**
 - `jasypt.plugin.path` - Properties file path (default: `file:src/main/resources/application.properties`)
 - `jasypt.plugin.keyPrefix` - Prefix to add to property names
+- `jasypt.plugin.encrypt.prefix` / `jasypt.plugin.encrypt.suffix` - Custom encrypted value delimiters (default: `ENC(` and `)`)
 
 **Example with Flyway:**
 ```bash

@@ -39,7 +39,7 @@ public class LoadMojo extends AbstractFileJasyptMojo {
     @Override
     protected void run(final EncryptionService service, final Path path, String encryptPrefix, String encryptSuffix, String decryptPrefix, String decryptSuffix) throws
             MojoExecutionException {
-        Properties properties = service.getEncryptableProperties();
+        Properties properties = service.createDecryptingProperties(encryptPrefix, encryptSuffix);
         FileService.load(path, properties);
 
         if (properties.isEmpty()) {

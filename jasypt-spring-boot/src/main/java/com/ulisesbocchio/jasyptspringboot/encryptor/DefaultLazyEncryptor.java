@@ -34,7 +34,7 @@ public class DefaultLazyEncryptor implements StringEncryptor {
      */
     public DefaultLazyEncryptor(final ConfigurableEnvironment e, final String customEncryptorBeanName, boolean isCustom, final BeanFactory bf) {
         singleton = new Singleton<>(() ->
-                CustomBeanLookup.find(bf, customEncryptorBeanName, StringEncryptor.class)
+                findCustomEncryptor(bf, customEncryptorBeanName)
                         .map(tap(bean -> log.info("Found Custom Encryptor Bean {} with name: {}", bean, customEncryptorBeanName)))
                         .orElseGet(() -> {
                             if (isCustom) {
@@ -43,6 +43,22 @@ public class DefaultLazyEncryptor implements StringEncryptor {
                             log.info("String Encryptor custom Bean not found with name '{}'. Initializing Default String Encryptor", customEncryptorBeanName);
                             return createDefault(e);
                         }));
+    }
+
+    private static java.util.Optional<StringEncryptor> findCustomEncryptor(BeanFactory bf, String name) {
+        if (!bf.containsBean(name)) {
+            return java.util.Optional.empty();
+        }
+        if (bf.isTypeMatch(name, StringEncryptor.class)) {
+            return CustomBeanLookup.find(bf, name, StringEncryptor.class);
+        }
+        if (bf.isTypeMatch(name, com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor.class)) {
+            return CustomBeanLookup.find(bf, name, com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor.class)
+                    .map(EncryptorAdapters::toJasypt);
+        }
+        // Bean exists under the encryptor name with an incompatible type: delegate to CustomBeanLookup so Spring
+        // fails fast with BeanNotOfRequiredTypeException rather than silently falling back to the default encryptor.
+        return CustomBeanLookup.find(bf, name, StringEncryptor.class);
     }
 
     /**

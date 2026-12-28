@@ -143,7 +143,7 @@ public class StringEncryptorBuilder {
     }
 
     /**
-     * Since 5.0 the default number of iterations is no longer the 1000 of earlier versions, and a password-based
+     * Since 6.0 the default number of iterations is no longer the 1000 of earlier versions, and a password-based
      * value says nothing about the iterations it was encrypted with. This turns the bare failure of decrypting such a
      * value with the wrong count into one that names the likely cause.
      */

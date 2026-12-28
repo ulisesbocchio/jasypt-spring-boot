@@ -24,7 +24,7 @@ Add the plugin to your `pom.xml`:
     <plugin>
       <groupId>com.github.ulisesbocchio</groupId>
       <artifactId>jasypt-maven-plugin</artifactId>
-      <version>6.2.0</version>
+      <version>6.2.1</version>
     </plugin>
   </plugins>
 </build>
@@ -32,22 +32,15 @@ Add the plugin to your `pom.xml`:
 
 ## Standalone CLI
 
-The `jasypt-cli` module provides an executable `-exec` jar for environments where Maven is not available. Build it from
-the repository with:
+For non-Maven environments, install the standalone `jasypt` CLI via Homebrew (`brew install ulisesbocchio/tap/jasypt`) or `scripts/install.sh` (with automatic SHA-256 verification) — see [Install the `jasypt` CLI](../docs/how-to/install-cli.md) and [`jasypt-cli/README.md`](../jasypt-cli/README.md).
 
 ```bash
-mvn -pl jasypt-cli -am package
-```
-
-Then run the same file and value operations without a Maven project. These examples use the 6.2.0 release.
-Before modifying a file, check that your installed CLI's `--help` lists `--password-env`:
-
-```bash
-java -jar jasypt-cli-6.2.0-exec.jar --help
-java -jar jasypt-cli-6.2.0-exec.jar encrypt \
+jasypt --version
+jasypt --help
+jasypt encrypt \
   --file ./config/application.properties \
   --password-env JASYPT_ENCRYPTOR_PASSWORD
-java -jar jasypt-cli-6.2.0-exec.jar decrypt-value \
+jasypt decrypt-value \
   --password-env JASYPT_ENCRYPTOR_PASSWORD \
   --value "ENC(encrypted_value)"
 ```
@@ -112,7 +105,7 @@ not have to exist.
 
 The defaults are those of jasypt-spring-boot 6.0.0. To read values written with 5.0.x defaults, use the `upgrade`
 goal's `jasypt.plugin.old.major-version=5` setting. All properties are listed in the
-[Configuration properties reference](../docs/configuration-reference.md).
+[Configuration properties reference](../docs/reference/configuration-properties.md).
 
 ### Asymmetric Encryption Properties
 
@@ -280,7 +273,7 @@ mvn jasypt:upgrade -Djasypt.encryptor.password="mypassword"
   asymmetric settings (OAEP + authenticated hybrid), `5`, `4` or `3` (the default is `5`) for values encrypted with the
   key derivation defaults of versions before 6.0, `2` for values encrypted with the 2.x defaults
 
-See [Re-encrypt existing values](../docs/migration.md#re-encrypt-existing-values) for what the goal can and cannot convert.
+See [Upgrading to 6.x](../docs/migration/upgrading-to-6.x.md#important-upgrade-details--single-value-migration) for what the goal can and cannot convert.
 
 ### load
 

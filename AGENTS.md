@@ -114,6 +114,15 @@ GitHub release notes are generated automatically during `.github/workflows/relea
     -f target_commitish=master --jq .body
   ```
 
+## Documentation structure and maintenance
+Documentation follows Diátaxis strictly under `docs/`:
+- `docs/tutorials/` — single safe opinionated walkthrough (no forks or migration caveats).
+- `docs/how-to/` — small, example-first, task-oriented recipes (~80–150 lines each). Every encryption-flavor guide must cover the complete loop: **Key Setup → Encrypt Properties (CLI / Maven / Gradle) → Spring Boot Configuration → Retrieve & Decrypt (+ Runnable Sample)**.
+- `docs/reference/` — dry, objective lookup tables (`configuration-properties.md`, `cli-and-plugin-commands.md`).
+- `docs/migration/` — all version-to-version caveats, dual-read rollout nuances, and deprecation tables (keep these out of happy-path how-to guides).
+- `docs/explanation/` — architecture internals and security tradeoffs.
+- Run `python3 scripts/verify-docs.py` whenever editing Markdown docs or CLI flags to verify 100% of relative links, strict GitHub heading anchors, and CLI flag parity against `JasyptCli.java`.
+
 ## Security and change discipline
 - Never print, commit, or copy real passwords, private keys, tokens, or decrypted configuration values. Use synthetic test fixtures and environment/secret-store inputs.
 - Sample runners and decrypt goals can print plaintext by design. Plugin conversion logs omit input/replacement values, but Maven's own verbose diagnostics and command-line arguments can still expose secrets. Use synthetic fixtures for debugging and do not claim all `mvn -X` output is value-safe.

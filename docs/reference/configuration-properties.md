@@ -1,3 +1,5 @@
+[← Documentation Index](../README.md) · [Back to Project README](../../README.md)
+
 # Configuration Properties Reference
 
 Complete reference for all `jasypt.encryptor.*` properties bound by `JasyptEncryptorConfigurationProperties`. A dash (`-`) means no default value.
@@ -38,7 +40,7 @@ Complete reference for all `jasypt.encryptor.*` properties bound by `JasyptEncry
 | `jasypt.encryptor.asymmetric-hybrid` | `false` | Use versioned RSA-wrapped AES-GCM envelopes for arbitrary-length values |
 | `jasypt.encryptor.asymmetric-strict-hybrid` | `false` | Opt-in *(6.1.4+)*: reject raw-RSA payloads in hybrid mode and reject hybrid envelopes when hybrid mode is disabled |
 | `jasypt.encryptor.asymmetric-hybrid-authenticated` | `false` | Opt-in *(6.1.4+)*: write v2 hybrid envelopes (`JASYPT-HYBRID-GCM2\0`, AES-256 DEK, GCM AAD over header + wrapped key) |
-| `jasypt.encryptor.asymmetric-min-key-bits` | `0` | Opt-in *(6.1.4+)*: minimum RSA modulus size in bits (for example `2048`); `0` disables validation in 6.x |
+| `jasypt.encryptor.asymmetric-min-key-bits` | `0` | Opt-in *(6.1.4+)*: minimum RSA modulus size in bits (for example `2048`); `0` disables validation in `6.x` |
 
 ---
 
@@ -51,7 +53,7 @@ Complete reference for all `jasypt.encryptor.*` properties bound by `JasyptEncry
 | `jasypt.encryptor.gcm-secret-key-password` | `-` | Password used to derive the AES-256-GCM key via PBKDF2 |
 | `jasypt.encryptor.gcm-secret-key-salt` | `-` | Optional Base64-encoded 16-byte salt (random salt generated per encryptor when omitted) |
 | `jasypt.encryptor.gcm-secret-key-algorithm` | `PBKDF2WithHmacSHA256` | PBKDF2 algorithm used with `gcm-secret-key-password` or password-mode `AES-256-GCM` |
-| `jasypt.encryptor.gcm-legacy-decryption` | `false` | Temporarily allow pre-6.0 password-based AES-GCM values during migration *(scheduled for removal in 7.0)* |
+| `jasypt.encryptor.gcm-legacy-decryption` | `false` | Temporarily allow pre-6.0 password-based AES-GCM values during migration *(scheduled for removal in `7.0`)* |
 | `jasypt.encryptor.gcm-max-decryption-iterations` | `1000000` | Maximum PBKDF2 iteration count accepted from password-mode AES-GCM ciphertext headers |
 | `jasypt.encryptor.gcm-derived-key-cache-size` | `512` | Maximum distinct `(salt, iterations)` derived keys kept in the password-mode AES-GCM LRU cache *(6.2.0+)* |
 
@@ -85,7 +87,3 @@ Complete reference for all `jasypt.encryptor.*` properties bound by `JasyptEncry
 | `jasypt.encryptor.reset-logging-system` | `true` | Re-initialize Spring Boot's `LoggingSystem` after wrapping property sources so logging config can use `ENC(...)` |
 | `jasypt.encryptor.early` | `false` | Wrap property sources during environment preparation for integrations reading properties in a `BeanDefinitionRegistryPostProcessor` |
 | `jasypt.encryptor.bootstrap` | `true` | Starter only: enables encryptable properties in a Spring Cloud bootstrap context |
-
----
-
-[← Documentation Home](README.md) | [← Back to Project README](../README.md)

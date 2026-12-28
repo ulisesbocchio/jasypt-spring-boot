@@ -3,13 +3,15 @@ set -euo pipefail
 
 # Official installer for the jasypt-spring-boot CLI (`jasypt`).
 # - Installs non-root by default using XDG directories (~/.local/share/jasypt-cli and ~/.local/bin/jasypt).
-# - Verifies SHA-256 checksums before touching any target directory.
+# - Verifies SHA-256 checksums and smoke-tests the staged JAR before replacing installed files.
+# - Tracks installer-owned files so --uninstall never deletes unrelated user files in DATA_DIR.
 # - Requires Java 17+ (no GraalVM native binary required).
 
 REPO="ulisesbocchio/jasypt-spring-boot"
 VERSION="${JASYPT_VERSION:-}"
 BIN_DIR="${JASYPT_BIN_DIR:-${XDG_BIN_HOME:-$HOME/.local/bin}}"
 DATA_DIR="${JASYPT_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/jasypt-cli}"
+MANIFEST_NAME=".jasypt-installed-jars"
 FROM_DIR=""
 UNINSTALL=false
 
@@ -22,7 +24,7 @@ Options:
   --bin-dir <dir>     Directory for the `jasypt` launcher (default: ~/.local/bin).
   --data-dir <dir>    Directory for the CLI JAR (default: ~/.local/share/jasypt-cli).
   --from-dir <dir>    Install from a local directory containing jasypt-cli-<ver>-exec.jar and .sha256.
-  --uninstall         Remove the `jasypt` launcher and installed CLI JARs.
+  --uninstall         Remove the `jasypt` launcher and installer-owned CLI JARs.
   -h, --help          Show this help message.
 EOF
 }
@@ -94,8 +96,24 @@ done
 
 if [ "$UNINSTALL" = true ]; then
   rm -f "$BIN_DIR/jasypt"
-  rm -rf "$DATA_DIR"
-  log "Uninstalled jasypt from $BIN_DIR/jasypt and $DATA_DIR."
+  if [ -d "$DATA_DIR" ]; then
+    MANIFEST_FILE="$DATA_DIR/$MANIFEST_NAME"
+    if [ -f "$MANIFEST_FILE" ]; then
+      while IFS= read -r jar_entry; do
+        [ -n "$jar_entry" ] || continue
+        case "$jar_entry" in
+          */*|.*) continue ;;
+        esac
+        rm -f "$DATA_DIR/$jar_entry"
+      done < "$MANIFEST_FILE"
+      rm -f "$MANIFEST_FILE"
+    else
+      # Fallback for installs created before manifest tracking: remove only jasypt-cli JARs
+      find "$DATA_DIR" -maxdepth 1 -type f -name 'jasypt-cli-*-exec.jar' -delete
+    fi
+    rmdir "$DATA_DIR" 2>/dev/null || true
+  fi
+  log "Uninstalled jasypt from $BIN_DIR/jasypt (owned files cleaned from $DATA_DIR)."
   exit 0
 fi
 
@@ -134,6 +152,12 @@ compute_sha256() {
   fi
 }
 
+posix_quote() {
+  local s="$1" escaped
+  escaped="$(printf '%s' "$s" | sed "s/'/'\\\\''/g")"
+  printf "'%s'" "$escaped"
+}
+
 resolve_latest_version() {
   command -v curl >/dev/null 2>&1 || die "'curl' is required to download jasypt-cli."
   local api_url tag
@@ -153,6 +177,7 @@ normalize_version() {
 }
 
 check_java_version
+JAVA_BIN="$(find_java)"
 
 if [ -n "$VERSION" ]; then
   VERSION="$(normalize_version "$VERSION")"
@@ -209,10 +234,22 @@ if [ "$actual_sha" != "$expected_sha" ]; then
 fi
 log "Verified SHA-256 checksum: ${actual_sha}"
 
+# Validate the staged JAR BEFORE replacing any installed files so a broken artifact
+# cannot clobber an existing working installation.
+if smoke_out="$("$JAVA_BIN" -jar "$TMP_DIR/$JAR_NAME" --version 2>/dev/null)"; then
+  SMOKE_MSG="$smoke_out"
+elif "$JAVA_BIN" -jar "$TMP_DIR/$JAR_NAME" --help >/dev/null 2>&1; then
+  SMOKE_MSG="jasypt --help succeeded"
+else
+  die "Staged JAR ${JAR_NAME} failed validation; existing installation was not modified."
+fi
+
 mkdir -p "$DATA_DIR" "$BIN_DIR"
+DATA_DIR="$(cd "$DATA_DIR" && pwd)"
+BIN_DIR="$(cd "$BIN_DIR" && pwd)"
+
 TARGET_JAR="$DATA_DIR/$JAR_NAME"
-mv "$TMP_DIR/$JAR_NAME" "$TARGET_JAR"
-chmod 0644 "$TARGET_JAR"
+QUOTED_TARGET_JAR="$(posix_quote "$TARGET_JAR")"
 
 LAUNCHER_TMP="$TMP_DIR/jasypt"
 cat > "$LAUNCHER_TMP" <<EOF
@@ -223,22 +260,23 @@ if [ -n "\${JAVA_HOME:-}" ] && [ -x "\$JAVA_HOME/bin/java" ]; then
 else
   JAVA_CMD="java"
 fi
-exec "\$JAVA_CMD" -jar '${TARGET_JAR}' "\$@"
+exec "\$JAVA_CMD" -jar ${QUOTED_TARGET_JAR} "\$@"
 EOF
 chmod 0755 "$LAUNCHER_TMP"
+
+mv "$TMP_DIR/$JAR_NAME" "$TARGET_JAR"
+chmod 0644 "$TARGET_JAR"
 mv "$LAUNCHER_TMP" "$BIN_DIR/jasypt"
+
+MANIFEST_FILE="$DATA_DIR/$MANIFEST_NAME"
+if [ ! -f "$MANIFEST_FILE" ] || ! grep -qxF "$JAR_NAME" "$MANIFEST_FILE"; then
+  printf '%s\n' "$JAR_NAME" >> "$MANIFEST_FILE"
+fi
 
 log "Installed jasypt ${VERSION}:"
 log "  Binary : $BIN_DIR/jasypt"
 log "  JAR    : $TARGET_JAR"
-
-if "$BIN_DIR/jasypt" --version >/dev/null 2>&1; then
-  log "Smoke check: $("$BIN_DIR/jasypt" --version)"
-elif "$BIN_DIR/jasypt" --help >/dev/null 2>&1; then
-  log "Smoke check: jasypt --help succeeded"
-else
-  die "Installed launcher failed smoke check."
-fi
+log "Smoke check: ${SMOKE_MSG}"
 
 case ":${PATH:-}:" in
   *":$BIN_DIR:"*)

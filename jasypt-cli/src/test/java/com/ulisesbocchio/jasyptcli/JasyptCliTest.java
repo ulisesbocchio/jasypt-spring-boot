@@ -734,6 +734,26 @@ class JasyptCliTest {
         }, new ByteArrayOutputStream(), badFmtErr, Map.of());
         assertThat(badFmtExit).isEqualTo(2);
         assertThat(badFmtErr.toString(StandardCharsets.UTF_8)).contains("--public-key-format must be DER or PEM");
+
+        ByteArrayOutputStream badBoolErr = new ByteArrayOutputStream();
+        int badBoolExit = run(new String[]{
+                "encrypt-value",
+                "--public-key-location", pubFile.toUri().toString(),
+                "--asymmetric-hybrid", "tru",
+                "--value", "plain"
+        }, new ByteArrayOutputStream(), badBoolErr, Map.of());
+        assertThat(badBoolExit).isEqualTo(2);
+        assertThat(badBoolErr.toString(StandardCharsets.UTF_8)).contains("--asymmetric-hybrid must be true or false");
+
+        ByteArrayOutputStream badIntErr = new ByteArrayOutputStream();
+        int badIntExit = run(new String[]{
+                "encrypt-value",
+                "--public-key-location", pubFile.toUri().toString(),
+                "--asymmetric-min-key-bits", "2048x",
+                "--value", "plain"
+        }, new ByteArrayOutputStream(), badIntErr, Map.of());
+        assertThat(badIntExit).isEqualTo(2);
+        assertThat(badIntErr.toString(StandardCharsets.UTF_8)).contains("--asymmetric-min-key-bits must be an integer");
     }
 
     @Test

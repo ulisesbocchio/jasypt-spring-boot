@@ -68,6 +68,20 @@ public final class JasyptCli {
             "password-gcm-legacy-algorithm"
     );
 
+    private static final java.util.Set<String> BOOLEAN_DIRECT_OPTIONS = java.util.Set.of(
+            "gcm-legacy-decryption",
+            "asymmetric-hybrid",
+            "asymmetric-strict-hybrid",
+            "asymmetric-hybrid-authenticated",
+            "password-gcm-dual-read"
+    );
+
+    private static final java.util.Set<String> INTEGER_DIRECT_OPTIONS = java.util.Set.of(
+            "asymmetric-min-key-bits",
+            "key-obtention-iterations",
+            "pool-size"
+    );
+
     private JasyptCli() {
     }
 
@@ -137,13 +151,7 @@ public final class JasyptCli {
         for (String option : DIRECT_ENCRYPTOR_OPTIONS) {
             String value = arguments.get(option, null);
             if (value != null) {
-                if ("public-key-format".equals(option) || "private-key-format".equals(option)) {
-                    try {
-                        AsymmetricCryptography.KeyFormat.valueOf(value.trim().toUpperCase(Locale.ROOT));
-                    } catch (IllegalArgumentException e) {
-                        throw new CliException("--" + option + " must be DER or PEM", e);
-                    }
-                }
+                validateDirectOption(option, value);
                 properties.put(CliPasswordEnvironmentPostProcessor.OVERRIDE_PREFIX + option, value);
             }
         }
@@ -295,6 +303,27 @@ public final class JasyptCli {
         setIfPresent(properties::setIvGeneratorClassname, arguments.get("old-iv-generator-classname", null));
         setIfPresent(properties::setStringOutputType, arguments.get("old-string-output-type", null));
         return new EncryptionService(new StringEncryptorBuilder(properties, "jasypt.cli.old").build());
+    }
+
+    private static void validateDirectOption(String option, String value) {
+        String trimmed = value.trim();
+        if ("public-key-format".equals(option) || "private-key-format".equals(option)) {
+            try {
+                AsymmetricCryptography.KeyFormat.valueOf(trimmed.toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException e) {
+                throw new CliException("--" + option + " must be DER or PEM", e);
+            }
+        } else if (BOOLEAN_DIRECT_OPTIONS.contains(option)) {
+            if (!"true".equalsIgnoreCase(trimmed) && !"false".equalsIgnoreCase(trimmed)) {
+                throw new CliException("--" + option + " must be true or false");
+            }
+        } else if (INTEGER_DIRECT_OPTIONS.contains(option)) {
+            try {
+                Integer.parseInt(trimmed);
+            } catch (NumberFormatException e) {
+                throw new CliException("--" + option + " must be an integer", e);
+            }
+        }
     }
 
     private static void setBooleanIfPresent(java.util.function.Consumer<Boolean> setter, Arguments arguments, String name) {

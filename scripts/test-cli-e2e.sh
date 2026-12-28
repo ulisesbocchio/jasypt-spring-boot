@@ -64,7 +64,7 @@ VERSION="${VERSION%-exec.jar}"
 JAR_SHA="$(compute_sha256 "$JAR_PATH")"
 
 WORK_DIR="$(mktemp -d)"
-BREW_TAP_NAME="local/jasypt-e2e"
+BREW_TAP_NAME="local/jasypt-e2e-$$"
 BREW_INSTALLED=false
 BREW_TAPPED=false
 cleanup() {
@@ -88,27 +88,30 @@ printf '%s  %s\n' "$JAR_SHA" "$JAR_NAME" > "$STAGE_OK/${JAR_NAME}.sha256"
 cp "$JAR_PATH" "$STAGE_BAD/$JAR_NAME"
 printf '0000000000000000000000000000000000000000000000000000000000000000  %s\n' "$JAR_NAME" > "$STAGE_BAD/${JAR_NAME}.sha256"
 
-# 1. Tamper detection
-BAD_HOME="$WORK_DIR/home-bad"
-mkdir -p "$BAD_HOME"
-if HOME="$BAD_HOME" bash "$ROOT_DIR/scripts/install.sh" --from-dir "$STAGE_BAD" >/dev/null 2>&1; then
+# 1. Tamper detection (explicitly sandboxed --bin-dir / --data-dir)
+BAD_BIN="$WORK_DIR/bad-bin"
+BAD_DATA="$WORK_DIR/bad-data"
+mkdir -p "$BAD_BIN" "$BAD_DATA"
+if bash "$ROOT_DIR/scripts/install.sh" --from-dir "$STAGE_BAD" --bin-dir "$BAD_BIN" --data-dir "$BAD_DATA" >/dev/null 2>&1; then
   printf 'FAIL [tampered checksum should have failed]\n' >&2
   exit 1
 fi
-if [ -e "$BAD_HOME/.local/bin/jasypt" ]; then
+if [ -e "$BAD_BIN/jasypt" ]; then
   printf 'FAIL [tampered install left launcher behind]\n' >&2
   exit 1
 fi
 printf 'PASS [install.sh rejects tampered SHA-256 checksum]\n'
 
-# 2. Non-root happy-path install
-TEST_HOME="$WORK_DIR/home-ok"
-mkdir -p "$TEST_HOME"
-HOME="$TEST_HOME" bash "$ROOT_DIR/scripts/install.sh" --from-dir "$STAGE_OK"
-JASYPT="$TEST_HOME/.local/bin/jasypt"
+# 2. Non-root happy-path install (with apostrophe + space in data dir and unrelated sibling file)
+TEST_BIN="$WORK_DIR/bin dir"
+TEST_DATA="$WORK_DIR/O'Brien data"
+mkdir -p "$TEST_BIN" "$TEST_DATA"
+printf 'keep-me\n' > "$TEST_DATA/unrelated.txt"
+bash "$ROOT_DIR/scripts/install.sh" --from-dir "$STAGE_OK" --bin-dir "$TEST_BIN" --data-dir "$TEST_DATA"
+JASYPT="$TEST_BIN/jasypt"
 [ -x "$JASYPT" ] || { printf 'FAIL [jasypt launcher not executable]\n' >&2; exit 1; }
 
-VER_OUT="$("$JASYPT" --version)"
+VER_OUT="$(cd /tmp && "$JASYPT" --version)"
 assert_eq "jasypt $VERSION" "$VER_OUT" "jasypt --version"
 "$JASYPT" --help >/dev/null
 printf 'PASS [jasypt --help]\n'
@@ -220,19 +223,22 @@ DEC_ROTATED="$(JASYPT_ENCRYPTOR_PASSWORD="pbe-new-pass" "$JASYPT" decrypt \
   --password-env JASYPT_ENCRYPTOR_PASSWORD)"
 assert_eq "db.password=DEC(rotated-secret)" "$(printf '%s' "$DEC_ROTATED" | tr -d '\r\n')" "PBE reencrypt rotation"
 
-# 4. Uninstall
-HOME="$TEST_HOME" bash "$ROOT_DIR/scripts/install.sh" --uninstall
-if [ -e "$TEST_HOME/.local/bin/jasypt" ] || [ -e "$TEST_HOME/.local/share/jasypt-cli" ]; then
-  printf 'FAIL [uninstall left files behind]\n' >&2
+# 4. Uninstall (verifies launcher & JAR removed while unrelated user file is preserved)
+bash "$ROOT_DIR/scripts/install.sh" --uninstall --bin-dir "$TEST_BIN" --data-dir "$TEST_DATA"
+if [ -e "$TEST_BIN/jasypt" ] || [ -e "$TEST_DATA/$JAR_NAME" ]; then
+  printf 'FAIL [uninstall left installer files behind]\n' >&2
   exit 1
 fi
-printf 'PASS [install.sh --uninstall]\n'
+if [ ! -f "$TEST_DATA/unrelated.txt" ]; then
+  printf 'FAIL [uninstall deleted unrelated user file]\n' >&2
+  exit 1
+fi
+printf 'PASS [install.sh --uninstall preserves unrelated files]\n'
 
 # 5. Optional Homebrew formula E2E (macOS)
 if [ "$RUN_HOMEBREW" = true ]; then
   command -v brew >/dev/null 2>&1 || { printf 'Error: brew not found for --homebrew test\n' >&2; exit 1; }
-  HOMEBREW_NO_AUTO_UPDATE=1 NONINTERACTIVE=1 brew untap --force "$BREW_TAP_NAME" >/dev/null 2>&1 || true
-  HOMEBREW_NO_AUTO_UPDATE=1 NONINTERACTIVE=1 HOMEBREW_DEVELOPER=1 brew tap-new --no-git "$BREW_TAP_NAME" >/dev/null
+  HOMEBREW_NO_AUTO_UPDATE=1 NONINTERACTIVE=1 HOMEBREW_DEVELOPER=1 brew tap-new --no-git "$BREW_TAP_NAME" </dev/null >/dev/null
   BREW_TAPPED=true
   TAP_REPO="$(brew --repository "$BREW_TAP_NAME")"
   mkdir -p "$TAP_REPO/Formula"

@@ -11,6 +11,13 @@ on:
         description: 'Recovery only: publish this existing release tag (for example jasypt-spring-boot-parent-5.0.0) instead of preparing a new release.'
         type: string
         default: ''
+      sync_distribution_only:
+        description: 'Recovery only (requires resume_tag): re-upload GitHub Release CLI assets and/or update Homebrew tap without publishing to Maven Central.'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
 
 # One release at a time. A second dispatch waits; it never cancels a release that is halfway.
 concurrency:
@@ -22,6 +29,7 @@ env:
   CENTRAL_URL: https://central.sonatype.com
   DRY_RUN: ${{ inputs.dry_run }}
   RESUME_TAG: ${{ inputs.resume_tag }}
+  SYNC_DISTRIBUTION_ONLY: ${{ inputs.sync_distribution_only }}
 
 jobs:
 
@@ -79,6 +87,11 @@ jobs:
           done
           [ -z "$missing" ] || fail "Repository secrets not set:$missing"
 
+          if [ "$SYNC_DISTRIBUTION_ONLY" = "true" ]; then
+            [ -n "$RESUME_TAG" ] || fail "sync_distribution_only requires resume_tag."
+            [ "$DRY_RUN" != "true" ] || fail "sync_distribution_only and dry_run cannot be combined."
+          fi
+
           if [ -n "$RESUME_TAG" ]; then
             [ "$DRY_RUN" != "true" ] || fail "dry_run and resume_tag cannot be combined."
             tag="$RESUME_TAG"
@@ -115,20 +128,22 @@ jobs:
           git push --dry-run "$SCM_URL" HEAD:refs/heads/master \
             || fail "SSH_KEY cannot push to master, or master has moved since this run started."
 
-          status=$(printf 'header = "Authorization: Bearer %s"\n' "$(printf '%s:%s' "$MAVEN_USERNAME" "$MAVEN_PASSWORD" | base64 -w0)" \
-            | curl --silent --show-error --max-time 60 --output "$RUNNER_TEMP/central.json" --write-out '%{http_code}' \
-              --config - \
-              "$CENTRAL_URL/api/v1/publisher/published?namespace=com.github.ulisesbocchio&name=jasypt-spring-boot&version=$version") || status=000
-          case "$status" in
-            200)
-              if grep -q '"published" *: *true' "$RUNNER_TEMP/central.json"; then
-                fail "Version $version is already on Maven Central."
-              fi
-              echo "Central accepted the credentials; $version is not published yet."
-              ;;
-            401|403) fail "Central rejected SONATYPE_USERNANE / SONATYPE_PASSWORD (HTTP $status)." ;;
-            *) echo "::warning::Could not check the Central credentials (HTTP $status); continuing." ;;
-          esac
+          if [ "$SYNC_DISTRIBUTION_ONLY" != "true" ]; then
+            status=$(printf 'header = "Authorization: Bearer %s"\n' "$(printf '%s:%s' "$MAVEN_USERNAME" "$MAVEN_PASSWORD" | base64 -w0)" \
+              | curl --silent --show-error --max-time 60 --output "$RUNNER_TEMP/central.json" --write-out '%{http_code}' \
+                --config - \
+                "$CENTRAL_URL/api/v1/publisher/published?namespace=com.github.ulisesbocchio&name=jasypt-spring-boot&version=$version") || status=000
+            case "$status" in
+              200)
+                if grep -q '"published" *: *true' "$RUNNER_TEMP/central.json"; then
+                  fail "Version $version is already on Maven Central."
+                fi
+                echo "Central accepted the credentials; $version is not published yet."
+                ;;
+              401|403) fail "Central rejected SONATYPE_USERNANE / SONATYPE_PASSWORD (HTTP $status)." ;;
+              *) echo "::warning::Could not check the Central credentials (HTTP $status); continuing." ;;
+            esac
+          fi
       # The whole build, the tests, the javadoc and sources jars and the signing run here, before the release commit and
       # the tag are pushed. A failure in this step leaves nothing behind.
       - name: Prepare release
@@ -149,7 +164,7 @@ jobs:
       # Builds the tag and uploads it. The tests already passed in the step above on the same commit, so they are not
       # run again: a failure here would leave a tag with nothing published.
       - name: Publish package
-        if: ${{ !inputs.dry_run }}
+        if: ${{ !inputs.dry_run && !inputs.sync_distribution_only }}
         env:
           MAVEN_USERNAME: ${{ secrets.SONATYPE_USERNANE }}
           MAVEN_PASSWORD: ${{ secrets.SONATYPE_PASSWORD }}
@@ -168,17 +183,30 @@ jobs:
           TAG: ${{ steps.release.outputs.tag }}
         run: |
           set -euo pipefail
-          CHECKOUT_DIR="target/checkout"
           JAR_NAME="jasypt-cli-${VERSION}-exec.jar"
-          JAR_SRC="${CHECKOUT_DIR}/jasypt-cli/target/${JAR_NAME}"
-          [ -f "$JAR_SRC" ] || { echo "::error::Expected CLI JAR at $JAR_SRC"; exit 1; }
-
           ASSETS_DIR="$RUNNER_TEMP/release-assets"
           rm -rf "$ASSETS_DIR"
           mkdir -p "$ASSETS_DIR"
 
-          cp "$JAR_SRC" "$ASSETS_DIR/$JAR_NAME"
-          (cd "$ASSETS_DIR" && sha256sum "$JAR_NAME" > "${JAR_NAME}.sha256")
+          if [ "$SYNC_DISTRIBUTION_ONLY" = "true" ]; then
+            git fetch origin "refs/tags/${TAG}:refs/tags/${TAG}"
+            git checkout --force "refs/tags/${TAG}"
+            CHECKOUT_DIR="."
+            if gh release download "$TAG" --pattern "$JAR_NAME" --pattern "${JAR_NAME}.sha256" --dir "$ASSETS_DIR" 2>/dev/null; then
+              echo "Reusing existing GitHub Release CLI JAR and checksum for $TAG."
+            else
+              mvn --batch-mode -ntp -pl jasypt-cli -am package -DskipTests -Dinvoker.skip=true
+              cp "jasypt-cli/target/${JAR_NAME}" "$ASSETS_DIR/$JAR_NAME"
+              (cd "$ASSETS_DIR" && sha256sum "$JAR_NAME" > "${JAR_NAME}.sha256")
+            fi
+            JAR_SRC="$ASSETS_DIR/$JAR_NAME"
+          else
+            CHECKOUT_DIR="target/checkout"
+            JAR_SRC="${CHECKOUT_DIR}/jasypt-cli/target/${JAR_NAME}"
+            [ -f "$JAR_SRC" ] || { echo "::error::Expected CLI JAR at $JAR_SRC"; exit 1; }
+            cp "$JAR_SRC" "$ASSETS_DIR/$JAR_NAME"
+            (cd "$ASSETS_DIR" && sha256sum "$JAR_NAME" > "${JAR_NAME}.sha256")
+          fi
 
           # Build portable tarball with bin/jasypt launcher + lib JAR + LICENSE
           TAR_ROOT="$RUNNER_TEMP/jasypt-cli-${VERSION}"
@@ -236,6 +264,9 @@ jobs:
             exit 0
           fi
           TMPL="target/checkout/packaging/homebrew/jasypt.rb.tmpl"
+          if [ "$SYNC_DISTRIBUTION_ONLY" = "true" ]; then
+            TMPL="packaging/homebrew/jasypt.rb.tmpl"
+          fi
           [ -f "$TMPL" ] || { echo "::warning::Formula template not found at $TMPL; skipping Homebrew tap update."; exit 0; }
 
           TAP_DIR="$RUNNER_TEMP/homebrew-tap"

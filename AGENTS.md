@@ -87,6 +87,31 @@ mvn -B -ntp -f ../jasypt-spring-boot-samples/pom.xml test "-Djasypt.spring.boot.
 - Do not skip tests to report a passing build. Report exact commands, JDK, failures, skipped checks, and any dependency/network blockers.
 - There is no root `build.sh` or Maven wrapper in this checkout. Do not invent formatter/linter commands; inspect project configuration first.
 
+## Pull requests and release notes
+GitHub release notes are generated automatically during `.github/workflows/release.yml` via `gh release create --generate-notes` using `.github/release.yml`. Every PR title and label directly controls the published changelog:
+
+- **Title**: Write a clear, concise, user-facing PR title describing the change (avoid vague titles or internal-only jargon — the PR title becomes the release-notes bullet).
+- **Labels**: Always apply the matching release-note label(s) from `.github/release.yml` when opening or updating a PR (GitHub places each PR in the first matching category):
+  - `breaking-change` — Breaking Changes
+  - `security` — Security (security fixes and cryptographic hardening)
+  - `feature` or `enhancement` — New Features & Enhancements
+  - `bug` or `spring cloud refresh` — Bug Fixes
+  - `performance` — Performance (measured improvements)
+  - `doc update` — Documentation
+  - `ci` or `dependencies` — CI & Build
+  - `ignore-for-release` — Exclude internal/noise PRs from release notes
+  - Unlabeled PRs fall into `Other Changes`; do not leave user-facing PRs unlabeled.
+- **Structure**: Follow `.github/pull_request_template.md` with:
+  - `## Summary` — what changed, why, and linked issues (`Fixes #...` / `Refs #...`).
+  - `## Compatibility / Migration` — backwards compatibility, opt-in flags, new properties, or migration notes.
+  - `## Validation` — exact commands, JDK(s), and observed results (never claim unrun checks passed).
+- **Release-notes preview**: Before cutting a release, preview the generated changelog without creating a tag:
+  ```sh
+  gh api repos/ulisesbocchio/jasypt-spring-boot/releases/generate-notes \
+    -f tag_name="jasypt-spring-boot-parent-<version>" \
+    -f target_commitish=master --jq .body
+  ```
+
 ## Security and change discipline
 - Never print, commit, or copy real passwords, private keys, tokens, or decrypted configuration values. Use synthetic test fixtures and environment/secret-store inputs.
 - Sample runners and decrypt goals can print plaintext by design. Plugin conversion logs omit input/replacement values, but Maven's own verbose diagnostics and command-line arguments can still expose secrets. Use synthetic fixtures for debugging and do not claim all `mvn -X` output is value-safe.

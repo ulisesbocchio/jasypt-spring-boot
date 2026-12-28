@@ -41,7 +41,11 @@ public class EncryptableMapWrapper implements Map<String, Object> {
 
     @Override
     public Object getOrDefault(Object key, Object defaultValue) {
-        return key instanceof String ? cachingResolver.resolveProperty((String) key) : delegate.getOrDefault(key, defaultValue);
+        if (!(key instanceof String)) {
+            return delegate.getOrDefault(key, defaultValue);
+        }
+        String strKey = (String) key;
+        return delegate.containsKey(strKey) ? cachingResolver.resolveProperty(strKey) : defaultValue;
     }
 
     @Override

@@ -88,6 +88,7 @@ public class Iterables {
         }
 
         public T next() {
+            this.maybeFetchNext();
             if (next == null) {
                 throw new NoSuchElementException();
             }
@@ -97,12 +98,10 @@ public class Iterables {
         }
 
         private void maybeFetchNext() {
-            if (next == null) {
-                if (source.hasNext()) {
-                    U val = source.next();
-                    if (filter.test(val)) {
-                        next = transform.apply(val);
-                    }
+            while (next == null && source.hasNext()) {
+                U val = source.next();
+                if (filter.test(val)) {
+                    next = transform.apply(val);
                 }
             }
         }

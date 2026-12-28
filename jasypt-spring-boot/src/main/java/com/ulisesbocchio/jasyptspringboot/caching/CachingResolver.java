@@ -70,6 +70,13 @@ public class CachingResolver {
             return originalValue;
         }
 
+        if (!filter.shouldInclude(delegate, name)) {
+            if (cache.containsKey(name)) {
+                cache.remove(name);
+            }
+            return originalValue;
+        }
+
         CachedValue cachedValue = cache.get(name);
         if (cachedValue != null && cachedValue.generation == generation.get()
                 && Objects.equals(originalValue, cachedValue.originValue)
@@ -82,48 +89,49 @@ public class CachingResolver {
             return cachedValue.resolvedValue;
         }
 
-        //originalValue must be String here
-        if (filter.shouldInclude(delegate, name)) {
-            String originStringValue = (String) originalValue;
-            int depth = RESOLUTION_DEPTH.get();
-            long startGeneration = generation.get();
-            String resolved;
-            boolean undecryptable = false;
-            RESOLUTION_DEPTH.set(depth + 1);
-            try {
-                resolved = resolver.resolvePropertyValue(originStringValue);
-            } catch (DecryptionException | EncryptionOperationNotPossibleException e) {
-                if (!resolver.isOverridden(delegate, name)) {
-                    throw e;
-                }
-                // The environment never returns this value, so reading the source directly must not fail on it.
-                log.debug("Property '{}' of property source '{}' cannot be decrypted and is left as is: a property source of higher precedence overrides it", name, delegate.getName());
-                resolved = originStringValue;
-                undecryptable = true;
-            } finally {
-                if (depth == 0) {
-                    RESOLUTION_DEPTH.remove();
-                } else {
-                    RESOLUTION_DEPTH.set(depth);
-                }
+        // originalValue must be String here and filter included it
+        String originStringValue = (String) originalValue;
+        int depth = RESOLUTION_DEPTH.get();
+        long startGeneration = generation.get();
+        String resolved;
+        boolean undecryptable = false;
+        RESOLUTION_DEPTH.set(depth + 1);
+        try {
+            resolved = resolver.resolvePropertyValue(originStringValue);
+        } catch (DecryptionException | EncryptionOperationNotPossibleException e) {
+            if (!resolver.isOverridden(delegate, name)) {
+                throw e;
             }
-            if (depth > 0 || generation.get() != startGeneration) {
-                // Read while another property is being resolved on this thread, or while a cache refresh occurred
-                // concurrently: do not publish a potentially incomplete or stale-policy entry to the cache.
-                return resolved;
-            }
-            CachedValue newCachedValue = new CachedValue(originStringValue, resolved, undecryptable, startGeneration);
-            //If the mapping relationship in the cache changes during
-            // the calculation process, then ignore it directly.
-            if (cachedValue == null) {
-                cache.putIfAbsent(name, newCachedValue);
+            // The environment never returns this value, so reading the source directly must not fail on it.
+            log.debug("Property '{}' of property source '{}' cannot be decrypted and is left as is: a property source of higher precedence overrides it", name, delegate.getName());
+            resolved = originStringValue;
+            undecryptable = true;
+        } finally {
+            if (depth == 0) {
+                RESOLUTION_DEPTH.remove();
             } else {
-                cache.replace(name, cachedValue, newCachedValue);
+                RESOLUTION_DEPTH.set(depth);
             }
-            //return the result calculated this time
+        }
+        if (depth > 0 || generation.get() != startGeneration) {
+            // Read while another property is being resolved on this thread, or while a cache refresh occurred
+            // concurrently: do not publish a potentially incomplete or stale-policy entry to the cache.
             return resolved;
         }
-        return originalValue;
+        if (!filter.shouldInclude(delegate, name)) {
+            cache.remove(name);
+            return resolved;
+        }
+        CachedValue newCachedValue = new CachedValue(originStringValue, resolved, undecryptable, startGeneration);
+        // If the mapping relationship in the cache changes during
+        // the calculation process, then ignore it directly.
+        if (cachedValue == null) {
+            cache.putIfAbsent(name, newCachedValue);
+        } else {
+            cache.replace(name, cachedValue, newCachedValue);
+        }
+        // return the result calculated this time
+        return resolved;
     }
 
     /**

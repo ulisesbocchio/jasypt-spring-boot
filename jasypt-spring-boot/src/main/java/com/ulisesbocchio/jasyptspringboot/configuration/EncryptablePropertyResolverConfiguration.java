@@ -84,67 +84,71 @@ public class EncryptablePropertyResolverConfiguration {
     /**
      * <p>stringEncryptor.</p>
      *
-     * @param envCopy a {@link com.ulisesbocchio.jasyptspringboot.configuration.EnvCopy} object
+     * @param environment a {@link org.springframework.core.env.ConfigurableEnvironment} object
      * @param bf a {@link org.springframework.beans.factory.BeanFactory} object
      * @return a {@link org.jasypt.encryption.StringEncryptor} object
      */
     @Bean(name = ENCRYPTOR_BEAN_NAME)
     @Fallback
     public StringEncryptor stringEncryptor(
-            final EnvCopy envCopy,
+            final ConfigurableEnvironment environment,
             final BeanFactory bf) {
-        final BindResult<String> customBean = bindBeanName(envCopy, ENCRYPTOR_BEAN_PROPERTY);
+        final BindResult<String> customBean = bindBeanName(environment, ENCRYPTOR_BEAN_PROPERTY);
         final String customEncryptorBeanName = customBean.orElse(DEFAULT_ENCRYPTOR_BEAN_NAME);
         final boolean isCustom = customBean.isBound();
-        return new DefaultLazyEncryptor(envCopy.get(), customEncryptorBeanName, isCustom, bf);
+        // Bind from the live environment on first use, not from a snapshot taken when this
+        // bean was created: sources added later (for example by a configuration-center
+        // client during refresh) must still be visible (issue #484).
+        // bindConfigProps unwraps the sources, so this cannot recurse into decryption.
+        return new DefaultLazyEncryptor(environment, customEncryptorBeanName, isCustom, bf);
     }
 
     /**
      * <p>encryptablePropertyDetector.</p>
      *
-     * @param envCopy a {@link com.ulisesbocchio.jasyptspringboot.configuration.EnvCopy} object
+     * @param environment a {@link org.springframework.core.env.ConfigurableEnvironment} object
      * @param bf a {@link org.springframework.beans.factory.BeanFactory} object
      * @return a {@link com.ulisesbocchio.jasyptspringboot.EncryptablePropertyDetector} object
      */
     @Bean(name = DETECTOR_BEAN_NAME)
     @Fallback
     public EncryptablePropertyDetector encryptablePropertyDetector(
-            final EnvCopy envCopy,
+            final ConfigurableEnvironment environment,
             final BeanFactory bf) {
-        final BindResult<String> customBean = bindBeanName(envCopy, DETECTOR_BEAN_PROPERTY);
+        final BindResult<String> customBean = bindBeanName(environment, DETECTOR_BEAN_PROPERTY);
         final String customDetectorBeanName = customBean.orElse(DEFAULT_DETECTOR_BEAN_NAME);
         final boolean isCustom = customBean.isBound();
-        return new DefaultLazyPropertyDetector(envCopy.get(), customDetectorBeanName, isCustom, bf);
+        return new DefaultLazyPropertyDetector(environment, customDetectorBeanName, isCustom, bf);
     }
 
     /**
      * <p>configProps.</p>
      *
-     * @param envCopy a {@link com.ulisesbocchio.jasyptspringboot.configuration.EnvCopy} object
+     * @param environment a {@link org.springframework.core.env.ConfigurableEnvironment} object
      * @return a {@link com.ulisesbocchio.jasyptspringboot.util.Singleton} object
      */
     @Bean(name = CONFIG_SINGLETON)
     public Singleton<JasyptEncryptorConfigurationProperties> configProps(
-            final EnvCopy envCopy) {
-        return new Singleton<>(() -> JasyptEncryptorConfigurationProperties.bindConfigProps(envCopy.get()));
+            final ConfigurableEnvironment environment) {
+        return new Singleton<>(() -> JasyptEncryptorConfigurationProperties.bindConfigProps(environment));
     }
 
     /**
      * <p>encryptablePropertyFilter.</p>
      *
-     * @param envCopy a {@link com.ulisesbocchio.jasyptspringboot.configuration.EnvCopy} object
+     * @param environment a {@link org.springframework.core.env.ConfigurableEnvironment} object
      * @param bf a {@link org.springframework.beans.factory.config.ConfigurableBeanFactory} object
      * @return a {@link com.ulisesbocchio.jasyptspringboot.EncryptablePropertyFilter} object
      */
     @Bean(name = FILTER_BEAN_NAME)
     @Fallback
     public EncryptablePropertyFilter encryptablePropertyFilter(
-            final EnvCopy envCopy,
+            final ConfigurableEnvironment environment,
             final ConfigurableBeanFactory bf) {
-        final BindResult<String> customBean = bindBeanName(envCopy, FILTER_BEAN_PROPERTY);
+        final BindResult<String> customBean = bindBeanName(environment, FILTER_BEAN_PROPERTY);
         final String customFilterBeanName = customBean.orElse(DEFAULT_FILTER_BEAN_NAME);
         final boolean isCustom = customBean.isBound();
-        return new DefaultLazyPropertyFilter(envCopy.get(), customFilterBeanName, isCustom, bf);
+        return new DefaultLazyPropertyFilter(environment, customFilterBeanName, isCustom, bf);
     }
 
     /**
@@ -153,7 +157,6 @@ public class EncryptablePropertyResolverConfiguration {
      * @param propertyDetector a {@link com.ulisesbocchio.jasyptspringboot.EncryptablePropertyDetector} object
      * @param encryptor a {@link org.jasypt.encryption.StringEncryptor} object
      * @param bf a {@link org.springframework.beans.factory.BeanFactory} object
-     * @param envCopy a {@link com.ulisesbocchio.jasyptspringboot.configuration.EnvCopy} object
      * @param environment a {@link org.springframework.core.env.ConfigurableEnvironment} object
      * @return a {@link com.ulisesbocchio.jasyptspringboot.EncryptablePropertyResolver} object
      */
@@ -162,15 +165,17 @@ public class EncryptablePropertyResolverConfiguration {
     public EncryptablePropertyResolver encryptablePropertyResolver(
             @Qualifier(DETECTOR_BEAN_NAME) final EncryptablePropertyDetector propertyDetector,
             @Qualifier(ENCRYPTOR_BEAN_NAME) final StringEncryptor encryptor, final BeanFactory bf,
-            final EnvCopy envCopy, final ConfigurableEnvironment environment) {
-        final BindResult<String> customBean = bindBeanName(envCopy, RESOLVER_BEAN_PROPERTY);
+            final ConfigurableEnvironment environment) {
+        final BindResult<String> customBean = bindBeanName(environment, RESOLVER_BEAN_PROPERTY);
         final String customResolverBeanName = customBean.orElse(DEFAULT_RESOLVER_BEAN_NAME);
         final boolean isCustom = customBean.isBound();
-        return new DefaultLazyPropertyResolver(propertyDetector, encryptor, customResolverBeanName, isCustom, bf, environment, envCopy.get());
+        return new DefaultLazyPropertyResolver(propertyDetector, encryptor, customResolverBeanName, isCustom, bf, environment, environment);
     }
 
-    private static BindResult<String> bindBeanName(EnvCopy envCopy, String propertyName) {
-        return Binder.get(envCopy.get()).bind(propertyName, String.class);
+    private static BindResult<String> bindBeanName(ConfigurableEnvironment environment, String propertyName) {
+        // Fresh unwrapped copy: bean-name properties in sources added after the EnvCopy
+        // snapshot bean was created are still seen, without decrypting anything.
+        return Binder.get(new EnvCopy(environment).get()).bind(propertyName, String.class);
     }
 
 }

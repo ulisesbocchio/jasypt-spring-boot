@@ -79,6 +79,7 @@ Default selection is **lazy** and environment-driven:
 - `DefaultLazyEncryptor`:
   - uses `jasypt.encryptor.bean` (default `jasyptStringEncryptor`) to select a custom bean
   - otherwise builds a default encryptor using `StringEncryptorBuilder` + `JasyptEncryptorConfigurationProperties.bindConfigProps`.
+  - binds from the **live** environment on first use; `bindConfigProps` internally binds an unwrapped `EnvCopy`, so binding never decrypts and sources added after bean creation are still seen (#484/#485). Do not bind `jasypt.encryptor.*` with `Binder.get(liveEnvironment)` or from a snapshot taken at bean-creation time.
 - `DefaultLazyPropertyResolver`:
   - uses `jasypt.encryptor.property.resolver-bean` / detector bean / filter bean indirections
   - otherwise creates `DefaultPropertyResolver(encryptor, detector, environment)`

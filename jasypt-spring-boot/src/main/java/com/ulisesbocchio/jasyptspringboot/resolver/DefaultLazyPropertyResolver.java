@@ -61,7 +61,7 @@ public class DefaultLazyPropertyResolver implements EncryptablePropertyResolver 
      * @param isCustom a boolean
      * @param bf a {@link org.springframework.beans.factory.BeanFactory} object
      * @param environment a {@link org.springframework.core.env.Environment} object
-     * @param configEnvironment an unwrapped {@link org.springframework.core.env.ConfigurableEnvironment} used to bind resolver settings, or {@code null}
+     * @param configEnvironment the {@link org.springframework.core.env.ConfigurableEnvironment} used to bind resolver settings (may be the live wrapped environment; binding unwraps internally), or {@code null}
      */
     public DefaultLazyPropertyResolver(EncryptablePropertyDetector propertyDetector, StringEncryptor encryptor, String customResolverBeanName, boolean isCustom, BeanFactory bf, Environment environment, ConfigurableEnvironment configEnvironment) {
         this.environment = environment;
@@ -94,7 +94,7 @@ public class DefaultLazyPropertyResolver implements EncryptablePropertyResolver 
      * @param propertyDetector a {@link com.ulisesbocchio.jasyptspringboot.EncryptablePropertyDetector} object
      * @param encryptor a {@link org.jasypt.encryption.StringEncryptor} object
      * @param environment a {@link org.springframework.core.env.Environment} object
-     * @param configEnvironment an unwrapped {@link org.springframework.core.env.ConfigurableEnvironment} used to bind resolver settings, or {@code null}
+     * @param configEnvironment the {@link org.springframework.core.env.ConfigurableEnvironment} used to bind resolver settings (may be the live wrapped environment; binding unwraps internally), or {@code null}
      */
     public DefaultLazyPropertyResolver(EncryptablePropertyDetector propertyDetector, StringEncryptor encryptor, Environment environment, ConfigurableEnvironment configEnvironment) {
         this.environment = environment;

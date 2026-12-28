@@ -10,6 +10,7 @@ import org.springframework.beans.factory.BeanFactory;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.PropertySource;
 
+import java.util.Optional;
 import java.util.function.Supplier;
 
 import static com.ulisesbocchio.jasyptspringboot.util.Functional.tap;
@@ -34,17 +35,19 @@ public class DefaultLazyPropertyFilter implements EncryptablePropertyFilter {
      * @param bf a {@link org.springframework.beans.factory.BeanFactory} object
      */
     public DefaultLazyPropertyFilter(ConfigurableEnvironment e, String customFilterBeanName, boolean isCustom, BeanFactory bf) {
-        filter = new Singleton<>(() ->
+        Singleton<Optional<EncryptablePropertyFilter>> custom = new Singleton<>(() ->
                 CustomBeanLookup.find(bf, customFilterBeanName, EncryptablePropertyFilter.class)
-                        .map(tap(bean -> log.info("Found Custom Filter Bean {} with name: {}", bean, customFilterBeanName)))
-                        .orElseGet(() -> {
-                            if (isCustom) {
-                                throw new IllegalStateException(String.format("Property Filter custom Bean not found with name '%s'", customFilterBeanName));
-                            }
-
-                            log.info("Property Filter custom Bean not found with name '{}'. Initializing Default Property Filter", customFilterBeanName);
-                            return createDefault(e);
-                        }));
+                        .map(tap(bean -> log.info("Found Custom Filter Bean {} with name: {}", bean, customFilterBeanName))));
+        // Default fallback rebinds when property sources change (like the 1-arg
+        // constructor), so an early plain property read does not freeze the default
+        // filter before a late configuration-center source arrives (#484).
+        EnvironmentBound<DefaultPropertyFilter> fallback = new EnvironmentBound<>(e, this::createDefault);
+        filter = () -> custom.get().orElseGet(() -> {
+            if (isCustom) {
+                throw new IllegalStateException(String.format("Property Filter custom Bean not found with name '%s'", customFilterBeanName));
+            }
+            return fallback.get();
+        });
     }
 
     /**

@@ -9,6 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.core.env.ConfigurableEnvironment;
 
+import java.util.Optional;
 import java.util.function.Supplier;
 
 import static com.ulisesbocchio.jasyptspringboot.util.Functional.tap;
@@ -34,16 +35,19 @@ public class DefaultLazyPropertyDetector implements EncryptablePropertyDetector 
      * @param bf a {@link org.springframework.beans.factory.BeanFactory} object
      */
     public DefaultLazyPropertyDetector(ConfigurableEnvironment environment, String customDetectorBeanName, boolean isCustom, BeanFactory bf) {
-        detector = new Singleton<>(() ->
+        Singleton<Optional<EncryptablePropertyDetector>> custom = new Singleton<>(() ->
                 CustomBeanLookup.find(bf, customDetectorBeanName, EncryptablePropertyDetector.class)
-                        .map(tap(bean -> log.info("Found Custom Detector Bean {} with name: {}", bean, customDetectorBeanName)))
-                        .orElseGet(() -> {
-                            if(isCustom) {
-                                throw new IllegalStateException(String.format("Property Detector custom Bean not found with name '%s'", customDetectorBeanName));
-                            }
-                            log.info("Property Detector custom Bean not found with name '{}'. Initializing Default Property Detector", customDetectorBeanName);
-                            return createDefault(environment);
-                        }));
+                        .map(tap(bean -> log.info("Found Custom Detector Bean {} with name: {}", bean, customDetectorBeanName))));
+        // Default fallback rebinds when property sources change (like the 1-arg
+        // constructor), so an early plain property read does not freeze the default
+        // prefix/suffix before a late configuration-center source arrives (#484).
+        EnvironmentBound<DefaultPropertyDetector> fallback = new EnvironmentBound<>(environment, this::createDefault);
+        detector = () -> custom.get().orElseGet(() -> {
+            if (isCustom) {
+                throw new IllegalStateException(String.format("Property Detector custom Bean not found with name '%s'", customDetectorBeanName));
+            }
+            return fallback.get();
+        });
     }
 
     /**

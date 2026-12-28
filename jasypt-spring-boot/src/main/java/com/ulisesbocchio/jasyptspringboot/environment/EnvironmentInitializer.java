@@ -61,14 +61,14 @@ public class EnvironmentInitializer {
     public void initializeBootstrap(ConfigurableEnvironment environment) {
         log.info("Initializing Bootstrap Environment: {}", environment.getClass().getSimpleName());
         EnvCopy envCopy = new EnvCopy(environment);
-        EncryptablePropertySourceConverter converter = createConverter(environment, envCopy);
+        EncryptablePropertySourceConverter converter = createConverter(environment);
         converter.convertPropertySources(environment.getPropertySources());
     }
 
     public void initialize(EncryptableEnvironment environment) {
         log.info("Initializing Environment: {}", environment.getClass().getSimpleName());
         EnvCopy envCopy = new EnvCopy(environment);
-        EncryptablePropertySourceConverter converter = createConverter(environment, envCopy);
+        EncryptablePropertySourceConverter converter = createConverter(environment);
         converter.convertPropertySources(environment.getOriginalPropertySources());
         MutablePropertySources encryptableSources = converter.convertMutablePropertySources(propertySourceInterceptionMode, environment.getOriginalPropertySources(), envCopy);
         // We inject a special property source with this initializer in the custom environment.
@@ -87,13 +87,13 @@ public class EnvironmentInitializer {
         environment.setEncryptablePropertySources(encryptableSources);
     }
 
-    private EncryptablePropertySourceConverter createConverter(ConfigurableEnvironment environment, EnvCopy envCopy) {
+    private EncryptablePropertySourceConverter createConverter(ConfigurableEnvironment environment) {
         InterceptionMode actualInterceptionMode = Optional.ofNullable(interceptionMode).orElse(InterceptionMode.WRAPPER);
         List<Class<PropertySource<?>>> actualSkipPropertySourceClasses = Optional.ofNullable(skipPropertySourceClasses).orElseGet(Collections::emptyList);
-        EncryptablePropertyFilter actualFilter = Optional.ofNullable(filter).orElseGet(() -> new DefaultLazyPropertyFilter(envCopy.get()));
-        StringEncryptor actualEncryptor = Optional.ofNullable(encryptor).orElseGet(() -> new DefaultLazyEncryptor(envCopy.get()));
-        EncryptablePropertyDetector actualDetector = Optional.ofNullable(detector).orElseGet(() -> new DefaultLazyPropertyDetector(envCopy.get()));
-        EncryptablePropertyResolver actualResolver = Optional.ofNullable(resolver).orElseGet(() -> new DefaultLazyPropertyResolver(actualDetector, actualEncryptor, environment, envCopy.get()));
+        EncryptablePropertyFilter actualFilter = Optional.ofNullable(filter).orElseGet(() -> new DefaultLazyPropertyFilter(environment));
+        StringEncryptor actualEncryptor = Optional.ofNullable(encryptor).orElseGet(() -> new DefaultLazyEncryptor(environment));
+        EncryptablePropertyDetector actualDetector = Optional.ofNullable(detector).orElseGet(() -> new DefaultLazyPropertyDetector(environment));
+        EncryptablePropertyResolver actualResolver = Optional.ofNullable(resolver).orElseGet(() -> new DefaultLazyPropertyResolver(actualDetector, actualEncryptor, environment, environment));
         return new EncryptablePropertySourceConverter(actualInterceptionMode, actualSkipPropertySourceClasses, actualResolver, actualFilter);
     }
 

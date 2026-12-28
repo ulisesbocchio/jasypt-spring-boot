@@ -5,13 +5,19 @@ import com.ulisesbocchio.jasyptspringboot.environment.EncryptableEnvironment;
 import com.ulisesbocchio.jasyptspringboot.util.ClassUtils;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySource;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.core.env.CompositePropertySource;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.MutablePropertySources;
 import org.springframework.core.env.PropertySource;
 import org.springframework.core.env.PropertySources;
 import org.springframework.core.env.StandardEnvironment;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Need a copy of the environment without the Enhanced property sources to avoid circular dependencies.
@@ -41,8 +47,12 @@ public class EnvCopy {
         Optional.ofNullable(sources).ifPresent(s -> s.forEach(this::addLast));
     }
 
-    @SuppressWarnings({"rawtypes"})
     private PropertySource<?> getOriginal(PropertySource<?> propertySource) {
+        return getOriginal(propertySource, Collections.newSetFromMap(new IdentityHashMap<>()));
+    }
+
+    @SuppressWarnings({"rawtypes"})
+    private PropertySource<?> getOriginal(PropertySource<?> propertySource, Set<PropertySource<?>> visited) {
         PropertySource<?> current = propertySource;
         while (current instanceof EncryptablePropertySource) {
             PropertySource<?> delegate = ((EncryptablePropertySource) current).getDelegate();
@@ -51,7 +61,39 @@ public class EnvCopy {
             }
             current = delegate;
         }
-        return current;
+        if (!(current instanceof CompositePropertySource)) {
+            return current;
+        }
+        if (!visited.add(current)) {
+            return null;
+        }
+        // Unwrap wrapped children nested inside an unwrapped composite too, so binding
+        // from this copy can never decrypt (#485). Rebuild only when a descendant
+        // actually changed, preserving composite subtypes (e.g. bootstrap) otherwise.
+        CompositePropertySource composite = (CompositePropertySource) current;
+        List<PropertySource<?>> children = new ArrayList<>();
+        boolean changed = false;
+        for (PropertySource<?> child : composite.getPropertySources()) {
+            PropertySource<?> originalChild = getOriginal(child, visited);
+            if (originalChild != child) {
+                changed = true;
+            }
+            if (originalChild == null) {
+                continue;
+            }
+            if (!originalChild.getClass().getName()
+                    .equals("org.springframework.boot.context.properties.source.ConfigurationPropertySourcesPropertySource")) {
+                children.add(originalChild);
+            } else {
+                changed = true;
+            }
+        }
+        if (!changed) {
+            return current;
+        }
+        CompositePropertySource copy = new CompositePropertySource(composite.getName());
+        children.forEach(copy::addPropertySource);
+        return copy;
     }
 
     /**

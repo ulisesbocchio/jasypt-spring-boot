@@ -3,6 +3,7 @@ package com.ulisesbocchio.jasyptspringboot.encryptor;
 import lombok.SneakyThrows;
 import org.jasypt.encryption.ByteEncryptor;
 import org.jasypt.encryption.StringEncryptor;
+import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -35,8 +36,18 @@ public class ByteEncryptorStringEncryptorDelegate implements StringEncryptor {
 
     /** {@inheritDoc} */
     @Override
-    @SneakyThrows
     public String decrypt(String encryptedMessage) {
-        return new String(delegate.decrypt(Base64.getDecoder().decode(encryptedMessage)), StandardCharsets.UTF_8);
+        if (encryptedMessage == null) {
+            throw new EncryptionOperationNotPossibleException("Encrypted value cannot be null");
+        }
+        final byte[] decoded;
+        try {
+            decoded = Base64.getDecoder().decode(encryptedMessage);
+        } catch (IllegalArgumentException e) {
+            EncryptionOperationNotPossibleException failure = new EncryptionOperationNotPossibleException("Invalid Base64 ciphertext");
+            failure.initCause(e);
+            throw failure;
+        }
+        return new String(delegate.decrypt(decoded), StandardCharsets.UTF_8);
     }
 }

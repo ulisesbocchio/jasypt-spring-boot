@@ -16,8 +16,10 @@ import java.security.KeyFactory;
 import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.SecureRandom;
+import java.security.interfaces.RSAKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
+import java.util.Arrays;
 import java.util.Base64;
 
 /**
@@ -33,8 +35,10 @@ public class AsymmetricCryptography {
     private static final String PRIVATE_KEY_FOOTER = "-----END PRIVATE KEY-----";
     private static final String PUBLIC_KEY_FOOTER = "-----END PUBLIC KEY-----";
     private static final byte[] HYBRID_HEADER = "JASYPT-HYBRID-GCM\0".getBytes(StandardCharsets.US_ASCII);
+    private static final byte[] HYBRID_V2_HEADER = "JASYPT-HYBRID-GCM2\0".getBytes(StandardCharsets.US_ASCII);
     private static final int HYBRID_IV_LENGTH = 12;
     private static final int HYBRID_TAG_LENGTH = 128;
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private final ResourceLoader resourceLoader;
     private final String algorithm;
 
@@ -75,7 +79,7 @@ public class AsymmetricCryptography {
      */
     @SneakyThrows
     public PrivateKey getPrivateKey(String resourceLocation, KeyFormat format) {
-        return getPrivateKey(resourceLoader.getResource(resourceLocation), format);
+        return getPrivateKey(KeyResourceLocations.load(resourceLoader, resourceLocation), format);
     }
 
     /**
@@ -105,7 +109,7 @@ public class AsymmetricCryptography {
      */
     @SneakyThrows
     public PublicKey getPublicKey(String resourceLocation, KeyFormat format) {
-        return getPublicKey(resourceLoader.getResource(resourceLocation), format);
+        return getPublicKey(KeyResourceLocations.load(resourceLoader, resourceLocation), format);
     }
 
     /**
@@ -127,6 +131,22 @@ public class AsymmetricCryptography {
     }
 
     /**
+     * Validates that an RSA key meets the configured minimum modulus size (when {@code minKeyBits > 0}).
+     *
+     * @param key the RSA key to validate
+     * @param minKeyBits minimum required key size in bits ({@code <= 0} disables validation)
+     */
+    public static void validateMinKeyBits(RSAKey key, int minKeyBits) {
+        if (minKeyBits > 0) {
+            int bitLength = key.getModulus().bitLength();
+            if (bitLength < minKeyBits) {
+                throw new IllegalArgumentException(
+                        "RSA key size " + bitLength + " bits is below the configured minimum of " + minKeyBits + " bits");
+            }
+        }
+    }
+
+    /**
      * <p>encrypt.</p>
      *
      * @param msg an array of {@link byte} objects
@@ -142,19 +162,56 @@ public class AsymmetricCryptography {
 
     @SneakyThrows
     public byte[] encryptHybrid(byte[] msg, PublicKey key) {
+        return encryptHybrid(msg, key, false);
+    }
+
+    /**
+     * Encrypts {@code msg} with an ephemeral AES-GCM key wrapped by RSA.
+     * When {@code authenticatedEnvelope} is {@code true}, writes the v2 envelope using a 256-bit AES key
+     * and binds {@code header || encryptedKeyLength || ivLength || encryptedKey} as GCM AAD.
+     *
+     * @param msg plaintext bytes
+     * @param key recipient RSA public key
+     * @param authenticatedEnvelope whether to emit the authenticated v2 hybrid envelope
+     * @return serialized hybrid ciphertext
+     */
+    @SneakyThrows
+    public byte[] encryptHybrid(byte[] msg, PublicKey key, boolean authenticatedEnvelope) {
         KeyGenerator keyGenerator = KeyGenerator.getInstance("AES");
-        keyGenerator.init(128);
+        keyGenerator.init(authenticatedEnvelope ? 256 : 128, SECURE_RANDOM);
         SecretKey secretKey = keyGenerator.generateKey();
         byte[] iv = new byte[HYBRID_IV_LENGTH];
-        new SecureRandom().nextBytes(iv);
+        SECURE_RANDOM.nextBytes(iv);
+
+        byte[] encodedKey = secretKey.getEncoded();
+        final byte[] encryptedKey;
+        try {
+            encryptedKey = encrypt(encodedKey, key);
+        } finally {
+            if (encodedKey != null) {
+                Arrays.fill(encodedKey, (byte) 0);
+            }
+        }
+
+        byte[] header = authenticatedEnvelope ? HYBRID_V2_HEADER : HYBRID_HEADER;
+        byte[] aad = authenticatedEnvelope
+                ? ByteBuffer.allocate(header.length + Integer.BYTES * 2 + encryptedKey.length)
+                        .put(header)
+                        .putInt(encryptedKey.length)
+                        .putInt(iv.length)
+                        .put(encryptedKey)
+                        .array()
+                : null;
 
         Cipher aes = Cipher.getInstance("AES/GCM/NoPadding");
         aes.init(Cipher.ENCRYPT_MODE, secretKey, new GCMParameterSpec(HYBRID_TAG_LENGTH, iv));
+        if (aad != null) {
+            aes.updateAAD(aad);
+        }
         byte[] encryptedMessage = aes.doFinal(msg);
-        byte[] encryptedKey = encrypt(secretKey.getEncoded(), key);
 
-        return ByteBuffer.allocate(HYBRID_HEADER.length + Integer.BYTES * 2 + encryptedKey.length + iv.length + encryptedMessage.length)
-                .put(HYBRID_HEADER)
+        return ByteBuffer.allocate(header.length + Integer.BYTES * 2 + encryptedKey.length + iv.length + encryptedMessage.length)
+                .put(header)
                 .putInt(encryptedKey.length)
                 .putInt(iv.length)
                 .put(encryptedKey)
@@ -172,8 +229,39 @@ public class AsymmetricCryptography {
      */
     @SneakyThrows
     public byte[] decrypt(byte[] msg, PrivateKey key) {
+        if (isHybridV2(msg)) {
+            return decryptHybrid(msg, key, HYBRID_V2_HEADER, true);
+        }
         if (isHybrid(msg)) {
-            return decryptHybrid(msg, key);
+            return decryptHybrid(msg, key, HYBRID_HEADER, false);
+        }
+        return decryptRsa(msg, key);
+    }
+
+    /**
+     * Decrypts a ciphertext while optionally enforcing whether it must match the configured hybrid mode.
+     *
+     * @param msg ciphertext bytes
+     * @param key recipient RSA private key
+     * @param expectHybrid expected hybrid mode when {@code strictHybrid} is enabled
+     * @param strictHybrid when {@code true}, rejects raw RSA in hybrid mode and hybrid envelopes in raw mode
+     * @return decrypted plaintext bytes
+     */
+    @SneakyThrows
+    public byte[] decrypt(byte[] msg, PrivateKey key, boolean expectHybrid, boolean strictHybrid) {
+        boolean v2 = isHybridV2(msg);
+        boolean v1 = !v2 && isHybrid(msg);
+        boolean hybridEnvelope = v1 || v2;
+        if (strictHybrid && hybridEnvelope != expectHybrid) {
+            throw new IllegalArgumentException(expectHybrid
+                    ? "Expected hybrid asymmetric ciphertext but received non-hybrid payload"
+                    : "Received hybrid asymmetric ciphertext while hybrid mode is disabled");
+        }
+        if (v2) {
+            return decryptHybrid(msg, key, HYBRID_V2_HEADER, true);
+        }
+        if (v1) {
+            return decryptHybrid(msg, key, HYBRID_HEADER, false);
         }
         return decryptRsa(msg, key);
     }
@@ -186,9 +274,9 @@ public class AsymmetricCryptography {
     }
 
     @SneakyThrows
-    private byte[] decryptHybrid(byte[] msg, PrivateKey key) {
+    private byte[] decryptHybrid(byte[] msg, PrivateKey key, byte[] header, boolean authenticatedEnvelope) {
         ByteBuffer format = ByteBuffer.wrap(msg);
-        format.position(HYBRID_HEADER.length);
+        format.position(header.length);
         int encryptedKeyLength = format.getInt();
         int ivLength = format.getInt();
         if (encryptedKeyLength <= 0 || ivLength != HYBRID_IV_LENGTH
@@ -199,21 +287,38 @@ public class AsymmetricCryptography {
         format.get(encryptedKey);
         byte[] iv = new byte[ivLength];
         format.get(iv);
-        byte[] encryptedMessage = new byte[format.remaining()];
-        format.get(encryptedMessage);
+        int ciphertextOffset = format.position();
+        int ciphertextLength = format.remaining();
 
-        SecretKey secretKey = new SecretKeySpec(decryptRsa(encryptedKey, key), "AES");
+        byte[] rawAesKey = decryptRsa(encryptedKey, key);
+        SecretKey secretKey;
+        try {
+            secretKey = new SecretKeySpec(rawAesKey, "AES");
+        } finally {
+            Arrays.fill(rawAesKey, (byte) 0);
+        }
         Cipher aes = Cipher.getInstance("AES/GCM/NoPadding");
         aes.init(Cipher.DECRYPT_MODE, secretKey, new GCMParameterSpec(HYBRID_TAG_LENGTH, iv));
-        return aes.doFinal(encryptedMessage);
+        if (authenticatedEnvelope) {
+            aes.updateAAD(msg, 0, header.length + Integer.BYTES * 2 + encryptedKeyLength);
+        }
+        return aes.doFinal(msg, ciphertextOffset, ciphertextLength);
     }
 
     private static boolean isHybrid(byte[] msg) {
-        if (msg.length < HYBRID_HEADER.length + Integer.BYTES * 2) {
+        return hasHeader(msg, HYBRID_HEADER);
+    }
+
+    private static boolean isHybridV2(byte[] msg) {
+        return hasHeader(msg, HYBRID_V2_HEADER);
+    }
+
+    private static boolean hasHeader(byte[] msg, byte[] header) {
+        if (msg == null || msg.length < header.length + Integer.BYTES * 2) {
             return false;
         }
-        for (int i = 0; i < HYBRID_HEADER.length; i++) {
-            if (msg[i] != HYBRID_HEADER[i]) {
+        for (int i = 0; i < header.length; i++) {
+            if (msg[i] != header[i]) {
                 return false;
             }
         }

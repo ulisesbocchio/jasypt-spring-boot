@@ -1,6 +1,7 @@
 package com.ulisesbocchio.jasyptspringboot.encryptor;
 
 import com.ulisesbocchio.jasyptspringboot.util.AsymmetricCryptography.KeyFormat;
+import com.ulisesbocchio.jasyptspringboot.util.KeyResourceLocations;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.springframework.core.io.ByteArrayResource;
@@ -41,6 +42,21 @@ public class SimpleAsymmetricConfig {
     private KeyFormat publicKeyFormat = KeyFormat.DER;
     private String algorithm = "RSA";
     private boolean hybrid = false;
+    /**
+     * When {@code true}, decryption rejects ciphertexts whose format does not match {@link #hybrid}
+     * (preventing hybrid-to-raw-RSA downgrade attacks). Defaults to {@code false} in 6.x for backwards compatibility.
+     */
+    private boolean strictHybrid = false;
+    /**
+     * When {@code true} and {@link #hybrid} is enabled, writes the v2 hybrid envelope with a 256-bit AES DEK and
+     * GCM AAD authenticating the envelope header and wrapped key. Defaults to {@code false} in 6.x for compatibility
+     * with older readers; decryption always accepts both v1 and v2 envelopes.
+     */
+    private boolean hybridAuthenticatedEnvelope = false;
+    /**
+     * Optional minimum RSA key size in bits (for example {@code 2048}). {@code 0} disables enforcement in 6.x.
+     */
+    private int minKeyBits = 0;
 
     private Resource loadResource(Resource asResource, String asString, String asLocation, KeyFormat format, String type) {
         return Optional.ofNullable(asResource)
@@ -49,7 +65,7 @@ public class SimpleAsymmetricConfig {
                                 .map(pk -> (Resource) new ByteArrayResource(format == KeyFormat.DER ? Base64.getDecoder().decode(pk) : pk.getBytes(StandardCharsets.UTF_8)))
                                 .orElseGet(() ->
                                         Optional.ofNullable(asLocation)
-                                                .map(resourceLoader::getResource)
+                                                .map(location -> KeyResourceLocations.load(resourceLoader, location))
                                                 .orElseThrow(() -> new IllegalArgumentException("Unable to load " + type + " key. Either resource, key as string, or resource location must be provided"))));
     }
 

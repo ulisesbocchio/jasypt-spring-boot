@@ -1,5 +1,6 @@
 package com.ulisesbocchio.jasyptspringboot.encryptor;
 
+import com.ulisesbocchio.jasyptspringboot.util.KeyResourceLocations;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.SneakyThrows;
@@ -70,7 +71,7 @@ public class SimpleGCMConfig {
                                 .map(pk -> (Resource) new ByteArrayResource(pk.getBytes(StandardCharsets.UTF_8)))
                                 .orElseGet(() ->
                                         Optional.ofNullable(asLocation)
-                                                .map(resourceLoader::getResource)
+                                                .map(location -> KeyResourceLocations.load(resourceLoader, location))
                                                 .orElseThrow(() -> new IllegalArgumentException("Unable to load secret key. Either resource, key as string, or resource location must be provided"))));
     }
 

@@ -76,7 +76,7 @@ public class MyApplication {
 
 ### 3. `@EncryptablePropertySource` (Scoped to Specific Files)
 
-To restrict decryption strictly to specific property files rather than the whole `Environment`, depend on `jasypt-spring-boot` and declare `@EncryptablePropertySource` (supports both `.properties` and `.yml`/`.yaml`):
+To restrict decryption strictly to specific property files rather than the whole `Environment`, remove `jasypt-spring-boot-starter` (and do not enable `@EnableEncryptableProperties` or a custom encryptable environment), depend on `jasypt-spring-boot` directly, and declare `@EncryptablePropertySource` (supports both `.properties` and `.yml`/`.yaml`):
 
 ```java
 @Configuration
@@ -143,7 +143,7 @@ StandardEncryptableEnvironment environment = StandardEncryptableEnvironment.buil
 
 ## Where Encrypted Properties Can Live
 
-With modes 1, 2, and 4, `ENC(...)` values work in **any** `PropertySource` registered in Spring's `Environment` — including `application.properties`, `application.yml`, profile-specific files, `@PropertySource`, environment variables, system properties, command-line arguments, and Spring Cloud Config / Kubernetes ConfigMaps & Secrets:
+With modes 1, 2, and 4, `ENC(...)` values work across eligible `PropertySource`s registered in Spring's `Environment` — including `application.properties`, `application.yml`, profile-specific files, `@PropertySource`, environment variables, system properties, command-line arguments, and Spring Cloud Config / Kubernetes ConfigMaps & Secrets. By default, Spring's `DynamicValuesPropertySource` (`@DynamicPropertySource` and `DynamicPropertyRegistrar`) is skipped, and you can exclude additional sources or property names via `jasypt.encryptor.skip-property-sources` or `jasypt.encryptor.property.filter.*` (see [Customization](customization.md#filtering-properties--property-sources)):
 
 ```properties
 # application.properties (or classpath:encrypted.properties)

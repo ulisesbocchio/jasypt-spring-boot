@@ -97,6 +97,9 @@ Ciphertexts written in this mode use the exact same `JSB\x02` authenticated form
 
 To migrate an existing `jasypt.encryptor.password` deployment from unauthenticated PBE-CBC to authenticated AES-256-GCM without downtime:
 
+> [!IMPORTANT]
+> **Always roll out readers first.** PBE-only instances cannot decrypt `JSB\x02` AES-256-GCM ciphertexts. Deploy `password-gcm-dual-read: true` to **every** reader instance sharing a configuration store **before** encrypting or rotating any shared values to `AES-256-GCM`.
+
 ```yaml
 jasypt:
   encryptor:
@@ -105,12 +108,16 @@ jasypt:
     password-gcm-dual-read: true
     # Optional: legacy PBE algorithm for existing non-JSB\x02 values (default: PBEWITHHMACSHA512ANDAES_256)
     password-gcm-legacy-algorithm: PBEWITHHMACSHA512ANDAES_256
+    # Retain any non-default legacy PBE settings (e.g., key-obtention-iterations=1000,
+    # salt-generator-classname, iv-generator-classname, string-output-type) until all legacy
+    # values are rotated. Note: key-obtention-iterations also applies to new GCM writes.
 ```
 
 - **Encryption** always writes authenticated `JSB\x02` AES-256-GCM.
 - **Decryption** inspects the decoded header: `JSB\x02` payloads are decrypted strictly with AES-GCM (and **never** downgraded to PBE on authentication failure), while older PBE ciphertexts decrypt transparently via the legacy PBE codec.
 - If migrating from a `NoIvGenerator` PBE algorithm (such as `PBEWithMD5AndDES`), GCM automatically uses `SecureRandomIvGenerator` for writes while preserving `NoIvGenerator` for legacy reads.
-- You can also re-encrypt files in one command with `mvn jasypt:upgrade -Djasypt.plugin.old.major-version=6` (or the CLI/Gradle equivalent); once all secrets are rotated, remove `password-gcm-dual-read: true`.
+- For files that still contain **only** legacy PBE values, you can re-encrypt the whole file in one pass with `mvn jasypt:upgrade -Djasypt.plugin.old.major-version=6` (or the CLI/Gradle equivalent; pass `-Djasypt.plugin.path=file:src/main/resources/application.yml` for YAML). For files that already mix PBE and GCM values, migrate remaining PBE entries individually with `decrypt-value` / `encrypt-value` because `upgrade` uses a PBE-only old reader across the file.
+- Once all secrets are rotated and every instance has migrated, remove `password-gcm-dual-read: true` (and any temporary legacy PBE settings such as `key-obtention-iterations=1000`).
 
 ---
 

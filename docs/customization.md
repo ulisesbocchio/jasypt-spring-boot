@@ -152,12 +152,12 @@ Behavior and constraints:
 
 ## Custom `EncryptablePropertyResolver`
 
-To take full control of both **detection and decryption**, register a bean named `encryptablePropertyResolver` (or override `jasypt.encryptor.property.resolver-bean`):
+To take full control of both **detection and decryption**, register a bean named `encryptablePropertyResolver` (or override `jasypt.encryptor.property.resolver-bean`). To delegate decryption to the built-in encryptor, inject `@Qualifier("lazyJasyptStringEncryptor") org.jasypt.encryption.StringEncryptor` (or inject your own `com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor` bean if you define one):
 
 ```java
 @Bean("encryptablePropertyResolver")
 public EncryptablePropertyResolver encryptablePropertyResolver(
-        com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor encryptor) {
+        @Qualifier("lazyJasyptStringEncryptor") org.jasypt.encryption.StringEncryptor encryptor) {
     return value -> {
         if (value != null && value.startsWith("{cipher}")) {
             return encryptor.decrypt(value.substring("{cipher}".length()));
@@ -168,7 +168,7 @@ public EncryptablePropertyResolver encryptablePropertyResolver(
 ```
 
 > [!NOTE]
-> Providing a custom `EncryptablePropertyResolver` bypasses the default `EncryptablePropertyDetector` and `EncryptablePropertyFilter`.
+> A custom `EncryptablePropertyResolver` replaces `EncryptablePropertyDetector`, while `EncryptablePropertyFilter` still runs in the property-source wrapper/caching layer before the resolver is called — excluded properties are not passed to your resolver.
 
 ---
 

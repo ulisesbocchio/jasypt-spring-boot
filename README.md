@@ -39,7 +39,7 @@ Keep database passwords, API tokens, and service credentials encrypted in your `
   - **Asymmetric RSA & Hybrid v2** (DER/PEM keys, `OAEPWithSHA-256` with explicit MGF1-SHA256, authenticated v2 hybrid envelopes, 2048-bit key enforcement, JCA provider & HSM wrap/unwrap support).
   - **Password-Based Encryption (PBE)** powered by the clean-room, pure-JDK [`jasypt-spring-boot-crypto`](jasypt-spring-boot-crypto/README.md) module — byte-for-byte wire-compatible with Jasypt 1.9.x ciphertexts.
 - **Built for real Spring Boot ecosystems:** Embedded secret decryption (`decrypt-embedded` for Redisson/JSON/YAML values), Spring Cloud `/actuator/refresh` & Kubernetes ConfigMap/Secret reloads, custom SPI beans (`com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor`), and GraalVM AOT hints.
-- **Complete tooling:** Official **Maven Plugin**, **Gradle Plugin**, and **Standalone CLI** for encrypting, decrypting, rotating (`reencrypt`), upgrading (`upgrade`), and loading secrets.
+- **Complete tooling:** Official **Maven Plugin** (including `jasypt:load` for downstream Maven plugins), **Gradle Plugin**, and **Standalone CLI** for encrypting, decrypting, rotating (`reencrypt`), and upgrading (`upgrade`) secrets.
 
 ---
 
@@ -141,7 +141,7 @@ public class SecretService {
 
 ## How It Works
 
-When the starter (or `@EnableEncryptableProperties`) is active, `jasypt-spring-boot` wraps every `PropertySource` in Spring's `Environment` without changing precedence:
+When the starter (or `@EnableEncryptableProperties`) is active, `jasypt-spring-boot` wraps eligible `PropertySource`s in Spring's `Environment` without changing precedence (skipping `DynamicValuesPropertySource` by default and any sources excluded via `skip-property-sources`):
 
 ```mermaid
 flowchart LR
@@ -159,7 +159,7 @@ flowchart LR
 
 ## Documentation Hub
 
-<a id="customEncryptor"></a><a id="early-property-source-wrapping"></a><a id="maven-plugin"></a><a id="asymmetric-encryption"></a><a id="aes-256-gcm-encryption"></a><a id="upgrading-encrypted-values-to-60"></a><a id="re-encrypt-existing-values"></a><a id="configuration-properties-reference"></a>
+<a id="customEncryptor"></a><a id="early-property-source-wrapping"></a><a id="using-filters"></a><a id="refreshing-configuration-at-runtime"></a><a id="logging-system-reset"></a><a id="maven-plugin"></a><a id="asymmetric-encryption"></a><a id="aes-256-gcm-encryption"></a><a id="upgrading-encrypted-values-to-60"></a><a id="re-encrypt-existing-values"></a><a id="configuration-properties-reference"></a>
 
 Every feature has a focused guide with copy-pasteable examples:
 
@@ -168,7 +168,7 @@ Every feature has a focused guide with copy-pasteable examples:
 | [**Getting Started**](docs/getting-started.md) | All 4 integration modes (Starter, `@EnableEncryptableProperties`, `@EncryptablePropertySource`, `StandardEncryptableEnvironment` for Logback), safe password injection, demo apps |
 | [**Encryption Modes**](docs/encryption-modes.md) | Mode comparison, **Authenticated AES-256-GCM** (key, password, `6.2.0` `password` + `AES-256-GCM` dual-read), **Asymmetric RSA & Hybrid v2** (DER/PEM, OAEP-SHA256, HSM), and **PBE** |
 | [**Customization & Advanced Integration**](docs/customization.md) | Custom `StringEncryptor` beans (`6.2.0` zero-Spring SPI & legacy Jasypt), custom delimiters & detectors, `decrypt-embedded`, custom resolvers, regex filters, proxy mode, `early=true`, Spring Cloud & Kubernetes refresh, logging reset, GraalVM AOT hints |
-| [**Build Plugins & Standalone CLI**](docs/tooling.md) | Encrypt, decrypt, rotate (`reencrypt`), upgrade (`upgrade --old-major-version=6`), `load`, `base64:` marker, atomic file writes across Maven, CLI, and Gradle |
+| [**Build Plugins & Standalone CLI**](docs/tooling.md) | Encrypt, decrypt, rotate (`reencrypt`), and upgrade (`upgrade --old-major-version=6`) across Maven, CLI, and Gradle, plus Maven-only `load`, `base64:` marker, and atomic file writes |
 | [**Upgrading & Migration Guide**](docs/migration.md) | **Preparing for `7.0.0` (on `6.2.0`)**, upgrading `5.0.x -> 6.x` (CVE-2026-9370, keep-reading & re-encrypting), and upgrading `4.x -> 5.0.0` (Spring Boot 4) |
 | [**Configuration Properties Reference**](docs/configuration-reference.md) | Exhaustive table of all `jasypt.encryptor.*` properties, defaults, and key-precedence rules |
 

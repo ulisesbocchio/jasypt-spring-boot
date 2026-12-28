@@ -10,7 +10,7 @@ New to `jasypt-spring-boot`? Start here to integrate property encryption into yo
 Detailed instructions for every encryption mode, Spring integration hook, and build tool.
 - [**Encryption Modes**](encryption-modes.md) — Compare and configure **Password-Based Encryption (PBE)**, **Authenticated AES-256-GCM** (raw key, password mode, and `6.2.0` opt-in `password` + `AES-256-GCM` dual-read), and **Asymmetric RSA / Hybrid v2** encryption.
 - [**Customization & Advanced Spring Integration**](customization.md) — Custom `StringEncryptor` beans (both the zero-Spring `6.2.0` SPI and legacy Jasypt interface), custom detectors/resolvers/delimiters, embedded fragment decryption (`decrypt-embedded`), property/source filtering, proxy vs wrapper mode, early wrapping, Spring Cloud runtime refresh, logging reset, and GraalVM AOT hints.
-- [**Build Plugins & Standalone CLI**](tooling.md) — Encrypt, decrypt, rotate (`reencrypt`), migrate (`upgrade`), and load properties with the **Maven Plugin**, **Standalone CLI**, and **Gradle Plugin**.
+- [**Build Plugins & Standalone CLI**](tooling.md) — Encrypt, decrypt, rotate (`reencrypt`), and migrate (`upgrade`) properties with the **Maven Plugin**, **Standalone CLI**, and **Gradle Plugin**, plus Maven-only `jasypt:load` for downstream build plugins.
   - [Maven Plugin & CLI Reference](../jasypt-maven-plugin/README.md)
   - [Gradle Plugin Reference](../jasypt-gradle-plugin/README.md)
   - [Crypto SPI Module (`jasypt-spring-boot-crypto`)](../jasypt-spring-boot-crypto/README.md)

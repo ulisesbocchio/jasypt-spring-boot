@@ -51,14 +51,18 @@ jasypt:
 ```
 
 ```bash
-mvn jasypt:upgrade -Djasypt.plugin.old.major-version=6
+# Maven (specify -Djasypt.plugin.path when targeting application.yml; defaults to application.properties)
+mvn jasypt:upgrade -Djasypt.plugin.old.major-version=6 -Djasypt.plugin.path=file:src/main/resources/application.yml
 # or CLI:
 java -jar jasypt-cli-6.2.0-exec.jar upgrade --old-major-version 6 --file src/main/resources/application.yml
 ```
 
 ### 3. Opt In to Authenticated Password AES-256-GCM
 
-`7.0.0` will switch `jasypt.encryptor.password` from unauthenticated PBE-CBC to authenticated AES-256-GCM. You can migrate now with zero downtime using `password-gcm-dual-read`:
+`7.0.0` will switch `jasypt.encryptor.password` from unauthenticated PBE-CBC to authenticated AES-256-GCM.
+
+> [!IMPORTANT]
+> **Deploy dual-read to every reader first.** PBE-only instances cannot decrypt `JSB\x02` AES-256-GCM values. Roll out `password-gcm-dual-read: true` to all instances sharing configuration before writing or rotating any shared secrets to `AES-256-GCM`.
 
 ```yaml
 jasypt:
@@ -66,9 +70,11 @@ jasypt:
     password: ${JASYPT_ENCRYPTOR_PASSWORD}
     algorithm: AES-256-GCM
     password-gcm-dual-read: true
+    # Retain any non-default legacy PBE settings (such as key-obtention-iterations=1000 or
+    # custom salt/IV generators) until all legacy PBE values have been rotated.
 ```
 
-Or re-encrypt existing 6.x PBE files in place with `mvn jasypt:upgrade -Djasypt.plugin.old.major-version=6` and remove `password-gcm-dual-read` once all secrets are migrated.
+Once all readers have dual-read enabled, re-encrypt legacy PBE-only files in place with `mvn jasypt:upgrade -Djasypt.plugin.old.major-version=6 -Djasypt.plugin.path=file:src/main/resources/application.yml` (for files that already mix PBE and GCM values, migrate remaining PBE entries individually via `decrypt-value` / `encrypt-value`). When all secrets use `AES-256-GCM`, remove `password-gcm-dual-read` and any temporary legacy PBE settings.
 
 ### 4. Replace Legacy `org.jasypt.*` Generator Class Names
 
@@ -120,13 +126,18 @@ If you cannot re-encrypt all values at once:
 ### Re-encrypt Existing Values
 
 Key things to know when running `jasypt:upgrade`:
-- **Remove `key-obtention-iterations=1000` before running `upgrade`**, otherwise values will be re-encrypted with `1000` iterations again. If you used another custom iteration count and want the new default, use `jasypt:reencrypt -Djasypt.plugin.old.key-obtention-iterations=<old>`.
+- **Remove `key-obtention-iterations=1000` before running `upgrade`**, otherwise values will be re-encrypted with `1000` iterations again. If you used another custom iteration count and want the new default, use `jasypt:reencrypt` with both the old credentials and old iteration count (for example `-Djasypt.plugin.old.password="the password" -Djasypt.plugin.old.key-obtention-iterations=<old>` or the matching `-Djasypt.plugin.old.gcm-secret-key-password` settings).
 - With `gcm-secret-key-password`, `upgrade` is idempotent and can be re-run safely. With `password` (PBE), a second run fails once values use the new iteration count.
-- `upgrade` expects every `ENC(...)` in the file to be a raw ciphertext (not `ENC(${PLACEHOLDER})`). For single values in environment variables or config servers, use `decrypt-value` (with old settings) + `encrypt-value` (with new settings):
+- `upgrade` expects every `ENC(...)` in the file to be a raw ciphertext (not `ENC(${PLACEHOLDER})`). For single values in environment variables or config servers, use `decrypt-value` (with old settings) and `encrypt-value` (explicitly passing the new iteration count if a temporary `key-obtention-iterations=1000` is still in your config files):
 
 ```bash
+# Password-based (PBE) single-value migration
 mvn jasypt:decrypt-value -Djasypt.encryptor.password="the password" -Djasypt.encryptor.key-obtention-iterations=1000 -Djasypt.plugin.value="ENC(...)"
-mvn jasypt:encrypt-value -Djasypt.encryptor.password="the password" -Djasypt.plugin.value="DEC(the decrypted value)"
+mvn jasypt:encrypt-value -Djasypt.encryptor.password="the password" -Djasypt.encryptor.key-obtention-iterations=210000 -Djasypt.plugin.value="DEC(the decrypted value)"
+
+# Password-mode AES-GCM single-value migration (do not set jasypt.encryptor.password, which takes precedence)
+mvn jasypt:decrypt-value -Djasypt.encryptor.gcm-secret-key-password="the password" -Djasypt.encryptor.gcm-legacy-decryption=true -Djasypt.plugin.value="ENC(...)"
+mvn jasypt:encrypt-value -Djasypt.encryptor.gcm-secret-key-password="the password" -Djasypt.encryptor.key-obtention-iterations=600000 -Djasypt.plugin.value="DEC(the decrypted value)"
 ```
 
 Once everything is rotated, remove `key-obtention-iterations=1000` or `gcm-legacy-decryption=true`.

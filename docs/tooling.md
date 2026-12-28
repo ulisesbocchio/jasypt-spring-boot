@@ -59,6 +59,7 @@ plugins {
 jasypt {
     passwordEnv = 'JASYPT_ENCRYPTOR_PASSWORD'
     file = layout.projectDirectory.file('src/main/resources/application.properties')
+    value = providers.gradleProperty('jasyptValue')
 }
 ```
 
@@ -67,10 +68,17 @@ jasypt {
 <details>
 <summary><b>Standalone CLI</b></summary>
 
-Download `jasypt-cli-6.2.0-exec.jar` from Maven Central (classifier `exec`), or build from source with `mvn -pl jasypt-cli -am package`:
+Download `jasypt-cli-6.2.0-exec.jar` from Maven Central (classifier `exec`):
 
 ```bash
 java -jar jasypt-cli-6.2.0-exec.jar --help
+```
+
+Or build from a source checkout (the executable JAR is written under `jasypt-cli/target/`):
+
+```bash
+mvn -pl jasypt-cli -am package
+java -jar jasypt-cli/target/jasypt-cli-*-exec.jar --help
 ```
 
 </details>
@@ -81,12 +89,15 @@ java -jar jasypt-cli-6.2.0-exec.jar --help
 
 ### Encrypt & Decrypt Files
 
-Mark plaintext values with `DEC(...)` in `application.properties` or `application.yml`, then run `encrypt` to replace them in place with `ENC(...)` (existing `ENC(...)` values are untouched):
+Mark plaintext values with `DEC(...)` in `application.properties` or `application.yml`, then run `encrypt` to replace them in place with `ENC(...)` (existing `ENC(...)` values are untouched). Maven defaults to `file:src/main/resources/application.properties`; pass `-Djasypt.plugin.path=file:src/main/resources/application.yml` when operating on a YAML file:
 
 ```bash
-# Maven
+# Maven (default application.properties)
 mvn jasypt:encrypt -Djasypt.encryptor.password="my-password"
 mvn jasypt:decrypt -Djasypt.encryptor.password="my-password"
+
+# Maven (YAML file)
+mvn jasypt:encrypt -Djasypt.plugin.path=file:src/main/resources/application.yml -Djasypt.encryptor.password="my-password"
 
 # Standalone CLI (reads password from environment variable without exposing it on the command line)
 JASYPT_ENCRYPTOR_PASSWORD="my-password" java -jar jasypt-cli-6.2.0-exec.jar encrypt \
@@ -148,7 +159,7 @@ java -jar jasypt-cli-6.2.0-exec.jar reencrypt \
 
 ### Upgrade Across Major Versions (`upgrade`)
 
-Automatically decrypt with an older major version's defaults and re-encrypt with your current configuration:
+Decrypts a file using an older major version's defaults and re-encrypts it using **your project's current `jasypt.encryptor.*` target settings**. Note that `old-major-version=6` only selects the old decryption defaults — configure your hardened target settings (for example OAEP + v2 hybrid or `algorithm=AES-256-GCM`; see [Encryption Modes](encryption-modes.md)) in `application.yml` / `application.properties` or `-D` flags before running `upgrade`:
 
 | `old-major-version` | Assumed Old Defaults |
 |---|---|
@@ -157,10 +168,10 @@ Automatically decrypt with an older major version's defaults and re-encrypt with
 | `2` *(deprecated in 6.2.0)* | `PBEWithMD5AndDES`, `1000` iterations, `NoIvGenerator` (scheduled for removal in `7.0.0`) |
 
 ```bash
-# Upgrade 6.x raw RSA or PBE-CBC values to hardened 6.2/7.0 settings
-mvn jasypt:upgrade -Djasypt.plugin.old.major-version=6
+# After configuring hardened asymmetric or AES-256-GCM target settings in application.yml:
+mvn jasypt:upgrade -Djasypt.plugin.old.major-version=6 -Djasypt.plugin.path=file:src/main/resources/application.yml
 
-# Upgrade pre-6.0 values (5.x / 4.x / 3.x) to 6.x defaults
+# Upgrade pre-6.0 values (5.x / 4.x / 3.x) in application.properties to 6.x defaults:
 mvn jasypt:upgrade -Djasypt.plugin.old.major-version=5 -Djasypt.encryptor.password="my-password"
 ```
 

@@ -74,7 +74,7 @@ encryptor settings, then verify the result with the receiving application. In ad
 settings (`oldGcmSecretKeyString`, `oldGcmSecretKeyLocation`, `oldGcmSecretKeyPassword`, `oldGcmSecretKeyPasswordEnv`,
 `oldGcmSecretKeySalt`, `oldGcmSecretKeyAlgorithm`, `oldGcmLegacyDecryption`), with additional old asymmetric hardening
 settings (`oldAsymmetricAlgorithm`, `oldAsymmetricStrictHybrid`, `oldAsymmetricHybridAuthenticated`,
-`oldAsymmetricMinKeyBits`) available starting in `6.1.5`. For other PBE-only old settings such as a
+`oldAsymmetricMinKeyBits`) available starting in `6.2.0`. For other PBE-only old settings such as a
 nondefault old key-obtention iteration count, use the standalone CLI's `reencrypt` command with
 `--old-key-obtention-iterations`.
 

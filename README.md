@@ -1340,8 +1340,11 @@ All properties of the library, as bound by `JasyptEncryptorConfigurationProperti
 | `jasypt.encryptor.public-key-string` | - | Public key for asymmetric encryption |
 | `jasypt.encryptor.public-key-location` | - | Location of the public key, as a Spring resource |
 | `jasypt.encryptor.public-key-format` | `DER` | `DER` or `PEM` |
-| `jasypt.encryptor.asymmetric-algorithm` | `RSA` | JCA cipher transformation for asymmetric encryption |
+| `jasypt.encryptor.asymmetric-algorithm` | `RSA` | JCA cipher transformation for asymmetric encryption (recommended opt-in hardening: `RSA/ECB/OAEPWithSHA-256AndMGF1Padding`) |
 | `jasypt.encryptor.asymmetric-hybrid` | `false` | Use versioned RSA-wrapped AES-GCM encryption for long values |
+| `jasypt.encryptor.asymmetric-strict-hybrid` | `false` | Opt-in: reject raw-RSA payloads when hybrid mode is enabled (and hybrid envelopes when disabled) |
+| `jasypt.encryptor.asymmetric-hybrid-authenticated` | `false` | Opt-in: write v2 hybrid envelopes with AES-256 DEK and GCM AAD over the header and wrapped key |
+| `jasypt.encryptor.asymmetric-min-key-bits` | `0` | Opt-in: minimum RSA modulus size in bits (for example `2048`) |
 | `jasypt.encryptor.gcm-secret-key-string` | - | Base64 key for [AES 256-GCM](#aes-256-gcm-encryption) |
 | `jasypt.encryptor.gcm-secret-key-location` | - | Location of the base64 key, as a Spring resource |
 | `jasypt.encryptor.gcm-secret-key-password` | - | Password to derive the AES 256-GCM key from |

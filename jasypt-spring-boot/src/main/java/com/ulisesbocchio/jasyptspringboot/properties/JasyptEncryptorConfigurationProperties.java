@@ -107,9 +107,30 @@ public class JasyptEncryptorConfigurationProperties {
 
     /**
      * Whether asymmetric encryption should use the versioned RSA-wrapped AES-GCM format for values longer than RSA
-     * can encrypt directly. Existing raw-RSA ciphertext remains decryptable.
+     * can encrypt directly. Existing raw-RSA ciphertext remains decryptable unless {@link #asymmetricStrictHybrid}
+     * is also enabled.
      */
     private boolean asymmetricHybrid = false;
+
+    /**
+     * Opt-in hardening for asymmetric decryption: when {@code true}, requires incoming ciphertexts to match
+     * {@link #asymmetricHybrid} (rejecting raw-RSA downgrade in hybrid mode and hybrid envelopes in raw mode).
+     * Defaults to {@code false} in 6.x for backwards compatibility.
+     */
+    private boolean asymmetricStrictHybrid = false;
+
+    /**
+     * Opt-in hardening for hybrid asymmetric encryption: when {@code true} with {@link #asymmetricHybrid},
+     * writes the v2 hybrid envelope using a 256-bit AES DEK and GCM AAD over the envelope header and wrapped key.
+     * Decryption always accepts both v1 and v2 envelopes. Defaults to {@code false} in 6.x for compatibility
+     * with older readers.
+     */
+    private boolean asymmetricHybridAuthenticated = false;
+
+    /**
+     * Optional minimum RSA key modulus size in bits (for example {@code 2048}). {@code 0} disables validation in 6.x.
+     */
+    private int asymmetricMinKeyBits = 0;
 
     /**
      * Number of hashing iterations used to derive the encryption key from the password. When not set, the default

@@ -109,8 +109,10 @@ public class EncryptableMutablePropertySourcesWrapper extends MutablePropertySou
     public void addFirst(PropertySource<?> propertySource) {
         synchronized (policyLock()) {
             boolean before = isDecryptEmbedded();
-            envCopy.addFirst(propertySource);
             super.addFirst(attach(propertySource));
+            if (envCopy != null) {
+                envCopy.addFirst(propertySource);
+            }
             refreshCachesIfPolicyChanged(before);
         }
     }
@@ -120,8 +122,10 @@ public class EncryptableMutablePropertySourcesWrapper extends MutablePropertySou
     public void addLast(PropertySource<?> propertySource) {
         synchronized (policyLock()) {
             boolean before = isDecryptEmbedded();
-            envCopy.addLast(propertySource);
             super.addLast(attach(propertySource));
+            if (envCopy != null) {
+                envCopy.addLast(propertySource);
+            }
             refreshCachesIfPolicyChanged(before);
         }
     }
@@ -130,8 +134,10 @@ public class EncryptableMutablePropertySourcesWrapper extends MutablePropertySou
     public void addLastClean(PropertySource<?> propertySource) {
         synchronized (policyLock()) {
             boolean before = isDecryptEmbedded();
-            envCopy.addLast(propertySource);
             super.addLast(propertySource);
+            if (envCopy != null) {
+                envCopy.addLast(propertySource);
+            }
             refreshCachesIfPolicyChanged(before);
         }
     }
@@ -141,8 +147,10 @@ public class EncryptableMutablePropertySourcesWrapper extends MutablePropertySou
     public void addBefore(String relativePropertySourceName, PropertySource<?> propertySource) {
         synchronized (policyLock()) {
             boolean before = isDecryptEmbedded();
-            envCopy.addBefore(relativePropertySourceName, propertySource);
             super.addBefore(relativePropertySourceName, attach(propertySource));
+            if (envCopy != null) {
+                envCopy.addRelative(this, relativePropertySourceName, propertySource, true);
+            }
             refreshCachesIfPolicyChanged(before);
         }
     }
@@ -152,8 +160,10 @@ public class EncryptableMutablePropertySourcesWrapper extends MutablePropertySou
     public void addAfter(String relativePropertySourceName, PropertySource<?> propertySource) {
         synchronized (policyLock()) {
             boolean before = isDecryptEmbedded();
-            envCopy.addAfter(relativePropertySourceName, propertySource);
             super.addAfter(relativePropertySourceName, attach(propertySource));
+            if (envCopy != null) {
+                envCopy.addRelative(this, relativePropertySourceName, propertySource, false);
+            }
             refreshCachesIfPolicyChanged(before);
         }
     }
@@ -163,8 +173,10 @@ public class EncryptableMutablePropertySourcesWrapper extends MutablePropertySou
     public void replace(String name, PropertySource<?> propertySource) {
         synchronized (policyLock()) {
             boolean before = isDecryptEmbedded();
-            envCopy.replace(name, propertySource);
             super.replace(name, attach(propertySource));
+            if (envCopy != null) {
+                envCopy.replace(name, propertySource);
+            }
             refreshCachesIfPolicyChanged(before);
         }
     }
@@ -175,8 +187,10 @@ public class EncryptableMutablePropertySourcesWrapper extends MutablePropertySou
         PropertySource<?> ps;
         synchronized (policyLock()) {
             boolean before = isDecryptEmbedded();
-            envCopy.remove(name);
             ps = super.remove(name);
+            if (envCopy != null) {
+                envCopy.remove(name);
+            }
             refreshCachesIfPolicyChanged(before);
         }
         // Return the original source unwrapping the Encryptable wrappers. Spring boot does some weird things

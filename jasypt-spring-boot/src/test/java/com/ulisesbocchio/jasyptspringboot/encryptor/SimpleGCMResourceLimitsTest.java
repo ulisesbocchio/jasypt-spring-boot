@@ -218,8 +218,16 @@ class SimpleGCMResourceLimitsTest {
         SimpleGCMConfig custom = config(1, 10);
         custom.setDerivedKeyCacheSize(2);
         SimpleGCMByteEncryptor customEncryptor = new SimpleGCMByteEncryptor(custom);
-        byte[] ct = customEncryptor.encrypt(MESSAGE);
-        assertArrayEquals(MESSAGE, customEncryptor.decrypt(ct));
+        byte[] ct1 = new SimpleGCMByteEncryptor(config(1, 10)).encrypt(MESSAGE);
+        byte[] ct2 = new SimpleGCMByteEncryptor(config(1, 10)).encrypt(MESSAGE);
+        byte[] ct3 = new SimpleGCMByteEncryptor(config(1, 10)).encrypt(MESSAGE);
+        assertArrayEquals(MESSAGE, customEncryptor.decrypt(ct1));
+        assertArrayEquals(MESSAGE, customEncryptor.decrypt(ct2));
+        assertEquals(2, customEncryptor.derivedKeyCacheForTesting().size());
+        assertFalse(customEncryptor.derivedKeyCacheForTesting().hasEvicted());
+        assertArrayEquals(MESSAGE, customEncryptor.decrypt(ct3));
+        assertEquals(2, customEncryptor.derivedKeyCacheForTesting().size());
+        assertTrue(customEncryptor.derivedKeyCacheForTesting().hasEvicted());
     }
 
     @Test

@@ -459,24 +459,27 @@ public class AsymmetricCryptography {
         int ciphertextOffset = format.position();
         int ciphertextLength = format.remaining();
 
-        SecretKey secretKey;
+        Cipher aes = createCipher("AES/GCM/NoPadding");
+        GCMParameterSpec gcmSpec = new GCMParameterSpec(HYBRID_TAG_LENGTH, iv);
         try {
             byte[] rawAesKey = decryptRsa(encryptedKey, key);
+            SecretKey secretKey;
             try {
                 secretKey = new SecretKeySpec(rawAesKey, "AES");
             } finally {
                 Arrays.fill(rawAesKey, (byte) 0);
             }
+            aes.init(Cipher.DECRYPT_MODE, secretKey, gcmSpec);
         } catch (GeneralSecurityException | UnsupportedOperationException decryptFailure) {
             try {
-                secretKey = unwrapAesKey(encryptedKey, key);
+                SecretKey unwrappedKey = unwrapAesKey(encryptedKey, key);
+                aes = createCipher("AES/GCM/NoPadding");
+                aes.init(Cipher.DECRYPT_MODE, unwrappedKey, gcmSpec);
             } catch (GeneralSecurityException | UnsupportedOperationException unwrapFailure) {
                 decryptFailure.addSuppressed(unwrapFailure);
                 throw decryptFailure;
             }
         }
-        Cipher aes = createCipher("AES/GCM/NoPadding");
-        aes.init(Cipher.DECRYPT_MODE, secretKey, new GCMParameterSpec(HYBRID_TAG_LENGTH, iv));
         if (authenticatedEnvelope) {
             aes.updateAAD(msg, 0, header.length + Integer.BYTES * 2 + encryptedKeyLength);
         }

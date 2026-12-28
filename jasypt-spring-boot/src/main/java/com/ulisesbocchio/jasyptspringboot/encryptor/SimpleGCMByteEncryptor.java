@@ -414,6 +414,11 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
         }
     }
 
+    DerivedKeyCache derivedKeyCacheForTesting() {
+        KeySource source = keySource.get();
+        return source.password == null ? null : source.password.derivedKeys;
+    }
+
     /** Serializes cache misses without holding the cache lock during key derivation. */
     static final class DerivedKeyCache {
         private final Semaphore derivationPermit = new Semaphore(1);
@@ -450,6 +455,14 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
 
         private synchronized SecretKey cached(String id) {
             return derivedKeys.get(id);
+        }
+
+        synchronized int size() {
+            return derivedKeys.size();
+        }
+
+        boolean hasEvicted() {
+            return evictionWarned.get();
         }
 
         SecretKey get(byte[] salt, int iterations) {

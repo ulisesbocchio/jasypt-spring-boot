@@ -23,6 +23,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -156,11 +157,24 @@ class SimpleGCMResourceLimitsTest {
             Future<SecretKey> hit = executor.submit(() -> cache.get(new byte[]{1}, 1));
             assertSame(key, hit.get(2, TimeUnit.SECONDS));
             Future<SecretKey> sameMiss = executor.submit(() -> cache.get(new byte[]{2}, 1));
+            AtomicReference<Thread> otherThread = new AtomicReference<>();
             Future<SecretKey> otherMiss = executor.submit(() -> {
+                otherThread.set(Thread.currentThread());
                 otherStarted.countDown();
                 return cache.get(new byte[]{3}, 1);
             });
             assertTrue(otherStarted.await(5, TimeUnit.SECONDS));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (true) {
+                Thread.State state = otherThread.get().getState();
+                if (state == Thread.State.WAITING || state == Thread.State.TIMED_WAITING) {
+                    break;
+                }
+                if (System.nanoTime() > deadline) {
+                    fail("Timed out waiting for distinct-key worker to block on semaphore (state=" + state + ")");
+                }
+                Thread.onSpinWait();
+            }
             assertFalse(otherDeriving.await(100, TimeUnit.MILLISECONDS));
             release.countDown();
             assertSame(key, firstMiss.get(5, TimeUnit.SECONDS));

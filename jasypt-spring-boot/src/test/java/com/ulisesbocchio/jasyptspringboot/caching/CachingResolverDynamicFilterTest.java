@@ -136,6 +136,28 @@ class CachingResolverDynamicFilterTest {
     }
 
     @Test
+    void filterCanReadEncryptedPolicyPropertyColdWarmedAndAfterRefresh() {
+        MapPropertySource source = new MapPropertySource("source", Map.of(
+                "enabled", "ENC(true)",
+                "secret", "ENC(value)"
+        ));
+        AtomicReference<CachingResolver> ref = new AtomicReference<>();
+        CachingResolver resolver = new CachingResolver(
+                value -> "ENC(true)".equals(value) ? "true" : ("ENC(value)".equals(value) ? "decoded" : value),
+                (propertySource, name) -> "enabled".equals(name) || "true".equals(ref.get().resolveProperty("enabled")),
+                source);
+        ref.set(resolver);
+
+        // Cold read of secret resolves encrypted policy property first.
+        assertThat(resolver.resolveProperty("secret")).isEqualTo("decoded");
+        // Warmed read succeeds.
+        assertThat(resolver.resolveProperty("secret")).isEqualTo("decoded");
+        // Post-refresh read succeeds without depending on read order.
+        resolver.refresh();
+        assertThat(resolver.resolveProperty("secret")).isEqualTo("decoded");
+    }
+
+    @Test
     void iterablesFilterSkipsNonMatchingElementsAndSupportsDirectNext() {
         List<Integer> input = List.of(1, 2, 3, 4, 5, 6);
         List<String> collected = new ArrayList<>();

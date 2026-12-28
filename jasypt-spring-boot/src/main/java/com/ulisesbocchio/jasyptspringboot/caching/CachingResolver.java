@@ -10,7 +10,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 import org.springframework.core.env.PropertySource;
 
+import java.util.HashSet;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -37,7 +39,7 @@ public class CachingResolver {
     private final PropertySource<?> delegate;
     private final ConcurrentHashMap<String, CachedValue> cache;
     private final AtomicLong generation = new AtomicLong();
-    private final ThreadLocal<Boolean> evaluatingFilter = new ThreadLocal<>();
+    private final ThreadLocal<Set<String>> activeFilterEvaluations = new ThreadLocal<>();
 
     /**
      * <p>Constructor for CachingResolver.</p>
@@ -71,8 +73,9 @@ public class CachingResolver {
             return originalValue;
         }
 
-        boolean inFilter = Boolean.TRUE.equals(evaluatingFilter.get());
-        if (!inFilter && !isIncludedByFilter(name)) {
+        Set<String> activeNames = activeFilterEvaluations.get();
+        boolean inFilterForName = activeNames != null && activeNames.contains(name);
+        if (!inFilterForName && !isIncludedByFilter(name)) {
             if (cache.containsKey(name)) {
                 cache.remove(name);
             }
@@ -91,7 +94,7 @@ public class CachingResolver {
             return cachedValue.resolvedValue;
         }
 
-        if (inFilter) {
+        if (inFilterForName) {
             return originalValue;
         }
 
@@ -141,11 +144,20 @@ public class CachingResolver {
     }
 
     private boolean isIncludedByFilter(String name) {
-        evaluatingFilter.set(Boolean.TRUE);
+        Set<String> activeNames = activeFilterEvaluations.get();
+        boolean created = activeNames == null;
+        if (created) {
+            activeNames = new HashSet<>();
+            activeFilterEvaluations.set(activeNames);
+        }
+        activeNames.add(name);
         try {
             return filter.shouldInclude(delegate, name);
         } finally {
-            evaluatingFilter.remove();
+            activeNames.remove(name);
+            if (created || activeNames.isEmpty()) {
+                activeFilterEvaluations.remove();
+            }
         }
     }
 

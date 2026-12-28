@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import pathlib
 import re
+import shlex
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -16,7 +17,7 @@ def github_slug(heading_text: str) -> str:
     text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", heading_text.strip())
     text = text.replace("`", "").lower()
     cleaned = "".join(ch for ch in text if ch.isalnum() or ch in (" ", "-", "_"))
-    return cleaned.strip().replace(" ", "-")
+    return cleaned.replace(" ", "-")
 
 
 def split_fenced_blocks(text: str) -> tuple[list[str], list[tuple[str, str]]]:
@@ -92,17 +93,21 @@ def extract_link_destination(raw: str) -> str:
 
 def collect_anchors(md_path: pathlib.Path) -> set[str]:
     anchors: set[str] = set()
-    counts: dict[str, int] = {}
+    assigned_headings: set[str] = set()
     non_fenced, _ = split_fenced_blocks(md_path.read_text(encoding="utf-8"))
     for line in non_fenced:
         for m in re.finditer(r'id="([^"]+)"', line):
             anchors.add(m.group(1))
         m = re.match(r"^#{1,6}\s+(.+)$", line)
         if m:
-            slug = github_slug(m.group(1))
-            count = counts.get(slug, 0)
-            anchors.add(slug if count == 0 else f"{slug}-{count}")
-            counts[slug] = count + 1
+            base = github_slug(m.group(1))
+            candidate = base
+            suffix = 1
+            while candidate in assigned_headings:
+                candidate = f"{base}-{suffix}"
+                suffix += 1
+            assigned_headings.add(candidate)
+            anchors.add(candidate)
     return anchors
 
 
@@ -178,11 +183,25 @@ def check_cli_flags_in_docs() -> list[str]:
                         continue
                     commands_checked += 1
                     after_cmd = re.split(r"(?:jasypt-cli\S*\.jar|\bjasypt)\s+", line, maxsplit=1)[-1]
-                    for flag in re.findall(r"(?:^|\s)--([a-z][a-z0-9-]*)(?:=|\s|$)", after_cmd):
-                        if flag not in valid_flags:
-                            errors.append(
-                                f"{md.relative_to(ROOT)}: unknown jasypt CLI flag '--{flag}' in: {line}"
-                            )
+                    try:
+                        tokens = shlex.split(after_cmd)
+                    except ValueError:
+                        tokens = after_cmd.split()
+                    skip_next = False
+                    for tok in tokens:
+                        if skip_next:
+                            skip_next = False
+                            continue
+                        if tok in ("|", "||", "&&", ";", ">", ">>", "<"):
+                            break
+                        if tok.startswith("--") and len(tok) > 2:
+                            flag_name = tok[2:].split("=", 1)[0]
+                            if flag_name not in valid_flags:
+                                errors.append(
+                                    f"{md.relative_to(ROOT)}: unknown jasypt CLI flag '--{flag_name}' in: {line}"
+                                )
+                            if "=" not in tok and flag_name not in ("help", "version"):
+                                skip_next = True
     print(f"Checked {commands_checked} documented jasypt CLI invocations against JasyptCli.java.")
     return errors
 

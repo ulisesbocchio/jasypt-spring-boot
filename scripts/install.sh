@@ -245,10 +245,12 @@ else
 fi
 
 mkdir -p "$DATA_DIR" "$BIN_DIR"
-DATA_DIR="$(cd "$DATA_DIR" && pwd)"
-BIN_DIR="$(cd "$BIN_DIR" && pwd)"
+DATA_DIR="$(CDPATH='' cd -- "$DATA_DIR" && pwd)"
+BIN_DIR="$(CDPATH='' cd -- "$BIN_DIR" && pwd)"
 
 TARGET_JAR="$DATA_DIR/$JAR_NAME"
+[ ! -d "$TARGET_JAR" ] || die "Destination JAR path is an existing directory: $TARGET_JAR"
+[ ! -d "$BIN_DIR/jasypt" ] || die "Destination launcher path is an existing directory: $BIN_DIR/jasypt"
 QUOTED_TARGET_JAR="$(posix_quote "$TARGET_JAR")"
 
 LAUNCHER_TMP="$TMP_DIR/jasypt"

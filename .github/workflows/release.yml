@@ -192,8 +192,12 @@ jobs:
             git fetch origin "refs/tags/${TAG}:refs/tags/${TAG}"
             git checkout --force "refs/tags/${TAG}"
             CHECKOUT_DIR="."
-            if gh release download "$TAG" --pattern "$JAR_NAME" --pattern "${JAR_NAME}.sha256" --dir "$ASSETS_DIR" 2>/dev/null; then
-              echo "Reusing existing GitHub Release CLI JAR and checksum for $TAG."
+            gh release download "$TAG" --pattern "$JAR_NAME" --pattern "${JAR_NAME}.sha256" --dir "$ASSETS_DIR" 2>/dev/null || true
+            if [ -f "$ASSETS_DIR/$JAR_NAME" ]; then
+              echo "Reusing existing GitHub Release CLI JAR for $TAG."
+              if [ ! -f "$ASSETS_DIR/${JAR_NAME}.sha256" ]; then
+                (cd "$ASSETS_DIR" && sha256sum "$JAR_NAME" > "${JAR_NAME}.sha256")
+              fi
             else
               mvn --batch-mode -ntp -pl jasypt-cli -am package -DskipTests -Dinvoker.skip=true
               cp "jasypt-cli/target/${JAR_NAME}" "$ASSETS_DIR/$JAR_NAME"
@@ -273,6 +277,17 @@ jobs:
           rm -rf "$TAP_DIR"
           git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/ulisesbocchio/homebrew-tap.git" "$TAP_DIR"
           mkdir -p "$TAP_DIR/Formula"
+
+          if [ -f "$TAP_DIR/Formula/jasypt.rb" ]; then
+            EXISTING_VER="$(sed -nE 's/^[[:space:]]*version[[:space:]]+"([^"]+)".*/\1/p' "$TAP_DIR/Formula/jasypt.rb" | head -n 1)"
+            if [ -n "$EXISTING_VER" ] && [ "$EXISTING_VER" != "$VERSION" ]; then
+              HIGHER="$(printf '%s\n%s\n' "$EXISTING_VER" "$VERSION" | sort -V | tail -n 1)"
+              if [ "$HIGHER" = "$EXISTING_VER" ]; then
+                echo "Tap already has newer version ${EXISTING_VER} (> ${VERSION}); skipping Homebrew formula downgrade."
+                exit 0
+              fi
+            fi
+          fi
 
           JAR_URL="https://github.com/ulisesbocchio/jasypt-spring-boot/releases/download/${TAG}/${JAR_NAME}"
           sed \

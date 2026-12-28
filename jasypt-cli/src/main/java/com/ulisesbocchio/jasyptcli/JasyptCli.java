@@ -603,7 +603,7 @@ public final class JasyptCli {
                       --private-key-format <DER|PEM>        Private key format (default DER)
                       --asymmetric-algorithm <alg>          RSA cipher transformation
                       --asymmetric-hybrid <bool>            Enable RSA+AES hybrid encryption
-                      --asymmetric-strict-hybrid <bool>     Require hybrid payloads on decrypt
+                      --asymmetric-strict-hybrid <bool>     Require payload format to match --asymmetric-hybrid
                       --asymmetric-hybrid-authenticated <b> Use authenticated v2 hybrid envelope
                       --asymmetric-min-key-bits <n>         Minimum RSA key size in bits
 

@@ -92,7 +92,7 @@ printf '0000000000000000000000000000000000000000000000000000000000000000  %s\n' 
 BAD_BIN="$WORK_DIR/bad-bin"
 BAD_DATA="$WORK_DIR/bad-data"
 mkdir -p "$BAD_BIN" "$BAD_DATA"
-if bash "$ROOT_DIR/scripts/install.sh" --from-dir "$STAGE_BAD" --bin-dir "$BAD_BIN" --data-dir "$BAD_DATA" >/dev/null 2>&1; then
+if bash "$ROOT_DIR/scripts/install.sh" --version "$VERSION" --from-dir "$STAGE_BAD" --bin-dir "$BAD_BIN" --data-dir "$BAD_DATA" >/dev/null 2>&1; then
   printf 'FAIL [tampered checksum should have failed]\n' >&2
   exit 1
 fi
@@ -107,7 +107,7 @@ TEST_BIN="$WORK_DIR/bin dir"
 TEST_DATA="$WORK_DIR/O'Brien data"
 mkdir -p "$TEST_BIN" "$TEST_DATA"
 printf 'keep-me\n' > "$TEST_DATA/unrelated.txt"
-bash "$ROOT_DIR/scripts/install.sh" --from-dir "$STAGE_OK" --bin-dir "$TEST_BIN" --data-dir "$TEST_DATA"
+bash "$ROOT_DIR/scripts/install.sh" --version "$VERSION" --from-dir "$STAGE_OK" --bin-dir "$TEST_BIN" --data-dir "$TEST_DATA"
 JASYPT="$TEST_BIN/jasypt"
 [ -x "$JASYPT" ] || { printf 'FAIL [jasypt launcher not executable]\n' >&2; exit 1; }
 

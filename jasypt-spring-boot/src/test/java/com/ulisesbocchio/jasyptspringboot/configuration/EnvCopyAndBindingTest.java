@@ -107,6 +107,51 @@ class EnvCopyAndBindingTest {
         assertThatThrownBy(() -> environment.getPropertySources()
                 .addAfter("doesNotExist", new MapPropertySource("never", Map.of())))
                 .isExactlyInstanceOf(IllegalArgumentException.class);
+
+        // Passing an already-installed source with an unknown anchor must fail without removing it.
+        assertThatThrownBy(() -> environment.getPropertySources().addBefore("doesNotExist", beforeSource))
+                .isExactlyInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> environment.getPropertySources().addAfter("doesNotExist", afterSource))
+                .isExactlyInstanceOf(IllegalArgumentException.class);
+        assertThat(environment.getPropertySources().contains("beforeConfigProps")).isTrue();
+        assertThat(environment.getPropertySources().contains("afterConfigProps")).isTrue();
+    }
+
+    @Test
+    void envCopyDoesNotReintroduceRemovedSystemSourcesAndDirectRelativeMethodsRequireAnchor() {
+        StandardEnvironment env = new StandardEnvironment();
+        env.getPropertySources().remove(StandardEnvironment.SYSTEM_PROPERTIES_PROPERTY_SOURCE_NAME);
+        env.getPropertySources().remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME);
+        env.getPropertySources().addFirst(new MapPropertySource("only", Map.of("k", "v")));
+
+        EnvCopy copy = new EnvCopy(env);
+        assertThat(copy.get().getPropertySources().contains(StandardEnvironment.SYSTEM_PROPERTIES_PROPERTY_SOURCE_NAME)).isFalse();
+        assertThat(copy.get().getPropertySources().contains(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME)).isFalse();
+        assertThat(copy.get().getPropertySources().contains("only")).isTrue();
+
+        assertThatThrownBy(() -> copy.addBefore("missing", new MapPropertySource("x", Map.of())))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> copy.addAfter("missing", new MapPropertySource("x", Map.of())))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void getPropertiesClassFallsBackToDefiningClassLoaderWhenTcclCannotSeeClass() {
+        ClassLoader previous = Thread.currentThread().getContextClassLoader();
+        ClassLoader blind = new ClassLoader(null) {
+            @Override
+            protected Class<?> findClass(String name) throws ClassNotFoundException {
+                throw new ClassNotFoundException(name);
+            }
+        };
+        Thread.currentThread().setContextClassLoader(blind);
+        try {
+            Class<PropertySource<?>> loaded = EncryptablePropertySourceConverter.getPropertiesClass(
+                    PropertiesPropertySource.class.getName());
+            assertThat(loaded).isEqualTo(PropertiesPropertySource.class);
+        } finally {
+            Thread.currentThread().setContextClassLoader(previous);
+        }
     }
 
     @Test

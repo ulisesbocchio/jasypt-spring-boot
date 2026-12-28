@@ -70,6 +70,7 @@ public class EncryptableMutablePropertySourcesInterceptor implements MethodInter
                 }
             case "addBefore":
                 synchronized (lock) {
+                    assertAnchorPresent(invocation.getThis(), (String) arguments[0]);
                     boolean before = EncryptableMutablePropertySourcesWrapper.isDecryptEmbedded(envCopy);
                     Object result = invokeTarget(invocation, arguments[0], attach(arguments[1]));
                     if (envCopy != null) {
@@ -84,6 +85,7 @@ public class EncryptableMutablePropertySourcesInterceptor implements MethodInter
                 }
             case "addAfter":
                 synchronized (lock) {
+                    assertAnchorPresent(invocation.getThis(), (String) arguments[0]);
                     boolean before = EncryptableMutablePropertySourcesWrapper.isDecryptEmbedded(envCopy);
                     Object result = invokeTarget(invocation, arguments[0], attach(arguments[1]));
                     if (envCopy != null) {
@@ -118,6 +120,12 @@ public class EncryptableMutablePropertySourcesInterceptor implements MethodInter
                 }
             default:
                 return invocation.proceed();
+        }
+    }
+
+    private void assertAnchorPresent(Object target, String relativePropertySourceName) {
+        if (target instanceof PropertySources && !((PropertySources) target).contains(relativePropertySourceName)) {
+            throw new IllegalArgumentException("PropertySource named '" + relativePropertySourceName + "' does not exist");
         }
     }
 

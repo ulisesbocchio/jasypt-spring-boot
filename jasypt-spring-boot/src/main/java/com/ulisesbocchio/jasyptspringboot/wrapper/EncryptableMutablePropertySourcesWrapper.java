@@ -146,6 +146,7 @@ public class EncryptableMutablePropertySourcesWrapper extends MutablePropertySou
     @Override
     public void addBefore(String relativePropertySourceName, PropertySource<?> propertySource) {
         synchronized (policyLock()) {
+            assertAnchorPresent(relativePropertySourceName);
             boolean before = isDecryptEmbedded();
             super.addBefore(relativePropertySourceName, attach(propertySource));
             if (envCopy != null) {
@@ -159,12 +160,19 @@ public class EncryptableMutablePropertySourcesWrapper extends MutablePropertySou
     @Override
     public void addAfter(String relativePropertySourceName, PropertySource<?> propertySource) {
         synchronized (policyLock()) {
+            assertAnchorPresent(relativePropertySourceName);
             boolean before = isDecryptEmbedded();
             super.addAfter(relativePropertySourceName, attach(propertySource));
             if (envCopy != null) {
                 envCopy.addRelative(this, relativePropertySourceName, propertySource, false);
             }
             refreshCachesIfPolicyChanged(before);
+        }
+    }
+
+    private void assertAnchorPresent(String relativePropertySourceName) {
+        if (!contains(relativePropertySourceName)) {
+            throw new IllegalArgumentException("PropertySource named '" + relativePropertySourceName + "' does not exist");
         }
     }
 

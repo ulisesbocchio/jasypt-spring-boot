@@ -6,6 +6,7 @@ import com.ulisesbocchio.jasyptspringboot.util.ClassUtils;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySource;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.core.env.MutablePropertySources;
 import org.springframework.core.env.PropertySource;
 import org.springframework.core.env.PropertySources;
 import org.springframework.core.env.StandardEnvironment;
@@ -27,7 +28,12 @@ public class EnvCopy {
      * @param environment a {@link org.springframework.core.env.ConfigurableEnvironment} object
      */
     public EnvCopy(final ConfigurableEnvironment environment) {
-        copy = new StandardEnvironment();
+        copy = new StandardEnvironment() {
+            @Override
+            protected void customizePropertySources(MutablePropertySources propertySources) {
+                // Only mirror sources actually present in the supplied environment.
+            }
+        };
         PropertySources sources = environment.getPropertySources();
         if (sources == null && environment instanceof EncryptableEnvironment) {
             sources = ((EncryptableEnvironment) environment).getOriginalPropertySources();
@@ -92,11 +98,7 @@ public class EnvCopy {
     public void addBefore(String relativePropertySourceName, PropertySource<?> propertySource) {
         if (isAllowed(propertySource)) {
             final PropertySource<?> original = getOriginal(propertySource);
-            if (copy.getPropertySources().contains(relativePropertySourceName)) {
-                copy.getPropertySources().addBefore(relativePropertySourceName, original);
-            } else {
-                copy.getPropertySources().addFirst(original);
-            }
+            copy.getPropertySources().addBefore(relativePropertySourceName, original);
         }
     }
 
@@ -109,11 +111,7 @@ public class EnvCopy {
     public void addAfter(String relativePropertySourceName, PropertySource<?> propertySource) {
         if (isAllowed(propertySource)) {
             final PropertySource<?> original = getOriginal(propertySource);
-            if (copy.getPropertySources().contains(relativePropertySourceName)) {
-                copy.getPropertySources().addAfter(relativePropertySourceName, original);
-            } else {
-                copy.getPropertySources().addFirst(original);
-            }
+            copy.getPropertySources().addAfter(relativePropertySourceName, original);
         }
     }
 

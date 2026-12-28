@@ -87,7 +87,7 @@ public class SimplePBEByteEncryptor implements PBEByteEncryptor {
             throw decryptionFailure("Invalid PBE ciphertext", null);
         }
         int paramsLength = Byte.toUnsignedInt(encryptedMessage[0]);
-        if (paramsLength == 0 || paramsLength > encryptedMessage.length - 1) {
+        if (paramsLength == 0 || paramsLength >= encryptedMessage.length - 1) {
             throw decryptionFailure("Invalid PBE ciphertext parameters", null);
         }
         byte[] params = Arrays.copyOfRange(encryptedMessage, 1, 1 + paramsLength);

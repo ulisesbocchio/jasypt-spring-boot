@@ -120,17 +120,25 @@ class SimplePBEByteEncryptorParametersTest {
     }
 
     @Test
-    void rejectsMalformedFramesWrongPasswordAndInvalidBase64AsEncryptionOperationNotPossible() {
+    void rejectsMalformedFramesWrongPasswordAndInvalidBase64AsEncryptionOperationNotPossible() throws Exception {
         SimplePBEByteEncryptor encryptor = encryptor(ALGORITHMS[0], 17);
         assertThrows(EncryptionOperationNotPossibleException.class, () -> encryptor.decrypt(null));
         assertThrows(EncryptionOperationNotPossibleException.class, () -> encryptor.decrypt(new byte[0]));
         assertThrows(EncryptionOperationNotPossibleException.class, () -> encryptor.decrypt(new byte[] {0, 1}));
         assertThrows(EncryptionOperationNotPossibleException.class, () -> encryptor.decrypt(new byte[] {3, 1, 2}));
 
-        byte[] ciphertext = encryptor.encrypt(MESSAGE);
-        SimplePBEByteEncryptor wrongPassword = encryptor(ALGORITHMS[0], 17);
+        // Reject valid parameters with zero ciphertext body bytes
+        AlgorithmParameters validParams = AlgorithmParameters.getInstance(ALGORITHMS[1]);
+        validParams.init(new PBEParameterSpec(SALT, 17));
+        byte[] emptyBodyFrame = frame(validParams.getEncoded(), new byte[0]);
+        assertThrows(EncryptionOperationNotPossibleException.class, () -> encryptor(ALGORITHMS[1], 17).decrypt(emptyBodyFrame));
+
+        // Deterministic PBEWithMD5AndDES fixture (fixed salt/iterations, no random IV) fails padding deterministically
+        SimplePBEByteEncryptor deterministicEncryptor = encryptor(ALGORITHMS[1], 17);
+        byte[] deterministicCiphertext = deterministicEncryptor.encrypt(MESSAGE);
+        SimplePBEByteEncryptor wrongPassword = encryptor(ALGORITHMS[1], 17);
         wrongPassword.setPassword("wrong-password");
-        assertThrows(EncryptionOperationNotPossibleException.class, () -> wrongPassword.decrypt(ciphertext));
+        assertThrows(EncryptionOperationNotPossibleException.class, () -> wrongPassword.decrypt(deterministicCiphertext));
 
         SimplePBEStringEncryptor stringEncryptor = new SimplePBEStringEncryptor(encryptor);
         assertThrows(EncryptionOperationNotPossibleException.class, () -> stringEncryptor.decrypt("not!valid!base64"));

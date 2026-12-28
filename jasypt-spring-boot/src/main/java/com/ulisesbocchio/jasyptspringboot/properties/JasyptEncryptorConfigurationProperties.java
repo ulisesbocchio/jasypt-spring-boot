@@ -1,6 +1,7 @@
 package com.ulisesbocchio.jasyptspringboot.properties;
 
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyFilter;
+import com.ulisesbocchio.jasyptspringboot.configuration.EnvCopy;
 import com.ulisesbocchio.jasyptspringboot.encryptor.KeyDerivationDefaults;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricConfig;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMConfig;
@@ -39,14 +40,22 @@ import static java.util.Collections.singletonList;
 public class JasyptEncryptorConfigurationProperties {
 
     /**
-     * <p>bindConfigProps.</p>
+     * Binds {@code jasypt.encryptor.*} from the given environment.
+     * <p>
+     * Safe to call with the live application environment, including from a custom
+     * {@code jasyptStringEncryptor} bean while it is being created: binding runs against an
+     * unwrapped copy of the environment's property sources (see {@link EnvCopy}), so it never
+     * decrypts {@code ENC(...)} values and cannot recurse into the encryptor being created.
+     * Binding directly with {@code Binder.get(environment)} is not safe for that: Boot copies
+     * the whole system-environment map while binding, which decrypts every encrypted
+     * environment variable and can overflow the stack (issue #485).
      *
      * @param environment a {@link org.springframework.core.env.ConfigurableEnvironment} object
      * @return a {@link com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties} object
      */
     public static JasyptEncryptorConfigurationProperties bindConfigProps(ConfigurableEnvironment environment) {
         final BindHandler handler = new IgnoreErrorsBindHandler(BindHandler.DEFAULT);
-        final Binder binder = Binder.get(environment);
+        final Binder binder = Binder.get(new EnvCopy(environment).get());
         final JasyptEncryptorConfigurationProperties config = new JasyptEncryptorConfigurationProperties();
 
         final ResolvableType type = ResolvableType.forClass(JasyptEncryptorConfigurationProperties.class);

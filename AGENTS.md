@@ -47,6 +47,7 @@ Both repositories are integral to library validation. Library unit tests alone a
 - Preserve the `jasyptInitializer` property-source hook and `jasypt.initializer.instance` key used across bootstrap phases.
 - Keep `META-INF/spring.factories` and the starter's `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` consistent with the registered classes.
 - Bootstrap timing, logging reset (including its opt-out), JUL bridging, relaxed environment binding, and actuator behavior need regression coverage when affected.
+- Encryptor configuration (`jasypt.encryptor.*`) must be bound from the live environment at first use through `JasyptEncryptorConfigurationProperties.bindConfigProps`, which binds an unwrapped `EnvCopy` so binding never decrypts. Never bind it with `Binder.get(liveEnvironment)` (Boot copies the system-environment map, decrypting `ENC(...)` environment variables and recursing into the encryptor being created, #485), and never bind it from an `EnvCopy` snapshot taken at bean-creation time (sources added later, e.g. by a configuration-center client, would be invisible, #484).
 
 ## Maven plugin contracts
 - Preserve goal names and parameters: `encrypt`, `decrypt`, `encrypt-value`, `decrypt-value`, `reencrypt`, `upgrade`, and `load`.

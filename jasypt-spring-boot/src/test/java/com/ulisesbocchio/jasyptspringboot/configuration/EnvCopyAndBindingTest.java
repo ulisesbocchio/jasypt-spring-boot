@@ -181,7 +181,6 @@ class EnvCopyAndBindingTest {
                 "jasypt.encryptor.property.filterBean", "customFilter",
                 "jasypt.encryptor.property.resolverBean", "customResolver"
         )));
-        EnvCopy envCopy = new EnvCopy(env);
         DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
         EncryptablePropertyDetector customDetector = new EncryptablePropertyDetector() {
             @Override
@@ -201,8 +200,8 @@ class EnvCopyAndBindingTest {
         bf.registerSingleton("customResolver", customResolver);
 
         EncryptablePropertyResolverConfiguration config = new EncryptablePropertyResolverConfiguration();
-        EncryptablePropertyDetector detector = config.encryptablePropertyDetector(envCopy, bf);
-        EncryptablePropertyFilter filter = config.encryptablePropertyFilter(envCopy, bf);
+        EncryptablePropertyDetector detector = config.encryptablePropertyDetector(env, bf);
+        EncryptablePropertyFilter filter = config.encryptablePropertyFilter(env, bf);
         EncryptablePropertyResolver resolver = config.encryptablePropertyResolver(detector, new StringEncryptor() {
             @Override
             public String encrypt(String message) {
@@ -213,7 +212,7 @@ class EnvCopyAndBindingTest {
             public String decrypt(String encryptedMessage) {
                 return encryptedMessage;
             }
-        }, bf, envCopy, env);
+        }, bf, env);
 
         assertThat(detector.isEncrypted("CUSTOM(x)")).isTrue();
         assertThat(filter.shouldInclude(new MapPropertySource("s", Map.of()), "allowed")).isTrue();

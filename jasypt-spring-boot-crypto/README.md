@@ -20,7 +20,7 @@ Zero-Spring, zero-`org.jasypt` pure JDK 17 JCA cryptography SPI and clean-room M
 <dependency>
     <groupId>com.github.ulisesbocchio</groupId>
     <artifactId>jasypt-spring-boot-crypto</artifactId>
-    <version>6.2.0</version>
+    <version>6.2.1</version>
 </dependency>
 ```
 
@@ -35,4 +35,4 @@ String encrypted = encryptor.encrypt("secret-value");
 String decrypted = encryptor.decrypt(encrypted);
 ```
 
-See [Custom `StringEncryptor` Bean](../docs/customization.md#using-the-zero-spring-crypto-spi-recommended-in-62) and the [7.0.0 Migration Guide](../docs/migration.md#preparing-for-700-starting-in-620) for Spring Boot usage.
+See [How to Register a Custom `StringEncryptor`](../docs/how-to/custom-encryptor.md) and [Preparing for `7.0.0`](../docs/migration/preparing-for-7.0.md) for Spring Boot usage.

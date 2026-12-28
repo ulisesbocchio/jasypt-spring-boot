@@ -45,6 +45,21 @@ class LoadMojoTest extends MojoTestSupport {
     }
 
     @Test
+    void honorsCustomEncryptPrefixAndSuffixWithoutJasyptEncryptableProperties() throws Exception {
+        Path file = file("application.properties",
+                "db.password=CUSTOM[" + encryptor.encrypt("custom-s3cret") + "]\n"
+                        + "plain=hello\n");
+
+        LoadMojo mojo = set(set(mojoFor(file), "encryptPrefix", "CUSTOM["), "encryptSuffix", "]");
+        execute(mojo);
+
+        assertThat(project.getProperties())
+                .containsEntry("db.password", "custom-s3cret")
+                .containsEntry("plain", "hello")
+                .hasSize(2);
+    }
+
+    @Test
     void escapesControlCharactersInLoggedKeysWithoutChangingLoadedKeys() throws Exception {
         String key = "line\ninjected\r\t\u001b[31m\u007f\u0085\u2028\u202e\udb40\udc01'\\end";
         Path file = file("application.properties",

@@ -247,10 +247,34 @@ public class EncryptionService {
     }
 
     /**
+     * Returns a {@link java.util.Properties} instance that decrypts {@code ENC(...)} values on read.
+     *
+     * @return decrypting {@link java.util.Properties}
+     */
+    public java.util.Properties createDecryptingProperties() {
+        return createDecryptingProperties("ENC(", ")");
+    }
+
+    /**
+     * Returns a {@link java.util.Properties} instance that decrypts values wrapped in {@code encryptPrefix} and
+     * {@code encryptSuffix} on read.
+     *
+     * @param encryptPrefix encrypted value prefix
+     * @param encryptSuffix encrypted value suffix
+     * @return decrypting {@link java.util.Properties}
+     */
+    public java.util.Properties createDecryptingProperties(String encryptPrefix, String encryptSuffix) {
+        return new DecryptingProperties(this::decryptValue, encryptPrefix, encryptSuffix);
+    }
+
+    /**
      * <p>getEncryptableProperties.</p>
      *
      * @return a {@link org.jasypt.properties.EncryptableProperties} object
+     * @deprecated use {@link #createDecryptingProperties()} or {@link #createDecryptingProperties(String, String)} instead;
+     * scheduled for removal in 7.0 when {@code org.jasypt:jasypt} is dropped from core.
      */
+    @Deprecated(since = "6.2.0", forRemoval = true)
     public EncryptableProperties getEncryptableProperties() {
         return new EncryptableProperties(encryptor);
     }

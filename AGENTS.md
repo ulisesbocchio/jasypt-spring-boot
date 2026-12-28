@@ -18,7 +18,8 @@ an executable CLI, and a Gradle plugin. Keep changes focused on the requested be
 - Use BOM-managed dependencies and existing test utilities. Preserve Java 17 compatibility and the explicit annotation-processor configuration for newer JDKs.
 
 ## Repository map
-- `jasypt-spring-boot/`: core package `com.ulisesbocchio.jasyptspringboot`; annotations, property-source conversion, wrappers/proxies, lazy resolution, caching, encryption, and environment initialization.
+- `jasypt-spring-boot-crypto/`: zero-Spring, zero-`org.jasypt` pure-JDK JCA crypto SPI (`com.ulisesbocchio.jasyptspringboot.crypto`), generators, and clean-room MIT Jasypt-wire-compatible PBE codec (`org.jasypt:1.9.3` is `<scope>test</scope>` only as an interop oracle).
+- `jasypt-spring-boot/`: core package `com.ulisesbocchio.jasyptspringboot`; annotations, property-source conversion, wrappers/proxies, lazy resolution, caching, encryption, SPI adapters, and environment initialization.
 - `jasypt-spring-boot-starter/`: package `com.ulisesbocchio.jasyptspringbootstarter`; Spring Boot auto-configuration and Spring Cloud bootstrap wiring.
 - `jasypt-maven-plugin/`: package `com.ulisesbocchio.jasyptmavenplugin`; Maven goals and their isolated Spring context. See its `README.md`.
 - `jasypt-cli/`: standalone executable and shared operations used by the Gradle plugin; its executable jar uses the `exec` classifier.

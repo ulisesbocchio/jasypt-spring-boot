@@ -1355,7 +1355,9 @@ All properties of the library, as bound by `JasyptEncryptorConfigurationProperti
 | Property | Default | Description |
 |----------|---------|-------------|
 | `jasypt.encryptor.password` | - | Password of the default password-based encryptor |
-| `jasypt.encryptor.algorithm` | `PBEWITHHMACSHA512ANDAES_256` | Algorithm of the password-based encryptor |
+| `jasypt.encryptor.algorithm` | `PBEWITHHMACSHA512ANDAES_256` | Algorithm of the password-based encryptor (set to `AES-256-GCM` or `AES/GCM/NoPadding` with `password` to opt in to authenticated AES-256-GCM ahead of 7.0) |
+| `jasypt.encryptor.password-gcm-dual-read` | `false` | Opt-in migration mode for `password` + `algorithm=AES-256-GCM`: writes authenticated AES-256-GCM (`JSB\x02`) while still decrypting legacy PBE ciphertexts |
+| `jasypt.encryptor.password-gcm-legacy-algorithm` | `PBEWITHHMACSHA512ANDAES_256` | Legacy PBE algorithm used for non-`JSB\x02` fallback reads when `password-gcm-dual-read=true` |
 | `jasypt.encryptor.key-obtention-iterations` | `210000` (`600000` for non-HMAC-SHA512 algorithms) | Hashing iterations used to obtain the key from the password |
 | `jasypt.encryptor.pool-size` | `1` | Size of the encryptor pool |
 | `jasypt.encryptor.provider-name` | - | Name of the security provider |

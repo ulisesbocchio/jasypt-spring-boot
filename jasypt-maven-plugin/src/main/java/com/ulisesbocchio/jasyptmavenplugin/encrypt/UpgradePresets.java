@@ -1,15 +1,21 @@
 package com.ulisesbocchio.jasyptmavenplugin.encrypt;
 
 import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
-import com.ulisesbocchio.jasyptspringboot.util.AsymmetricCryptography;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.BeanUtils;
 import org.springframework.core.env.ConfigurableEnvironment;
+
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Builds the old-encryptor {@link JasyptEncryptorConfigurationProperties} preset for {@code upgrade} operations
  * shared by the Maven plugin, standalone CLI, and Gradle plugin.
  */
 public final class UpgradePresets {
+
+    private static final Logger log = LoggerFactory.getLogger(UpgradePresets.class);
+    private static final AtomicBoolean WARNED_V2_DEPRECATION = new AtomicBoolean(false);
 
     private UpgradePresets() {
     }
@@ -25,6 +31,10 @@ public final class UpgradePresets {
     public static void configure(int majorVersion, ConfigurableEnvironment environment,
             JasyptEncryptorConfigurationProperties target) {
         if (majorVersion == 2) {
+            if (WARNED_V2_DEPRECATION.compareAndSet(false, true)) {
+                log.warn("old-major-version=2 is deprecated since 6.2.0 and scheduled for removal in 7.0. "
+                        + "Upgrade 2.x ciphertexts now, or use 'reencrypt' with explicit PBEWithMD5AndDES settings in 7.0+.");
+            }
             configureFrom2(environment, target);
         } else if (majorVersion == 3 || majorVersion == 4 || majorVersion == 5) {
             configureFromBefore6(environment, target);

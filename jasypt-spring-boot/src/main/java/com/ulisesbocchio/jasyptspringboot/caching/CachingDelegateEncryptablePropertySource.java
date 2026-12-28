@@ -51,6 +51,12 @@ public class CachingDelegateEncryptablePropertySource<T> extends PropertySource<
 
     /** {@inheritDoc} */
     @Override
+    public boolean containsProperty(@NonNull String name) {
+        return delegate.containsProperty(name);
+    }
+
+    /** {@inheritDoc} */
+    @Override
     @NonNull
     public Object getProperty(@NonNull String name) {
         return cachingResolver.resolveProperty(name);

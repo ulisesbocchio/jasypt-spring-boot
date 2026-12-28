@@ -117,6 +117,9 @@ public class EncryptableMutablePropertySourcesInterceptor implements MethodInter
                         envCopy.remove((String) arguments[0]);
                     }
                     refreshIfPolicyChanged(invocation.getThis(), before);
+                    while (result instanceof EncryptablePropertySource) {
+                        result = ((EncryptablePropertySource<?>) result).getDelegate();
+                    }
                     return result;
                 }
             default:

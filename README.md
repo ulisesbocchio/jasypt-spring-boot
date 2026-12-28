@@ -985,18 +985,36 @@ The following are the configuration properties you can use to config asymmetric 
           <td>jasypt.encryptor.public-key-format</td><td>DER</td><td>Format of the public key. DER or PEM</td>
       </tr>
       <tr>
-          <td>jasypt.encryptor.asymmetric-algorithm</td><td>RSA</td><td>JCA cipher transformation, for example RSA/ECB/PKCS1Padding</td>
+          <td>jasypt.encryptor.asymmetric-algorithm</td><td>RSA</td><td>JCA cipher transformation, for example RSA/ECB/PKCS1Padding or RSA/ECB/OAEPWithSHA-256AndMGF1Padding</td>
       </tr>
       <tr>
           <td>jasypt.encryptor.asymmetric-hybrid</td><td>false</td><td>Use a versioned RSA-wrapped AES-GCM format for long values</td>
+      </tr>
+      <tr>
+          <td>jasypt.encryptor.asymmetric-strict-hybrid</td><td>false</td><td>Opt-in (6.1.4+): reject raw-RSA payloads when hybrid mode is enabled, and reject hybrid envelopes when disabled</td>
+      </tr>
+      <tr>
+          <td>jasypt.encryptor.asymmetric-hybrid-authenticated</td><td>false</td><td>Opt-in (6.1.4+): write v2 hybrid envelopes with an AES-256 DEK and GCM AAD over the envelope header and wrapped key (decryption always accepts both v1 and v2)</td>
+      </tr>
+      <tr>
+          <td>jasypt.encryptor.asymmetric-min-key-bits</td><td>0</td><td>Opt-in (6.1.4+): minimum RSA key modulus size in bits (for example 2048); 0 disables validation in 6.x</td>
       </tr>
   </table>
   
   You should either use `private-key-string` or `private-key-location`, the String format takes precedence if set.
   To specify a private key in DER format with `private-key-string`, please encode the key bytes to `base64`.
+  Starting in `6.1.4`, `private-key-location` and `public-key-location` accept local `classpath:` and `file:` Spring
+  resource locations (filesystem keys require `file:/path`, `file:///path`, or `file:relative/path`, as bare paths
+  resolve on the classpath) and reject remote/nested URL schemes (`http:`, `https:`, `ftp:`, `jar:`) as well as
+  remote-host `file://host/...` URLs.
   The private key is enough to decrypt; the public key properties are only needed to encrypt, for instance with the
   [Maven Plugin](#maven-plugin). Spring Boot's relaxed binding also accepts the camel case form of these names
   (`privateKeyString`), which the samples below use.
+
+  For new asymmetric deployments on `6.1.4+`, the recommended opt-in hardening configuration (and planned 7.0 default
+  direction) is `asymmetric-algorithm=RSA/ECB/OAEPWithSHA-256AndMGF1Padding`, `asymmetric-hybrid=true`,
+  `asymmetric-strict-hybrid=true`, `asymmetric-hybrid-authenticated=true`, and `asymmetric-min-key-bits=2048`. The 6.x
+  defaults remain unchanged for backwards compatibility with existing ciphertext.
   
   __Note__ that `jasypt.encryptor.password` still takes precedences for PBE encryption over the asymmetric config.
 
@@ -1126,7 +1144,7 @@ The `SimpleGCMByteEncryptor` uses an `IvGenerator` to encrypt properties. You ca
 `SecureRandomIvGenerator`.
 ### Using a key
 When using a key via `jasypt.encryptor.gcm-secret-key-string` or `jasypt.encryptor.gcm-secret-key-location`, make sure you encode your key in base64.
-The base64 string value could set to `jasypt.encryptor.gcm-secret-key-string`, or just can save it in a file and use a spring resource locator to that file in property `jasypt.encryptor.gcm-secret-key-location`. For instance:
+The base64 string value could set to `jasypt.encryptor.gcm-secret-key-string`, or just can save it in a file and use a spring resource locator to that file in property `jasypt.encryptor.gcm-secret-key-location` (starting in `6.1.4`, local `classpath:` and `file:` locations are supported — filesystem keys require `file:/path`, `file:///path`, or `file:relative/path` because bare paths resolve on the classpath — while remote/nested URL schemes such as `http:`, `https:`, `ftp:`, and `jar:` and remote-host `file://host/...` URLs are rejected). For instance:
 ```properties
 jasypt.encryptor.gcm-secret-key-string=PNG5egJcwiBrd+E8go1tb9PdPvuRSmLSV3jjXBmWlIU=
 #OR
@@ -1180,6 +1198,12 @@ by that encryptor, for instance a whole file in one run of the [Maven Plugin](#m
 encryptor derives each key once: an application pays for one derivation per distinct salt among its encrypted values,
 not one per value. Configure `gcm-secret-key-salt` with random bytes of your own if you want all values of a deployment
 to share one salt no matter when they were encrypted.
+* Starting in `6.1.4`, to guard against untrusted ciphertexts claiming an excessive PBKDF2 iteration count,
+`jasypt.encryptor.gcm-max-decryption-iterations` (default `1000000`) bounds the PBKDF2 iteration count before key
+derivation for both current-format decryption and encryption (if `key-obtention-iterations` exceeds this limit,
+encryption fails before deriving a key; it does not bound explicitly configured legacy key derivation under
+`gcm-legacy-decryption=true`). Raise this limit when intentionally reading or creating trusted values with a higher
+iteration count.
 
 Versions before 6.0.0 did not store the salt, used an all-zero salt when `gcm-secret-key-salt` was not set, and
 defaulted to 1000 iterations ([CVE-2026-9370](https://nvd.nist.gov/vuln/detail/CVE-2026-9370)). Values encrypted by them

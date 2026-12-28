@@ -17,6 +17,7 @@ It works by:
   - `org.springframework.context.ApplicationListener`:
     - `com.ulisesbocchio.jasyptspringboot.configuration.BootstrapSpringApplicationListener`
   - `org.springframework.boot.EnvironmentPostProcessor`:
+    - `com.ulisesbocchio.jasyptspringboot.configuration.EarlyEncryptablePropertySourcesEnvironmentPostProcessor`
     - `com.ulisesbocchio.jasyptspringboot.configuration.EncryptableLoggingEnvironmentListener`
     - `com.ulisesbocchio.jasyptspringboot.configuration.EncryptableSystemEnvironmentPropertySourceWrapperGetSourceWrapperEnvironmentListener`
 
@@ -65,6 +66,7 @@ If you remove or rename it, bootstrap + logging behavior breaks.
     - skips classes configured in `jasypt.encryptor.skip-property-sources` plus defaults:
       - `PropertySource$StubPropertySource`
       - `ConfigurationPropertySourcesPropertySource`
+      - `DynamicValuesPropertySource`
     - chooses **proxy** or **wrapper** interception based on `InterceptionMode`
 
 `InterceptionMode`:

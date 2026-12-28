@@ -6,6 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   # A push to master gets a group of its own, so every merge commit keeps its result. Other runs share a group per
   # pull request or per ref, where a newer run cancels the older one.
@@ -23,10 +26,12 @@ jobs:
         distribution: [ 'zulu', 'temurin' ]
     name: Java ${{ matrix.java }} ${{ matrix.distribution }} build
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        persist-credentials: false
 
     - name: Set up Java ${{ matrix.java }} ${{ matrix.distribution }}
-      uses: actions/setup-java@v6
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
       with:
         distribution: ${{ matrix.distribution }}
         java-version: ${{ matrix.java }}
@@ -49,16 +54,17 @@ jobs:
         fi
 
     - name: Checkout jasypt-spring-boot-samples on branch ${{ steps.samples_ref.outputs.ref }}
-      uses: actions/checkout@v7
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       with:
         repository: ulisesbocchio/jasypt-spring-boot-samples
         path: jasypt-spring-boot-samples
         ref: ${{ steps.samples_ref.outputs.ref }}
+        persist-credentials: false
 
     # Runs after both checkouts so the key covers the POMs of both repos. When a POM changes, the newest older cache
     # is restored and only the difference is downloaded.
     - name: Cache Maven repository
-      uses: actions/cache@v6
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.m2/repository
         key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
@@ -66,7 +72,7 @@ jobs:
 
     # Only dependencies are cached, never fixture workspaces or this build's own artifacts.
     - name: Cache Maven Invoker dependencies
-      uses: actions/cache@v6
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: jasypt-maven-plugin/target/local-repo
         key: invoker-${{ runner.os }}-${{ hashFiles('pom.xml', 'jasypt-maven-plugin/pom.xml', 'jasypt-maven-plugin/src/it/**') }}
@@ -128,6 +134,9 @@ jobs:
 
   # Optional: Trigger release workflow after successful CI on master
   release-ready:
+    permissions:
+      contents: read
+      deployments: write
     runs-on: ubuntu-latest
     needs: build
     if: github.ref == 'refs/heads/master' && github.event_name == 'push'
@@ -141,7 +150,7 @@ jobs:
 
       # Create a deployment status to show release button in GitHub UI
       - name: Create deployment
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         with:
           script: |
             await github.rest.repos.createDeployment({

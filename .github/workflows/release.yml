@@ -46,14 +46,6 @@ jobs:
         uses: webfactory/ssh-agent@e83874834305fe9a4a2997156cb26c5de65a8555 # v0.10.0
         with:
           ssh-private-key: ${{ secrets.SSH_KEY }}
-      # Starts from the repository that Java CI cached on master, so the release downloads little from Maven Central.
-      # Nothing is saved back.
-      - name: Restore Maven repository
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ~/.m2/repository
-          key: maven-${{ runner.os }}-release
-          restore-keys: maven-${{ runner.os }}-
       - name: Set up Java and Maven settings
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
@@ -123,9 +115,10 @@ jobs:
           git push --dry-run "$SCM_URL" HEAD:refs/heads/master \
             || fail "SSH_KEY cannot push to master, or master has moved since this run started."
 
-          status=$(curl --silent --show-error --max-time 60 --output "$RUNNER_TEMP/central.json" --write-out '%{http_code}' \
-            --header "Authorization: Bearer $(printf '%s:%s' "$MAVEN_USERNAME" "$MAVEN_PASSWORD" | base64 -w0)" \
-            "$CENTRAL_URL/api/v1/publisher/published?namespace=com.github.ulisesbocchio&name=jasypt-spring-boot&version=$version") || status=000
+          status=$(printf 'header = "Authorization: Bearer %s"\n' "$(printf '%s:%s' "$MAVEN_USERNAME" "$MAVEN_PASSWORD" | base64 -w0)" \
+            | curl --silent --show-error --max-time 60 --output "$RUNNER_TEMP/central.json" --write-out '%{http_code}' \
+              --config - \
+              "$CENTRAL_URL/api/v1/publisher/published?namespace=com.github.ulisesbocchio&name=jasypt-spring-boot&version=$version") || status=000
           case "$status" in
             200)
               if grep -q '"published" *: *true' "$RUNNER_TEMP/central.json"; then

@@ -21,7 +21,7 @@ public class CachingDelegateEncryptablePropertySource<T> extends PropertySource<
     private final PropertySource<T> delegate;
     private final CachingResolver cachingResolver;
     @Setter
-    private boolean wrapGetSource = false;
+    private volatile boolean wrapGetSource = false;
 
     /**
      * <p>Constructor for CachingDelegateEncryptablePropertySource.</p>

@@ -13,6 +13,8 @@ import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.logging.LoggingSystemProperty;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
+import org.springframework.context.ApplicationListener;
+import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.support.AbstractApplicationContext;
 import org.springframework.core.Ordered;
 import org.springframework.core.env.ConfigurableEnvironment;
@@ -48,6 +50,19 @@ public class EnableEncryptablePropertiesBeanFactoryPostProcessor implements Bean
     }
 
     private void reinitializeLoggingSystem() {
+        ApplicationEnvironmentPreparedEvent applicationEnvironmentPreparedEvent =
+                BootstrapSpringApplicationListener.consumeApplicationEnvironmentPreparedEvent(environment);
+        if (this.applicationContext instanceof AbstractApplicationContext abstractContext) {
+            abstractContext.addApplicationListener((ApplicationListener<ContextClosedEvent>) closedEvent -> {
+                if (closedEvent.getApplicationContext() == abstractContext) {
+                    BootstrapSpringApplicationListener.releaseApplicationEnvironmentPreparedEvent(
+                            environment, applicationEnvironmentPreparedEvent);
+                }
+            });
+        } else {
+            BootstrapSpringApplicationListener.releaseApplicationEnvironmentPreparedEvent(
+                    environment, applicationEnvironmentPreparedEvent);
+        }
         if (!JasyptEncryptorConfigurationProperties.bindConfigProps(environment).isResetLoggingSystem()) {
             log.info("Logging System left as is, jasypt.encryptor.reset-logging-system is false");
             return;
@@ -62,7 +77,6 @@ public class EnableEncryptablePropertiesBeanFactoryPostProcessor implements Bean
                 .findFirst()
                 .orElse(null);
 
-        ApplicationEnvironmentPreparedEvent applicationEnvironmentPreparedEvent = BootstrapSpringApplicationListener.getApplicationEnvironmentPreparedEvent();
         if (loggingListener != null && applicationEnvironmentPreparedEvent != null) {
             LoggingSystem loggingSystem = LoggingSystem.get(applicationEnvironmentPreparedEvent.getSpringApplication().getClassLoader());
             // Reset logging system

@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 @Slf4j
 public class CachingResolver {
-    private static final ThreadLocal<Integer> RESOLUTION_DEPTH = ThreadLocal.withInitial(() -> 0);
+    private static final ThreadLocal<Integer> RESOLUTION_DEPTH = new ThreadLocal<>();
 
     private final EncryptablePropertyResolver resolver;
     private final EncryptablePropertyFilter filter;
@@ -79,6 +79,7 @@ public class CachingResolver {
             if (cache.containsKey(name)) {
                 cache.remove(name);
             }
+            DefaultPropertyResolver.markNestedExcluded();
             return originalValue;
         }
 
@@ -100,7 +101,8 @@ public class CachingResolver {
 
         // originalValue must be String here and filter included it
         String originStringValue = (String) originalValue;
-        int depth = RESOLUTION_DEPTH.get();
+        Integer depthObj = RESOLUTION_DEPTH.get();
+        int depth = depthObj != null ? depthObj : 0;
         long startGeneration = generation.get();
         String resolved;
         boolean undecryptable = false;

@@ -440,6 +440,123 @@ class DefaultPropertyResolverTest {
 
         assertThat(braceResolver.resolvePropertyValue("ENC{${payload}}")).isEqualTo("secret");
         assertThat(braceResolver.resolvePropertyValue("password: ENC{${payload}}")).isEqualTo("password: secret");
+        assertThat(braceResolver.resolvePropertyValue("${missing:ENC{enc:fallback}}")).isEqualTo("fallback");
+        assertThat(braceResolver.resolvePropertyValue("password: ${missing:ENC{enc:fallback}}")).isEqualTo("password: fallback");
+    }
+
+    @Test
+    void embeddedModeHandlesJsonDefaultsEscapedPlaceholdersEscapedSeparatorsAndNestingLimit() {
+        StandardEnvironment env = new StandardEnvironment();
+        DefaultPropertyResolver resolver = embeddedResolver(env);
+        MapPropertySource source = new MapPropertySource("props", Map.of(
+                "a:b", "configured-colon-key",
+                "stored", "ENC(enc:secret)",
+                "jsonDefault", "${missing:{\"password\":\"ENC(enc:json-secret)\"}}",
+                "escapedPrefix", "\\${missing:ENC(enc:literal-escaped)}",
+                "escapedAlias", "\\${stored}",
+                "colonKeyPresent", "${a\\:b:ENC(corrupted)}",
+                "colonKeyAbsent", "${c\\:d:ENC(enc:colon-fallback)}"
+        ));
+        env.getPropertySources().addFirst(new EncryptableMapPropertySourceWrapper(source, resolver, (s, n) -> true));
+
+        assertThat(env.getProperty("jsonDefault")).isEqualTo("{\"password\":\"json-secret\"}");
+        assertThat(env.getProperty("escapedPrefix")).isEqualTo("${missing:literal-escaped}");
+        assertThat(env.getProperty("escapedAlias")).isEqualTo("${stored}");
+        assertThat(env.getProperty("colonKeyPresent")).isEqualTo("configured-colon-key");
+        assertThat(env.getProperty("colonKeyAbsent")).isEqualTo("colon-fallback");
+
+        StringBuilder deeplyNested = new StringBuilder();
+        for (int i = 0; i < 40; i++) {
+            deeplyNested.append("${missing").append(i).append(':');
+        }
+        deeplyNested.append("ENC(enc:deep)");
+        for (int i = 0; i < 40; i++) {
+            deeplyNested.append('}');
+        }
+        assertThatThrownBy(() -> resolver.resolvePropertyValue(deeplyNested.toString()))
+                .isInstanceOf(DecryptionException.class)
+                .hasMessageContaining("nesting depth");
+    }
+
+    @Test
+    void embeddedModeHonorsFilterExclusionAcrossPlaceholderReferences() {
+        StandardEnvironment env = new StandardEnvironment();
+        DefaultPropertyResolver resolver = embeddedResolver(env);
+        EncryptablePropertyFilter filter = (source, name) -> !name.startsWith("excluded.");
+        MapPropertySource source = new MapPropertySource("props", Map.of(
+                "excluded.literal", "ENC(not-encrypted)",
+                "excluded.secret", "ENC(enc:should-not-decrypt)",
+                "refWhole", "${excluded.literal}",
+                "refSecret", "${excluded.secret}",
+                "refDefault", "${excluded.literal:ENC(enc:fallback)}",
+                "refMixed", "literal=${excluded.literal},real=ENC(enc:ok)"
+        ));
+        env.getPropertySources().addFirst(new EncryptableMapPropertySourceWrapper(source, resolver, filter));
+
+        assertThat(env.getProperty("excluded.literal")).isEqualTo("ENC(not-encrypted)");
+        assertThat(env.getProperty("refWhole")).isEqualTo("ENC(not-encrypted)");
+        assertThat(env.getProperty("refSecret")).isEqualTo("ENC(enc:should-not-decrypt)");
+        assertThat(env.getProperty("refDefault")).isEqualTo("ENC(not-encrypted)");
+        assertThat(env.getProperty("refMixed")).isEqualTo("literal=ENC(not-encrypted),real=ok");
+    }
+
+    @Test
+    void embeddedModePreventsSecondOrderPlaceholderExpansionInDecryptedSecrets() {
+        StringEncryptor opaqueEncryptor = new StringEncryptor() {
+            @Override
+            public String encrypt(String message) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public String decrypt(String encryptedMessage) {
+                switch (encryptedMessage) {
+                    case "c-other":
+                        return "p@ss${other.secret}";
+                    case "c-missing":
+                        return "p@ss${does.not.exist}";
+                    case "c-nested":
+                        return "p@ss${a:${other.secret}}";
+                    case "c-escaped":
+                        return "p@ss\\${other.secret}";
+                    case "c-unclosed":
+                        return "p@ss${unclosed";
+                    default:
+                        throw new EncryptionOperationNotPossibleException();
+                }
+            }
+        };
+        StandardEnvironment env = new StandardEnvironment();
+        DefaultPropertyResolver resolver = new DefaultPropertyResolver(opaqueEncryptor, new DefaultPropertyDetector(), env, true);
+        MapPropertySource source = new MapPropertySource("props", Map.ofEntries(
+                Map.entry("other.secret", "LEAKED"),
+                Map.entry("host", "redis.internal"),
+                Map.entry("wholeSecret", "ENC(c-other)"),
+                Map.entry("unresolvableSecret", "ENC(c-missing)"),
+                Map.entry("nestedSecret", "ENC(c-nested)"),
+                Map.entry("escapedSecret", "ENC(c-escaped)"),
+                Map.entry("unclosedSecret", "ENC(c-unclosed)"),
+                Map.entry("embeddedTemplate", "host=${host},pass=ENC(c-other)"),
+                Map.entry("aliasWhole", "${wholeSecret}"),
+                Map.entry("chainedAlias", "${aliasWhole}"),
+                Map.entry("defaultBranch", "${missing:host=${host},pass=ENC(c-other)}")
+        ));
+        env.getPropertySources().addFirst(new EncryptableMapPropertySourceWrapper(source, resolver, (s, n) -> true));
+
+        assertThat(env.getProperty("wholeSecret")).isEqualTo("p@ss${other.secret}");
+        assertThat(env.getProperty("unresolvableSecret")).isEqualTo("p@ss${does.not.exist}");
+        assertThat(env.getProperty("nestedSecret")).isEqualTo("p@ss${a:${other.secret}}");
+        assertThat(env.getProperty("escapedSecret")).isEqualTo("p@ss\\${other.secret}");
+        assertThat(env.getProperty("unclosedSecret")).isEqualTo("p@ss${unclosed");
+        assertThat(env.getProperty("embeddedTemplate")).isEqualTo("host=redis.internal,pass=p@ss${other.secret}");
+        assertThat(env.getProperty("aliasWhole")).isEqualTo("p@ss${other.secret}");
+        assertThat(env.getProperty("chainedAlias")).isEqualTo("p@ss${other.secret}");
+        assertThat(env.getProperty("defaultBranch")).isEqualTo("host=redis.internal,pass=p@ss${other.secret}");
+
+        // Whole-value mode remains backwards-compatible (does not escape decrypted placeholders).
+        assertThat(new DefaultPropertyResolver(opaqueEncryptor, new DefaultPropertyDetector(), new MockEnvironment(), false)
+                .resolvePropertyValue("ENC(c-other)"))
+                .isEqualTo("p@ss${other.secret}");
     }
 
     @Test

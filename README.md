@@ -477,6 +477,23 @@ Behavior and constraints when `jasypt.encryptor.property.decrypt-embedded=true`:
 * If an application also has properties containing literal text that resembles `ENC(...)`, either exclude those property
   names with [Using Filters](#using-filters) (keeping the default `(?i)^jasypt[._]encryptor[._].*` exclusion) or choose
   custom `prefix`/`suffix` delimiters that do not collide with literal text.
+* Filter exclusions (`jasypt.encryptor.property.filter.*` or a custom `EncryptablePropertyFilter`) are also respected
+  when another property references an excluded property via `${...}` placeholders (for example `${excluded.note}` or
+  `${excluded.note:ENC(...)}`). Note that `jasypt.encryptor.skip-property-sources` bypasses property-source wrapping
+  entirely, so properties from skipped sources are indistinguishable from unwrapped sources when referenced by placeholder;
+  prefer `jasypt.encryptor.property.filter.exclude-sources` or `exclude-names` when you want exclusions enforced across
+  placeholder references.
+* Spring placeholder syntax inside values (`${key:default}`, nested braces such as JSON defaults `${k:{"p":"ENC(...)"}}`,
+  custom `}` suffixes like `${k:ENC{...}}`, escaped prefixes `\${...}`, and escaped separators `\:` in keys) follows
+  Spring's placeholder parsing rules, with a maximum placeholder nesting depth of 32 for expressions containing encrypted
+  fragments.
+* To prevent second-order placeholder expansion or injection when a decrypted secret itself contains `${...}`, embedded
+  mode escapes complete `${...}` tokens in decrypted output using Spring's default placeholder escape character (`\`,
+  controlled by `spring.placeholder.escapeCharacter.default`). Standard Spring lookups (`Environment.getProperty`,
+  `@Value`, and `@ConfigurationProperties`) unescape these back to the exact literal secret while still resolving
+  placeholders outside `ENC(...)`. Direct callers that bypass Spring's placeholder resolution (such as reading a wrapped
+  `PropertySource` or `DefaultPropertyResolver` directly) will observe the escaped `\${...}` form; if Spring placeholder
+  escaping is disabled (`spring.placeholder.escapeCharacter.default=`), decrypted plaintext is returned unescaped.
 
 ### Provide a Custom `EncryptablePropertyResolver`
 

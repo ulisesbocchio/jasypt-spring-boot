@@ -3,18 +3,22 @@ package com.ulisesbocchio.jasyptspringboot.resolver;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyDetector;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyResolver;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySource;
-import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
 import com.ulisesbocchio.jasyptspringboot.util.CustomBeanLookup;
 import com.ulisesbocchio.jasyptspringboot.util.EnvironmentBound;
 import com.ulisesbocchio.jasyptspringboot.util.Singleton;
 import lombok.extern.slf4j.Slf4j;
 import org.jasypt.encryption.StringEncryptor;
 import org.springframework.beans.factory.BeanFactory;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.bind.PropertySourcesPlaceholdersResolver;
+import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.PropertySource;
-import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.env.PropertySources;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Supplier;
 
 import static com.ulisesbocchio.jasyptspringboot.util.Functional.tap;
@@ -108,16 +112,33 @@ public class DefaultLazyPropertyResolver implements EncryptablePropertyResolver 
     }
 
     private static boolean isDecryptEmbedded(ConfigurableEnvironment environment) {
-        StandardEnvironment unwrapped = new StandardEnvironment();
-        unwrapped.getPropertySources().remove(StandardEnvironment.SYSTEM_PROPERTIES_PROPERTY_SOURCE_NAME);
-        unwrapped.getPropertySources().remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME);
-        for (PropertySource<?> candidate : environment.getPropertySources()) {
+        return environment != null && isDecryptEmbedded(environment.getPropertySources());
+    }
+
+    /**
+     * Binds {@code jasypt.encryptor.property.decrypt-embedded} directly from the unwrapped {@link PropertySources}
+     * without triggering property-source decryption or full configuration-properties binding.
+     *
+     * @param propertySources the property sources to inspect, or {@code null}
+     * @return whether embedded encrypted fragment decryption is currently enabled
+     */
+    public static boolean isDecryptEmbedded(PropertySources propertySources) {
+        if (propertySources == null) {
+            return false;
+        }
+        List<PropertySource<?>> unwrapped = new ArrayList<>();
+        for (PropertySource<?> candidate : propertySources) {
             PropertySource<?> original = unwrap(candidate);
             if (!CONFIGURATION_PROPERTIES_SOURCE_CLASS.equals(original.getClass().getName())) {
-                unwrapped.getPropertySources().addLast(original);
+                unwrapped.add(original);
             }
         }
-        return JasyptEncryptorConfigurationProperties.bindConfigProps(unwrapped).getProperty().isDecryptEmbedded();
+        if (unwrapped.isEmpty()) {
+            return false;
+        }
+        return new Binder(ConfigurationPropertySources.from(unwrapped), new PropertySourcesPlaceholdersResolver(unwrapped))
+                .bind("jasypt.encryptor.property.decrypt-embedded", Boolean.class)
+                .orElse(false);
     }
 
     private static PropertySource<?> unwrap(PropertySource<?> source) {

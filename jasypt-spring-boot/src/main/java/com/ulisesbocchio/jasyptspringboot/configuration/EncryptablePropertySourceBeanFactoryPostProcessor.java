@@ -35,6 +35,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Stream;
 
 import static com.ulisesbocchio.jasyptspringboot.configuration.EncryptablePropertyResolverConfiguration.FILTER_BEAN_NAME;
@@ -51,6 +52,7 @@ public class EncryptablePropertySourceBeanFactoryPostProcessor implements BeanFa
 
     private static final String CONFIGURATION_CLASS_ATTRIBUTE =
             Conventions.getQualifiedAttributeName(ConfigurationClassPostProcessor.class, "configurationClass");
+    private static final AtomicLong GENERATED_SOURCE_SEQUENCE = new AtomicLong();
     private ConfigurableEnvironment env;
 
     /**
@@ -114,7 +116,9 @@ public class EncryptablePropertySourceBeanFactoryPostProcessor implements BeanFa
     }
 
     private String generateName(String name) {
-        return StringUtils.hasLength(name) ? name : "EncryptedPropertySource#" + System.currentTimeMillis();
+        return StringUtils.hasLength(name)
+                ? name
+                : "EncryptedPropertySource#" + System.currentTimeMillis() + "#" + GENERATED_SOURCE_SEQUENCE.incrementAndGet();
     }
 
     private Stream<AnnotationAttributes> getEncryptablePropertySourcesMetadata(ConfigurableListableBeanFactory beanFactory) {

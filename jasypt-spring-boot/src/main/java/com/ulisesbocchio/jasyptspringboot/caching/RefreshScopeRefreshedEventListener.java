@@ -40,10 +40,11 @@ public class RefreshScopeRefreshedEventListener implements ApplicationListener<A
     public static final List<String> EVENT_CLASS_NAMES = Arrays.asList(
             "org.springframework.cloud.context.scope.refresh.RefreshScopeRefreshedEvent",
             "org.springframework.cloud.context.environment.EnvironmentChangeEvent",
-            "org.springframework.boot.web.server.servlet.context.ServletWebServerInitializedEvent"
+            "org.springframework.boot.web.server.servlet.context.ServletWebServerInitializedEvent",
+            "org.springframework.boot.web.server.reactive.context.ReactiveWebServerInitializedEvent"
     );
     private final ConfigurableEnvironment environment;
-    private final List<Class<?>> eventClasses = new ArrayList<>();
+    private final List<Class<?>> eventClasses;
     private final Map<String, Boolean> eventTriggersCache = new ConcurrentHashMap<>();
     private final JasyptEncryptorConfigurationProperties config;
 
@@ -56,6 +57,7 @@ public class RefreshScopeRefreshedEventListener implements ApplicationListener<A
     public RefreshScopeRefreshedEventListener(ConfigurableEnvironment environment, JasyptEncryptorConfigurationProperties config) {
         this.environment = environment;
         this.config = config;
+        this.eventClasses = resolveEventClasses(config);
     }
 
     /** {@inheritDoc} */
@@ -70,11 +72,8 @@ public class RefreshScopeRefreshedEventListener implements ApplicationListener<A
     }
 
     private boolean shouldTriggerRefresh(ApplicationEvent event) {
-        String className = event.getClass().getName();
-        if (!eventTriggersCache.containsKey(className)) {
-            eventTriggersCache.put(className, eventClasses.stream().anyMatch(clazz -> this.isAssignable(clazz, event)));
-        }
-        return eventTriggersCache.get(className);
+        return eventTriggersCache.computeIfAbsent(event.getClass().getName(),
+                className -> eventClasses.stream().anyMatch(clazz -> this.isAssignable(clazz, event)));
     }
 
     boolean isAssignable(Class<?> clazz, Object value) {
@@ -106,12 +105,20 @@ public class RefreshScopeRefreshedEventListener implements ApplicationListener<A
         }
     }
 
+    private List<Class<?>> resolveEventClasses(JasyptEncryptorConfigurationProperties config) {
+        List<String> configured = config != null && config.getRefreshedEventClasses() != null
+                ? config.getRefreshedEventClasses()
+                : java.util.Collections.emptyList();
+        return Stream
+                .concat(EVENT_CLASS_NAMES.stream(), configured.stream())
+                .map(this::getClassSafe)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toUnmodifiableList());
+    }
+
     /** {@inheritDoc} */
     @Override
     public void afterPropertiesSet() throws Exception {
-        Stream
-                .concat(EVENT_CLASS_NAMES.stream(), this.config.getRefreshedEventClasses().stream())
-                .map(this::getClassSafe).filter(Objects::nonNull)
-                .collect(Collectors.toCollection(() -> this.eventClasses));
+        // Event classes are initialized in the constructor so events arriving before afterPropertiesSet() are handled safely.
     }
 }

@@ -10,7 +10,9 @@ import org.springframework.boot.context.properties.ConfigurationPropertiesBindin
 import org.springframework.context.annotation.AnnotationConfigUtils;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -40,6 +42,8 @@ public final class CustomBeanLookup {
 
     private static final Runnable NOTHING = () -> {
     };
+
+    private static final Map<AbstractBeanFactory, ActiveRegistrations> ACTIVE_REGISTRATIONS = new IdentityHashMap<>();
 
     private CustomBeanLookup() {
     }
@@ -82,35 +86,72 @@ public final class CustomBeanLookup {
             return NOTHING;
         }
         List<BeanPostProcessor> registered = beanFactory.getBeanPostProcessors();
-        List<BeanPostProcessor> missing = new ArrayList<>();
+        List<BeanPostProcessor> candidates = new ArrayList<>();
         for (String postProcessorName : ANNOTATION_POST_PROCESSORS) {
             try {
                 if (beanFactory.containsLocalBean(postProcessorName) && beanFactory.isTypeMatch(postProcessorName, BeanPostProcessor.class)) {
-                    BeanPostProcessor postProcessor = beanFactory.getBean(postProcessorName, BeanPostProcessor.class);
-                    if (!registered.contains(postProcessor)) {
-                        missing.add(postProcessor);
-                    }
+                    candidates.add(beanFactory.getBean(postProcessorName, BeanPostProcessor.class));
                 }
             } catch (BeansException e) {
                 log.debug("Bean post-processor '{}' cannot be used yet to create the custom bean '{}'", postProcessorName, name, e);
             }
         }
-        if (missing.isEmpty()) {
-            return NOTHING;
-        }
         // The bean factory guards its post-processors with this same lock
         synchronized (registered) {
-            beanFactory.addBeanPostProcessors(missing);
-            int count = registered.size();
-            return () -> {
-                synchronized (registered) {
-                    // Spring registers these post-processors itself once the bean factory post-processors have run.
-                    // If another thread got there in the meantime the list has grown, and they have to stay.
-                    if (registered.size() == count) {
-                        registered.removeAll(missing);
-                    }
+            ActiveRegistrations active;
+            synchronized (ACTIVE_REGISTRATIONS) {
+                active = ACTIVE_REGISTRATIONS.get(beanFactory);
+                if (active != null) {
+                    active.activeLookups++;
                 }
-            };
+            }
+            if (active != null) {
+                return () -> withdraw(beanFactory, registered, active);
+            }
+            List<BeanPostProcessor> missing = new ArrayList<>();
+            for (BeanPostProcessor postProcessor : candidates) {
+                if (!registered.contains(postProcessor)) {
+                    missing.add(postProcessor);
+                }
+            }
+            if (missing.isEmpty()) {
+                return NOTHING;
+            }
+            beanFactory.addBeanPostProcessors(missing);
+            ActiveRegistrations created = new ActiveRegistrations(missing, registered.size());
+            synchronized (ACTIVE_REGISTRATIONS) {
+                ACTIVE_REGISTRATIONS.put(beanFactory, created);
+            }
+            return () -> withdraw(beanFactory, registered, created);
+        }
+    }
+
+    private static void withdraw(AbstractBeanFactory beanFactory, List<BeanPostProcessor> registered, ActiveRegistrations active) {
+        synchronized (registered) {
+            boolean shouldRemove;
+            synchronized (ACTIVE_REGISTRATIONS) {
+                active.activeLookups--;
+                shouldRemove = active.activeLookups == 0;
+                if (shouldRemove) {
+                    ACTIVE_REGISTRATIONS.remove(beanFactory, active);
+                }
+            }
+            // Spring registers these post-processors itself once the bean factory post-processors have run.
+            // If another thread got there in the meantime the list has grown, and they have to stay.
+            if (shouldRemove && registered.size() == active.expectedSize) {
+                registered.removeAll(active.added);
+            }
+        }
+    }
+
+    private static final class ActiveRegistrations {
+        private final List<BeanPostProcessor> added;
+        private final int expectedSize;
+        private int activeLookups = 1;
+
+        private ActiveRegistrations(List<BeanPostProcessor> added, int expectedSize) {
+            this.added = added;
+            this.expectedSize = expectedSize;
         }
     }
 }

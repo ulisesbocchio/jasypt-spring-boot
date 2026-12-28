@@ -16,7 +16,7 @@ public class MutableConfigurablePropertyResolver implements ConfigurableProperty
 
     private final Function<MutablePropertySources, ConfigurablePropertyResolver> factory;
     @Delegate
-    private ConfigurablePropertyResolver delegate;
+    private volatile ConfigurablePropertyResolver delegate;
 
     /**
      * <p>Constructor for MutableConfigurablePropertyResolver.</p>

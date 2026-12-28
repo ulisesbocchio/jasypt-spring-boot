@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.SystemEnvironmentPropertySource;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -17,6 +18,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -100,6 +102,37 @@ class CachingResolverDynamicFilterTest {
             assertThat(entry.getKey()).isEqualTo("secret");
             assertThat(entry.getValue()).isEqualTo("ENC(value)");
         });
+    }
+
+    @Test
+    void mapWrapperGetOrDefaultPreservesRelaxedSystemEnvironmentLookup() {
+        SystemEnvironmentPropertySource sysEnv = new SystemEnvironmentPropertySource(
+                "systemEnvironment", Map.of("MY_PWD", "ENC(value)"));
+        CachingResolver resolver = new CachingResolver(
+                value -> "ENC(value)".equals(value) ? "decoded" : value,
+                (propertySource, name) -> true, sysEnv);
+        EncryptableMapWrapper map = new EncryptableMapWrapper(resolver);
+
+        assertThat(map.getOrDefault("my.pwd", "fallback")).isEqualTo("decoded");
+        assertThat(map.getOrDefault("missing.key", "fallback")).isEqualTo("fallback");
+    }
+
+    @Test
+    void reentrantFilterReadingPolicyPropertyDoesNotOverflowStack() {
+        MapPropertySource source = new MapPropertySource("source", Map.of(
+                "enabled", "true",
+                "secret", "ENC(value)"
+        ));
+        AtomicReference<CachingResolver> ref = new AtomicReference<>();
+        CachingResolver resolver = new CachingResolver(
+                value -> "ENC(value)".equals(value) ? "decoded" : value,
+                (propertySource, name) -> "true".equals(ref.get().resolveProperty("enabled")),
+                source);
+        ref.set(resolver);
+
+        assertThat(resolver.resolveProperty("enabled")).isEqualTo("true");
+        assertThat(resolver.resolveProperty("secret")).isEqualTo("decoded");
+        assertThat(resolver.resolveProperty("secret")).isEqualTo("decoded");
     }
 
     @Test

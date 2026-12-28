@@ -37,6 +37,7 @@ public class CachingResolver {
     private final PropertySource<?> delegate;
     private final ConcurrentHashMap<String, CachedValue> cache;
     private final AtomicLong generation = new AtomicLong();
+    private final ThreadLocal<Boolean> evaluatingFilter = new ThreadLocal<>();
 
     /**
      * <p>Constructor for CachingResolver.</p>
@@ -70,7 +71,8 @@ public class CachingResolver {
             return originalValue;
         }
 
-        if (!filter.shouldInclude(delegate, name)) {
+        boolean inFilter = Boolean.TRUE.equals(evaluatingFilter.get());
+        if (!inFilter && !isIncludedByFilter(name)) {
             if (cache.containsKey(name)) {
                 cache.remove(name);
             }
@@ -87,6 +89,10 @@ public class CachingResolver {
                 DefaultPropertyResolver.markNestedDecryption();
             }
             return cachedValue.resolvedValue;
+        }
+
+        if (inFilter) {
+            return originalValue;
         }
 
         // originalValue must be String here and filter included it
@@ -118,7 +124,7 @@ public class CachingResolver {
             // concurrently: do not publish a potentially incomplete or stale-policy entry to the cache.
             return resolved;
         }
-        if (!filter.shouldInclude(delegate, name)) {
+        if (!isIncludedByFilter(name)) {
             cache.remove(name);
             return resolved;
         }
@@ -132,6 +138,15 @@ public class CachingResolver {
         }
         // return the result calculated this time
         return resolved;
+    }
+
+    private boolean isIncludedByFilter(String name) {
+        evaluatingFilter.set(Boolean.TRUE);
+        try {
+            return filter.shouldInclude(delegate, name);
+        } finally {
+            evaluatingFilter.remove();
+        }
     }
 
     /**

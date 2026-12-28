@@ -4,12 +4,14 @@ import com.ulisesbocchio.jasyptspringboot.util.AsymmetricCryptography.KeyFormat;
 import com.ulisesbocchio.jasyptspringboot.util.KeyResourceLocations;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.SneakyThrows;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 
 import java.nio.charset.StandardCharsets;
+import java.security.Provider;
 import java.util.Base64;
 import java.util.Optional;
 
@@ -57,6 +59,31 @@ public class SimpleAsymmetricConfig {
      * Optional minimum RSA key size in bits (for example {@code 2048}). {@code 0} disables enforcement in 6.x.
      */
     private int minKeyBits = 0;
+    private String providerName;
+    private String providerClassName;
+
+    @SneakyThrows
+    private Provider instantiateProvider(String className) {
+        Class<?> clazz = loadClassWithoutInit(className);
+        if (!Provider.class.isAssignableFrom(clazz)) {
+            throw new IllegalArgumentException("Configured provider class " + className + " does not extend " + Provider.class.getName());
+        }
+        return (Provider) clazz.getDeclaredConstructor().newInstance();
+    }
+
+    public Optional<Provider> getActualProvider() {
+        return Optional.ofNullable(providerClassName)
+                .filter(name -> !name.trim().isEmpty())
+                .map(this::instantiateProvider);
+    }
+
+    private static Class<?> loadClassWithoutInit(String className) throws ClassNotFoundException {
+        try {
+            return Class.forName(className, false, org.springframework.util.ClassUtils.getDefaultClassLoader());
+        } catch (ClassNotFoundException e) {
+            return Class.forName(className, false, SimpleAsymmetricConfig.class.getClassLoader());
+        }
+    }
 
     private Resource loadResource(Resource asResource, String asString, String asLocation, KeyFormat format, String type) {
         return Optional.ofNullable(asResource)

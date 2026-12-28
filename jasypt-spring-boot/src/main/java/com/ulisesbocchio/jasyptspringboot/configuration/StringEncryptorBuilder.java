@@ -82,6 +82,9 @@ public class StringEncryptorBuilder {
             if (configProps.getGcmMaxDecryptionIterations() != null && !configProps.getGcmMaxDecryptionIterations().trim().isEmpty()) {
                 config.setMaxDecryptionIterations(Integer.parseInt(configProps.getGcmMaxDecryptionIterations().trim()));
             }
+            if (configProps.getGcmDerivedKeyCacheSize() != null) {
+                config.setDerivedKeyCacheSize(configProps.getGcmDerivedKeyCacheSize());
+            }
             config.setSecretKeyIterations(getIterations(iterations, config.getSecretKeyAlgorithm()));
             if (Boolean.TRUE.equals(configProps.getGcmLegacyDecryption())) {
                 config.setLegacyDecryption(true);
@@ -109,6 +112,8 @@ public class StringEncryptorBuilder {
         config.setStrictHybrid(get(configProps::isAsymmetricStrictHybrid, propertyPrefix + ".asymmetric-strict-hybrid", false));
         config.setHybridAuthenticatedEnvelope(get(configProps::isAsymmetricHybridAuthenticated, propertyPrefix + ".asymmetric-hybrid-authenticated", false));
         config.setMinKeyBits(get(configProps::getAsymmetricMinKeyBits, propertyPrefix + ".asymmetric-min-key-bits", 0));
+        config.setProviderName(get(configProps::getProviderName, propertyPrefix + ".provider-name", null));
+        config.setProviderClassName(get(configProps::getProviderClassName, propertyPrefix + ".provider-class-name", null));
         return new SimpleAsymmetricStringEncryptor(config);
     }
 

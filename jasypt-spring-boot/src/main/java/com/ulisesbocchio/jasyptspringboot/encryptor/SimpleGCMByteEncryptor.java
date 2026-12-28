@@ -2,6 +2,7 @@ package com.ulisesbocchio.jasyptspringboot.encryptor;
 
 import com.ulisesbocchio.jasyptspringboot.util.Singleton;
 import lombok.SneakyThrows;
+import lombok.extern.slf4j.Slf4j;
 import org.jasypt.encryption.ByteEncryptor;
 import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 import org.jasypt.iv.IvGenerator;
@@ -29,6 +30,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -49,6 +51,7 @@ import java.util.function.Supplier;
  * @author Sergio.U.Bocchio
  * @version $Id: $Id
  */
+@Slf4j
 public class SimpleGCMByteEncryptor implements ByteEncryptor {
 
     /** Constant <code>AES_KEY_SIZE=256</code> */
@@ -65,7 +68,6 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
     private static final byte[] PASSWORD_FORMAT_MAGIC = {'J', 'S', 'B', 2};
     private static final int PASSWORD_FORMAT_HEADER_LENGTH = PASSWORD_FORMAT_MAGIC.length + Integer.BYTES + AES_KEY_PASSWORD_SALT_LENGTH;
     private static final int MIN_ENCRYPTED_LENGTH = GCM_IV_LENGTH + GCM_TAG_LENGTH / 8;
-    private static final int DERIVED_KEY_CACHE_SIZE = 64;
     private static final byte[] NO_HEADER = new byte[0];
 
     private final Singleton<KeySource> keySource;
@@ -227,8 +229,7 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
     @SneakyThrows
     public static SecretKey generateSecretKey() {
         KeyGenerator keyGenerator = KeyGenerator.getInstance("AES");
-        SecureRandom random = SecureRandom.getInstanceStrong();
-        keyGenerator.init(AES_KEY_SIZE, random);
+        keyGenerator.init(AES_KEY_SIZE, new SecureRandom());
         return keyGenerator.generateKey();
     }
 
@@ -379,7 +380,9 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
             this.keyAlgorithm = config.getSecretKeyAlgorithm();
             this.legacyDecryption = config.isLegacyDecryption();
             this.maxDecryptionIterations = checkIterations(config.getMaxDecryptionIterations());
-            this.derivedKeys = new DerivedKeyCache((salt, iterations) ->
+            int cacheSize = config.getDerivedKeyCacheSize();
+            Assert.isTrue(cacheSize > 0, "Derived key cache size must be positive");
+            this.derivedKeys = new DerivedKeyCache(cacheSize, (salt, iterations) ->
                     deriveAESKey(password, salt, iterations, secretKeyFactorySupplier.apply(keyAlgorithm)));
             int iterations = checkIterations(config.getSecretKeyIterations());
             SaltGenerator saltGenerator = config.getSecretKeySaltGenerator();
@@ -411,23 +414,55 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
         }
     }
 
+    DerivedKeyCache derivedKeyCacheForTesting() {
+        KeySource source = keySource.get();
+        return source.password == null ? null : source.password.derivedKeys;
+    }
+
     /** Serializes cache misses without holding the cache lock during key derivation. */
     static final class DerivedKeyCache {
         private final Semaphore derivationPermit = new Semaphore(1);
         private final BiFunction<byte[], Integer, SecretKey> deriveKey;
-        private final Map<String, SecretKey> derivedKeys = new LinkedHashMap<String, SecretKey>(16, 0.75f, true) {
-            @Override
-            protected boolean removeEldestEntry(Map.Entry<String, SecretKey> eldest) {
-                return size() > DERIVED_KEY_CACHE_SIZE;
-            }
-        };
+        private final int maxSize;
+        private final AtomicBoolean evictionWarned = new AtomicBoolean(false);
+        private final Map<String, SecretKey> derivedKeys;
 
         DerivedKeyCache(BiFunction<byte[], Integer, SecretKey> deriveKey) {
+            this(SimpleGCMConfig.DEFAULT_DERIVED_KEY_CACHE_SIZE, deriveKey);
+        }
+
+        DerivedKeyCache(int maxSize, BiFunction<byte[], Integer, SecretKey> deriveKey) {
+            Assert.isTrue(maxSize > 0, "Derived key cache size must be positive");
+            this.maxSize = maxSize;
             this.deriveKey = deriveKey;
+            this.derivedKeys = new LinkedHashMap<String, SecretKey>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, SecretKey> eldest) {
+                    if (size() > DerivedKeyCache.this.maxSize) {
+                        if (evictionWarned.compareAndSet(false, true)) {
+                            log.warn("Password-mode AES-GCM derived-key cache reached capacity ({}) and evicted an entry. "
+                                    + "If startup or refresh slows down due to many distinct salts, raise "
+                                    + "jasypt.encryptor.gcm-derived-key-cache-size, share a salt via "
+                                    + "jasypt.encryptor.gcm-secret-key-salt, or use a raw AES-GCM key.",
+                                    DerivedKeyCache.this.maxSize);
+                        }
+                        return true;
+                    }
+                    return false;
+                }
+            };
         }
 
         private synchronized SecretKey cached(String id) {
             return derivedKeys.get(id);
+        }
+
+        synchronized int size() {
+            return derivedKeys.size();
+        }
+
+        boolean hasEvicted() {
+            return evictionWarned.get();
         }
 
         SecretKey get(byte[] salt, int iterations) {

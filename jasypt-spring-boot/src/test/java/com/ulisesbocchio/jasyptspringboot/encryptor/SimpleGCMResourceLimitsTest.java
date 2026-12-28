@@ -191,7 +191,7 @@ class SimpleGCMResourceLimitsTest {
     void cacheIsBoundedAndRetriesFailedDerivations() {
         AtomicInteger calls = new AtomicInteger();
         SecretKey key = new SecretKeySpec(new byte[16], "AES");
-        SimpleGCMByteEncryptor.DerivedKeyCache cache = new SimpleGCMByteEncryptor.DerivedKeyCache((salt, iterations) -> {
+        SimpleGCMByteEncryptor.DerivedKeyCache cache = new SimpleGCMByteEncryptor.DerivedKeyCache(64, (salt, iterations) -> {
             if (calls.incrementAndGet() == 1) {
                 throw new IllegalStateException("synthetic failure");
             }
@@ -203,6 +203,31 @@ class SimpleGCMResourceLimitsTest {
         }
         assertSame(key, cache.get(new byte[]{0}, 1));
         assertEquals(67, calls.get());
+    }
+
+    @Test
+    void derivedKeyCacheSizeDefaultsTo512AndRejectsNonPositiveValues() {
+        SimpleGCMConfig defaults = new SimpleGCMConfig();
+        assertEquals(512, defaults.getDerivedKeyCacheSize());
+
+        SimpleGCMConfig zero = config(1, 10);
+        zero.setDerivedKeyCacheSize(0);
+        SimpleGCMByteEncryptor zeroEncryptor = new SimpleGCMByteEncryptor(zero);
+        assertThrows(IllegalArgumentException.class, () -> zeroEncryptor.encrypt(MESSAGE));
+
+        SimpleGCMConfig custom = config(1, 10);
+        custom.setDerivedKeyCacheSize(2);
+        SimpleGCMByteEncryptor customEncryptor = new SimpleGCMByteEncryptor(custom);
+        byte[] ct1 = new SimpleGCMByteEncryptor(config(1, 10)).encrypt(MESSAGE);
+        byte[] ct2 = new SimpleGCMByteEncryptor(config(1, 10)).encrypt(MESSAGE);
+        byte[] ct3 = new SimpleGCMByteEncryptor(config(1, 10)).encrypt(MESSAGE);
+        assertArrayEquals(MESSAGE, customEncryptor.decrypt(ct1));
+        assertArrayEquals(MESSAGE, customEncryptor.decrypt(ct2));
+        assertEquals(2, customEncryptor.derivedKeyCacheForTesting().size());
+        assertFalse(customEncryptor.derivedKeyCacheForTesting().hasEvicted());
+        assertArrayEquals(MESSAGE, customEncryptor.decrypt(ct3));
+        assertEquals(2, customEncryptor.derivedKeyCacheForTesting().size());
+        assertTrue(customEncryptor.derivedKeyCacheForTesting().hasEvicted());
     }
 
     @Test

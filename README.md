@@ -1381,6 +1381,7 @@ All properties of the library, as bound by `JasyptEncryptorConfigurationProperti
 | `jasypt.encryptor.gcm-secret-key-algorithm` | `PBKDF2WithHmacSHA256` | Algorithm used with `gcm-secret-key-password` |
 | `jasypt.encryptor.gcm-legacy-decryption` | `false` | Temporarily allow pre-6.0 password-based AES-GCM values during migration |
 | `jasypt.encryptor.gcm-max-decryption-iterations` | `1000000` | Maximum PBKDF2 iteration count accepted from a password-based AES-GCM ciphertext header |
+| `jasypt.encryptor.gcm-derived-key-cache-size` | `512` | Maximum distinct `(salt, iterations)` PBKDF2 derived keys kept in the password-based AES-GCM LRU cache |
 | `jasypt.encryptor.bean` | `jasyptStringEncryptor` | Name of a [custom `StringEncryptor` bean](#customEncryptor) |
 | `jasypt.encryptor.property.prefix` | `ENC(` | Prefix of an encrypted value |
 | `jasypt.encryptor.property.suffix` | `)` | Suffix of an encrypted value |

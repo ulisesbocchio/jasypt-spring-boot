@@ -26,6 +26,9 @@ import java.util.Optional;
 @Data
 @NoArgsConstructor
 public class SimpleGCMConfig {
+    /** Default capacity of the password-mode derived-key LRU cache. */
+    public static final int DEFAULT_DERIVED_KEY_CACHE_SIZE = 512;
+
     private ResourceLoader resourceLoader = new DefaultResourceLoader();
     private Resource secretKeyResource;
     private String secretKeyLocation;
@@ -47,6 +50,11 @@ public class SimpleGCMConfig {
      * are 1 through {@link SimpleGCMByteEncryptor#MAX_KEY_ITERATIONS}; the default is 1,000,000.
      */
     private int maxDecryptionIterations = 1_000_000;
+    /**
+     * Maximum number of distinct {@code (salt, iterations)} PBKDF2 derived keys retained in the password-mode LRU
+     * cache. Must be positive; defaults to {@value #DEFAULT_DERIVED_KEY_CACHE_SIZE}.
+     */
+    private int derivedKeyCacheSize = DEFAULT_DERIVED_KEY_CACHE_SIZE;
     /**
      * Whether values written in password mode by versions before 6.0 can still be decrypted. Those values do not
      * carry their salt and iteration count, so their key is derived from {@link #getLegacySecretKeySaltGenerator()}

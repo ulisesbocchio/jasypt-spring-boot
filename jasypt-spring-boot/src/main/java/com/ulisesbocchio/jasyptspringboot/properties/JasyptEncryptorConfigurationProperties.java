@@ -303,6 +303,14 @@ public class JasyptEncryptorConfigurationProperties {
     private String gcmMaxDecryptionIterations = null;
 
     /**
+     * Maximum number of distinct {@code (salt, iterations)} PBKDF2 derived keys kept in the password-mode AES-GCM
+     * LRU cache. Must be positive; defaults to {@code 512}.
+     *
+     * @see SimpleGCMConfig#getDerivedKeyCacheSize()
+     */
+    private Integer gcmDerivedKeyCacheSize = null;
+
+    /**
      * Whether values encrypted with {@code jasypt.encryptor.gcm-secret-key-password} by versions before 6.0 can still
      * be decrypted. Those values do not carry their salt and iteration count, so their key is derived with
      * {@code jasypt.encryptor.gcm-secret-key-salt}, or an all-zero salt when that is not set, and with

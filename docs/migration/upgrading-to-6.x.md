@@ -46,19 +46,20 @@ export JASYPT_ENCRYPTOR_PASSWORD="the password"
 
 # PBE single-value migration
 # Default algorithm (PBEWITHHMACSHA512ANDAES_256): 210000 iterations.
-# For PBEWITHHMACSHA256ANDAES_256 or another non-SHA-512 algorithm, use 600000 iterations.
-# Encode via base64: (stripping only the single CLI trailing newline) so trailing newlines and
-# literal DEC(...) values are preserved faithfully:
-RAW=$(jasypt decrypt-value --password-env JASYPT_ENCRYPTOR_PASSWORD --key-obtention-iterations 1000 --value "ENC(...)"; printf x)
-PLAIN_B64=$(printf '%s' "${RAW%$'\n'x}" | base64 | tr -d '\r\n')
-jasypt encrypt-value --password-env JASYPT_ENCRYPTOR_PASSWORD --key-obtention-iterations 210000 --value "DEC(base64:${PLAIN_B64})"
+# For PBEWITHHMACSHA256ANDAES_256 or another non-SHA-512 algorithm, use 600000 iterations
+# and pass --algorithm <ALG> to both commands.
+# Chaining with && ensures migration stops if decryption fails; encoding via base64: (stripping
+# only the single CLI trailing newline) preserves trailing newlines and literal DEC(...) values:
+RAW=$(jasypt decrypt-value --password-env JASYPT_ENCRYPTOR_PASSWORD --key-obtention-iterations 1000 --value "ENC(...)" && printf x) \
+  && PLAIN_B64=$(printf '%s' "${RAW%$'\n'x}" | base64 | tr -d '\r\n') \
+  && jasypt encrypt-value --password-env JASYPT_ENCRYPTOR_PASSWORD --key-obtention-iterations 210000 --value "DEC(base64:${PLAIN_B64})"
 
 # Password-mode AES-GCM single-value migration (unset JASYPT_ENCRYPTOR_PASSWORD, which takes precedence)
 unset JASYPT_ENCRYPTOR_PASSWORD
 export JASYPT_GCM_PASSWORD="the password"
-RAW=$(jasypt decrypt-value --gcm-secret-key-password-env JASYPT_GCM_PASSWORD --gcm-legacy-decryption true --value "ENC(...)"; printf x)
-PLAIN_B64=$(printf '%s' "${RAW%$'\n'x}" | base64 | tr -d '\r\n')
-jasypt encrypt-value --gcm-secret-key-password-env JASYPT_GCM_PASSWORD --key-obtention-iterations 600000 --value "DEC(base64:${PLAIN_B64})"
+RAW=$(jasypt decrypt-value --gcm-secret-key-password-env JASYPT_GCM_PASSWORD --gcm-legacy-decryption true --value "ENC(...)" && printf x) \
+  && PLAIN_B64=$(printf '%s' "${RAW%$'\n'x}" | base64 | tr -d '\r\n') \
+  && jasypt encrypt-value --gcm-secret-key-password-env JASYPT_GCM_PASSWORD --key-obtention-iterations 600000 --value "DEC(base64:${PLAIN_B64})"
 ```
 
 Once everything is rotated, remove `key-obtention-iterations=1000` or `gcm-legacy-decryption=true`.

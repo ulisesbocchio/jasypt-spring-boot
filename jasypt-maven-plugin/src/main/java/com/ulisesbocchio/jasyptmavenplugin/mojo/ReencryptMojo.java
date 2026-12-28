@@ -18,6 +18,13 @@ public class ReencryptMojo extends AbstractReencryptMojo {
     @Parameter(property = "jasypt.plugin.old.private-key-string") private String oldPrivateKeyString;
     @Parameter(property = "jasypt.plugin.old.private-key-location") private String oldPrivateKeyLocation;
     @Parameter(property = "jasypt.plugin.old.private-key-format") private AsymmetricCryptography.KeyFormat oldPrivateKeyFormat;
+    @Parameter(property = "jasypt.plugin.old.asymmetric-hybrid") private Boolean oldAsymmetricHybrid;
+    @Parameter(property = "jasypt.plugin.old.gcm-secret-key-string") private String oldGcmSecretKeyString;
+    @Parameter(property = "jasypt.plugin.old.gcm-secret-key-location") private String oldGcmSecretKeyLocation;
+    @Parameter(property = "jasypt.plugin.old.gcm-secret-key-password") private String oldGcmSecretKeyPassword;
+    @Parameter(property = "jasypt.plugin.old.gcm-secret-key-salt") private String oldGcmSecretKeySalt;
+    @Parameter(property = "jasypt.plugin.old.gcm-secret-key-algorithm") private String oldGcmSecretKeyAlgorithm;
+    @Parameter(property = "jasypt.plugin.old.gcm-legacy-decryption") private Boolean oldGcmLegacyDecryption;
     @Parameter(property = "jasypt.plugin.old.algorithm") private String oldAlgorithm;
     @Parameter(property = "jasypt.plugin.old.key-obtention-iterations") private String oldKeyObtentionIterations;
     @Parameter(property = "jasypt.plugin.old.pool-size") private String oldPoolSize;
@@ -34,6 +41,13 @@ public class ReencryptMojo extends AbstractReencryptMojo {
         setIfNotNull(properties::setPrivateKeyString, oldPrivateKeyString);
         setIfNotNull(properties::setPrivateKeyLocation, oldPrivateKeyLocation);
         setIfNotNull(properties::setPrivateKeyFormat, oldPrivateKeyFormat);
+        setIfNotNull(properties::setAsymmetricHybrid, oldAsymmetricHybrid);
+        setIfNotNull(properties::setGcmSecretKeyString, oldGcmSecretKeyString);
+        setIfNotNull(properties::setGcmSecretKeyLocation, oldGcmSecretKeyLocation);
+        setIfNotNull(properties::setGcmSecretKeyPassword, oldGcmSecretKeyPassword);
+        setIfNotNull(properties::setGcmSecretKeySalt, oldGcmSecretKeySalt);
+        setIfNotNull(properties::setGcmSecretKeyAlgorithm, oldGcmSecretKeyAlgorithm);
+        setIfNotNull(properties::setGcmLegacyDecryption, oldGcmLegacyDecryption);
 
         setIfNotNull(properties::setAlgorithm, oldAlgorithm);
         setIfNotNull(properties::setKeyObtentionIterations, oldKeyObtentionIterations);

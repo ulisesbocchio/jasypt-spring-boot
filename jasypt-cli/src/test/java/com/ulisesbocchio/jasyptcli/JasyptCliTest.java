@@ -2,6 +2,8 @@ package com.ulisesbocchio.jasyptcli;
 
 import com.ulisesbocchio.jasyptmavenplugin.mojo.Application;
 import com.ulisesbocchio.jasyptspringboot.configuration.StringEncryptorBuilder;
+import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMConfig;
+import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMStringEncryptor;
 import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
 import org.jasypt.encryption.StringEncryptor;
 import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
@@ -592,6 +594,82 @@ class JasyptCliTest {
             assertThat(output.toString(StandardCharsets.UTF_8))
                     .startsWith("Usage: java -jar jasypt-cli.jar");
         }
+    }
+
+    @Test
+    void algorithmAndProfileOptionsOverrideConfigurationFile() throws Exception {
+        Path config = tempDir.resolve("override.properties");
+        Files.writeString(config,
+                "jasypt.encryptor.password=default-pass\n"
+                        + "jasypt.encryptor.algorithm=PBEWITHHMACSHA256ANDAES_256\n"
+                        + "spring.profiles.active=base\n"
+                        + "#---\n"
+                        + "spring.config.activate.on-profile=selected\n"
+                        + "jasypt.encryptor.password=selected-profile-pass\n",
+                StandardCharsets.UTF_8);
+
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        ByteArrayOutputStream error = new ByteArrayOutputStream();
+        int exit = run(new String[]{
+                "encrypt-value",
+                "--config", config.toUri().toString(),
+                "--profile", "selected",
+                "--algorithm", "PBEWITHHMACSHA512ANDAES_256",
+                "--value", "plain"
+        }, output, error, Map.of());
+
+        assertThat(exit).isZero();
+        assertThat(decryptWithPassword(output, "selected-profile-pass")).isEqualTo("plain");
+    }
+
+    @Test
+    void supportsDoubleDashPrefixedValuesWithEqualsSyntax() {
+        ByteArrayOutputStream encryptedOutput = new ByteArrayOutputStream();
+        int encryptExit = run(new String[]{
+                "encrypt-value",
+                "--password=--dash-password",
+                "--value=--dash-secret"
+        }, encryptedOutput, new ByteArrayOutputStream(), Map.of());
+
+        assertThat(encryptExit).isZero();
+        String encrypted = encryptedOutput.toString(StandardCharsets.UTF_8).trim();
+        ByteArrayOutputStream decryptedOutput = new ByteArrayOutputStream();
+        int decryptExit = run(new String[]{
+                "decrypt-value",
+                "--password=--dash-password",
+                "--value=" + encrypted
+        }, decryptedOutput, new ByteArrayOutputStream(), Map.of());
+
+        assertThat(decryptExit).isZero();
+        assertThat(decryptedOutput.toString(StandardCharsets.UTF_8).trim()).isEqualTo("--dash-secret");
+    }
+
+    @Test
+    void reencryptsFromOldGcmConfigurationUsingEnvironmentPassword() throws Exception {
+        SimpleGCMConfig gcmConfig = new SimpleGCMConfig();
+        gcmConfig.setSecretKeyPassword("old-gcm-secret");
+        gcmConfig.setSecretKeyIterations(1000);
+        String gcmCiphertext = new SimpleGCMStringEncryptor(gcmConfig).encrypt("migrated-value");
+
+        Path file = tempDir.resolve("gcm-reencrypt.properties");
+        Files.writeString(file, "secret=ENC(" + gcmCiphertext + ")\n", StandardCharsets.UTF_8);
+
+        ByteArrayOutputStream error = new ByteArrayOutputStream();
+        int exit = run(new String[]{
+                "reencrypt",
+                "--password-env", "NEW_PASS",
+                "--old-gcm-secret-key-password-env", "OLD_GCM_PASS",
+                "--old-key-obtention-iterations", "1000",
+                "--file", file.toString()
+        }, new ByteArrayOutputStream(), error, Map.of(
+                "NEW_PASS", "new-pbe-password",
+                "OLD_GCM_PASS", "old-gcm-secret"));
+
+        assertThat(exit).isZero();
+        assertThat(error.toString(StandardCharsets.UTF_8)).isEmpty();
+        ByteArrayOutputStream encrypted = new ByteArrayOutputStream();
+        encrypted.writeBytes(Files.readString(file).substring("secret=".length()).trim().getBytes(StandardCharsets.UTF_8));
+        assertThat(decryptWithPassword(encrypted, "new-pbe-password")).isEqualTo("migrated-value");
     }
 
     private static int run(String[] args, ByteArrayOutputStream output, ByteArrayOutputStream error,

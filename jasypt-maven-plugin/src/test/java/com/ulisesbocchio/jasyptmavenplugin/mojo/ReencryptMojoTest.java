@@ -1,6 +1,8 @@
 package com.ulisesbocchio.jasyptmavenplugin.mojo;
 
 import com.ulisesbocchio.jasyptmavenplugin.TestEncryptors;
+import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMConfig;
+import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMStringEncryptor;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.jasypt.encryption.StringEncryptor;
 import org.junit.jupiter.api.Test;
@@ -106,5 +108,24 @@ class ReencryptMojoTest extends MojoTestSupport {
 
         assertThat(Files.getLastModifiedTime(file)).isEqualTo(longAgo);
         assertThat(log).contains("not changed");
+    }
+
+    @Test
+    void reencryptsFromOldGcmConfigurationToNewConfiguration() throws Exception {
+        SimpleGCMConfig gcmConfig = new SimpleGCMConfig();
+        gcmConfig.setSecretKeyPassword("old-gcm-password");
+        gcmConfig.setSecretKeyIterations(1000);
+        StringEncryptor oldGcm = new SimpleGCMStringEncryptor(gcmConfig);
+        Path file = file("application.properties", "password=ENC(" + oldGcm.encrypt("gcm-secret") + ")\n");
+
+        ReencryptMojo mojo = set(new ReencryptMojo(), "path", location(file));
+        set(mojo, "oldGcmSecretKeyPassword", "old-gcm-password");
+        set(mojo, "oldKeyObtentionIterations", "1000");
+
+        execute(mojo);
+
+        List<String> encrypted = TestEncryptors.encryptedValues(contents(file));
+        assertThat(encrypted).hasSize(1);
+        assertThat(newEncryptor.decrypt(encrypted.get(0))).isEqualTo("gcm-secret");
     }
 }

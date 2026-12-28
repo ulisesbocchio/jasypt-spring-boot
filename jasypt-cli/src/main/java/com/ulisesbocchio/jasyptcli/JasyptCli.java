@@ -1,10 +1,12 @@
 package com.ulisesbocchio.jasyptcli;
 
+import com.ulisesbocchio.jasyptmavenplugin.encrypt.AtomicFileWriter;
 import com.ulisesbocchio.jasyptmavenplugin.encrypt.EncryptionService;
 import com.ulisesbocchio.jasyptmavenplugin.mojo.Application;
 import com.ulisesbocchio.jasyptmavenplugin.mojo.PluginApplicationBuilder;
 import com.ulisesbocchio.jasyptspringboot.configuration.StringEncryptorBuilder;
 import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
+import com.ulisesbocchio.jasyptspringboot.util.AsymmetricCryptography;
 import org.jasypt.encryption.StringEncryptor;
 import org.springframework.boot.Banner;
 import org.springframework.boot.WebApplicationType;
@@ -21,7 +23,10 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -87,11 +92,19 @@ public final class JasyptCli {
         String oldPassword = command.equals("reencrypt")
                 ? password(arguments, "old-password", "old-password-env", environment)
                 : null;
+        String oldGcmPassword = command.equals("reencrypt")
+                ? password(arguments, "old-gcm-secret-key-password", "old-gcm-secret-key-password-env", environment)
+                : null;
         Map<String, Object> properties = new HashMap<>();
         properties.put("spring.config.location", arguments.get("config", "optional:file:./src/main/resources/"));
         properties.put("spring.main.web-application-type", "none");
-        putIfPresent(properties, "jasypt.encryptor.algorithm", arguments.get("algorithm", null));
-        putIfPresent(properties, "spring.profiles.active", arguments.get("profile", null));
+        putIfPresent(properties, CliPasswordEnvironmentPostProcessor.ALGORITHM_PROPERTY, arguments.get("algorithm", null));
+
+        List<String> springArgs = new ArrayList<>();
+        String profile = arguments.get("profile", null);
+        if (profile != null) {
+            springArgs.add("--spring.profiles.active=" + profile);
+        }
 
         PluginApplicationBuilder builder = new PluginApplicationBuilder();
         if (password != null) {
@@ -104,7 +117,7 @@ public final class JasyptCli {
                 .bannerMode(Banner.Mode.OFF)
                 .registerShutdownHook(false)
                 .properties(properties)
-                .run()) {
+                .run(springArgs.toArray(String[]::new))) {
             StringEncryptor encryptor = context.getBean(StringEncryptor.class);
             EncryptionService service = new EncryptionService(encryptor);
             String encryptPrefix = arguments.get("encrypt-prefix", DEFAULT_ENCRYPT_PREFIX);
@@ -118,7 +131,7 @@ public final class JasyptCli {
                 case "encrypt-value" -> output.println(encryptPrefix + service.encryptValue(plainValue(arguments, decryptPrefix, decryptSuffix))
                         + encryptSuffix);
                 case "decrypt-value" -> output.println(service.decryptValue(encryptedValue(arguments, encryptPrefix, encryptSuffix)));
-                case "reencrypt" -> reencryptFile(arguments, service, oldPassword,
+                case "reencrypt" -> reencryptFile(arguments, service, oldPassword, oldGcmPassword,
                         encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix);
                 case "upgrade" -> upgradeFile(arguments, service, context, encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix);
                 default -> throw new CliException("unsupported command '" + command + "'");
@@ -160,6 +173,7 @@ public final class JasyptCli {
             Arguments arguments,
             EncryptionService service,
             String oldPassword,
+            String oldGcmPassword,
             String encryptPrefix,
             String encryptSuffix,
             String decryptPrefix,
@@ -168,7 +182,7 @@ public final class JasyptCli {
         Path path = file(arguments);
         Charset charset = charset(arguments);
         String original = readFile(path, charset);
-        EncryptionService oldService = oldService(arguments, oldPassword);
+        EncryptionService oldService = oldService(arguments, oldPassword, oldGcmPassword);
         String reencrypted = service.reencrypt(original, oldService, encryptPrefix, encryptSuffix);
         String encrypted = service.encrypt(reencrypted, encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix);
         if (!original.equals(encrypted)) {
@@ -196,9 +210,26 @@ public final class JasyptCli {
         }
     }
 
-    private static EncryptionService oldService(Arguments arguments, String password) {
+    private static EncryptionService oldService(Arguments arguments, String password, String oldGcmPassword) {
         JasyptEncryptorConfigurationProperties properties = new JasyptEncryptorConfigurationProperties();
         setIfPresent(properties::setPassword, password);
+        setIfPresent(properties::setPrivateKeyString, arguments.get("old-private-key-string", null));
+        setIfPresent(properties::setPrivateKeyLocation, arguments.get("old-private-key-location", null));
+        String keyFormat = arguments.get("old-private-key-format", null);
+        if (keyFormat != null) {
+            try {
+                properties.setPrivateKeyFormat(AsymmetricCryptography.KeyFormat.valueOf(keyFormat.trim().toUpperCase(Locale.ROOT)));
+            } catch (IllegalArgumentException e) {
+                throw new CliException("--old-private-key-format must be DER or PEM", e);
+            }
+        }
+        setBooleanIfPresent(properties::setAsymmetricHybrid, arguments, "old-asymmetric-hybrid");
+        setIfPresent(properties::setGcmSecretKeyString, arguments.get("old-gcm-secret-key-string", null));
+        setIfPresent(properties::setGcmSecretKeyLocation, arguments.get("old-gcm-secret-key-location", null));
+        setIfPresent(properties::setGcmSecretKeyPassword, oldGcmPassword);
+        setIfPresent(properties::setGcmSecretKeySalt, arguments.get("old-gcm-secret-key-salt", null));
+        setIfPresent(properties::setGcmSecretKeyAlgorithm, arguments.get("old-gcm-secret-key-algorithm", null));
+        setBooleanIfPresent(properties::setGcmLegacyDecryption, arguments, "old-gcm-legacy-decryption");
         setIfPresent(properties::setAlgorithm, arguments.get("old-algorithm", null));
         setIfPresent(properties::setKeyObtentionIterations, arguments.get("old-key-obtention-iterations", null));
         setIfPresent(properties::setPoolSize, arguments.get("old-pool-size", null));
@@ -208,6 +239,20 @@ public final class JasyptCli {
         setIfPresent(properties::setIvGeneratorClassname, arguments.get("old-iv-generator-classname", null));
         setIfPresent(properties::setStringOutputType, arguments.get("old-string-output-type", null));
         return new EncryptionService(new StringEncryptorBuilder(properties, "jasypt.cli.old").build());
+    }
+
+    private static void setBooleanIfPresent(java.util.function.Consumer<Boolean> setter, Arguments arguments, String name) {
+        String value = arguments.get(name, null);
+        if (value == null) {
+            return;
+        }
+        if ("true".equalsIgnoreCase(value.trim())) {
+            setter.accept(Boolean.TRUE);
+        } else if ("false".equalsIgnoreCase(value.trim())) {
+            setter.accept(Boolean.FALSE);
+        } else {
+            throw new CliException("--" + name + " must be true or false");
+        }
     }
 
     private static String password(
@@ -286,9 +331,11 @@ public final class JasyptCli {
 
     private static void writeFile(Path path, String contents, Charset charset) {
         try {
-            Files.write(path, contents.getBytes(charset));
+            AtomicFileWriter.write(path, contents, charset);
+        } catch (CharacterCodingException e) {
+            throw new CliException("unable to write file " + path + " as " + charset.name(), e);
         } catch (IOException e) {
-            throw new CliException("unable to write file " + path, e);
+            throw new CliException("unable to write file " + path + ": " + e.getMessage(), e);
         }
     }
 
@@ -424,6 +471,17 @@ public final class JasyptCli {
                       --old-password <value>    Previous password (literal; legacy option)
                       --old-password-env <name> Environment variable containing previous password
                       --old-algorithm <value>   Previous algorithm for reencrypt
+                      --old-private-key-string <v>          Previous private key string for reencrypt
+                      --old-private-key-location <v>        Previous private key location for reencrypt
+                      --old-private-key-format <DER|PEM>    Previous private key format for reencrypt
+                      --old-asymmetric-hybrid <bool>        Previous asymmetric hybrid mode for reencrypt
+                      --old-gcm-secret-key-string <v>       Previous GCM secret key string for reencrypt
+                      --old-gcm-secret-key-location <v>     Previous GCM secret key location for reencrypt
+                      --old-gcm-secret-key-password <v>     Previous GCM password (literal) for reencrypt
+                      --old-gcm-secret-key-password-env <n> Env var with previous GCM password for reencrypt
+                      --old-gcm-secret-key-salt <v>         Previous GCM salt for reencrypt
+                      --old-gcm-secret-key-algorithm <v>    Previous GCM key algorithm for reencrypt
+                      --old-gcm-legacy-decryption <bool>    Allow legacy pre-6.0 GCM decryption on reencrypt
                       --old-major-version <n>   Previous major version for upgrade (default 5)
                       --config <location>       Spring config location
                       --profile <profile>       Active Spring profile
@@ -432,6 +490,8 @@ public final class JasyptCli {
                       --encrypt-suffix <text>   Encrypted value suffix (default ))
                       --decrypt-prefix <text>   Plaintext value prefix (default DEC()
                       --decrypt-suffix <text>   Plaintext value suffix (default ))
+
+                    Tip: Use --option=value when passing values that begin with '--'.
                     """;
         }
     }

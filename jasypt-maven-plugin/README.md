@@ -58,8 +58,10 @@ the selected file only when its contents change; `decrypt` prints the result and
 variable instead of placing it in the process command line. For `reencrypt`, `--old-password-env NAME` reads the
 previous password from an environment variable. Each environment option conflicts with its corresponding legacy
 literal option (`--password` or `--old-password`); those literal options remain supported for compatibility.
-An explicitly selected `--password-env` value takes precedence over Spring configuration, system properties, and
-other environment variables. The legacy `--password` retains its existing default-property precedence.
+An explicitly selected `--password-env`, `--password`, `--algorithm`, or `--profile` option takes precedence over
+Spring configuration files, system properties, and other environment variables. `--password-env` uses the environment
+value literally, whereas the legacy `--password` option continues resolving Spring placeholders before overriding the
+configured password.
 Environment variables can still be inherited or inspected according to the operating system's process controls. The
 full option list is available by running the CLI with `--help`.
 
@@ -246,8 +248,15 @@ mvn jasypt:reencrypt -Djasypt.plugin.old.password="oldpassword" -Djasypt.encrypt
 - `algorithm` - Old algorithm
 - `private-key-string` - Old private key
 - `private-key-location` - Old private key location
-- `private-key-format` - Old key format
-- And other encryption properties...
+- `private-key-format` - Old key format (`DER` or `PEM`)
+- `asymmetric-hybrid` - Whether old asymmetric values used hybrid encryption
+- `gcm-secret-key-string` - Old Base64 AES-GCM secret key
+- `gcm-secret-key-location` - Old AES-GCM secret key file location
+- `gcm-secret-key-password` - Old password for PBKDF2-derived AES-GCM key
+- `gcm-secret-key-salt` - Old Base64 salt for legacy AES-GCM key derivation
+- `gcm-secret-key-algorithm` - Old PBKDF2 algorithm for AES-GCM key derivation
+- `gcm-legacy-decryption` - Allow legacy pre-6.0 password-based AES-GCM decryption
+- And other PBE encryption properties (`key-obtention-iterations`, `pool-size`, `provider-name`, `provider-class-name`, `salt-generator-classname`, `iv-generator-classname`, `string-output-type`)
 
 Every `ENC(...)` value is decrypted with the old configuration and encrypted again with the new one. `DEC(...)`
 placeholders that are still in the file are encrypted with the new configuration as well. The file is only written if

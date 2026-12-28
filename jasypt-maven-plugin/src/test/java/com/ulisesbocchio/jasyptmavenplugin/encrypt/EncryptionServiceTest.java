@@ -335,4 +335,15 @@ class EncryptionServiceTest {
         assertThat(real.decrypt(encrypted, "ENC(", ")", "DEC(", ")")).isEqualTo(input);
         assertThat(real.getEncryptableProperties()).isNotNull();
     }
+
+    @Test
+    void handlesManyUnclosedPrefixesInLinearTimeWithoutModifyingInput() {
+        String unclosed = "DEC(".repeat(10_000) + "tail";
+        long startNanos = System.nanoTime();
+        String result = encrypt(unclosed);
+        long elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L;
+
+        assertThat(result).isSameAs(unclosed);
+        assertThat(elapsedMs).isLessThan(1_000L);
+    }
 }

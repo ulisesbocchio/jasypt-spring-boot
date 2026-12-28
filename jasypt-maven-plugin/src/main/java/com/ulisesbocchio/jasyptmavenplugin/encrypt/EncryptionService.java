@@ -46,16 +46,64 @@ public class EncryptionService {
     }
 
     /**
-     * Replace every placeholder found by the pattern in the templateText, according to the replacer.
-     *
-     * @param templateText the template
-     * @param pattern      finds the placeholders; the value is the first capturing group
-     * @param targetPrefix property prefix
-     * @param targetSuffix property suffix
-     * @param mutator      the replacement generator
-     * @return the replaced content
+     * Replace every placeholder bounded by {@code sourcePrefix} and the first following {@code sourceSuffix}.
+     * Uses a linear {@code indexOf} scan for non-empty delimiters to avoid quadratic regex backtracking on
+     * inputs with many unclosed prefixes while preserving exact first-closing-suffix semantics.
      */
     private String replaceAll(
+            final String templateText,
+            final String sourcePrefix,
+            final String sourceSuffix,
+            final String targetPrefix,
+            final String targetSuffix,
+            final Function<String, String> mutator
+    ) {
+        if (sourcePrefix.isEmpty() || sourceSuffix.isEmpty()) {
+            return replaceAllWithRegex(templateText, firstSuffixPattern(sourcePrefix, sourceSuffix),
+                    targetPrefix, targetSuffix, mutator);
+        }
+        int start = templateText.indexOf(sourcePrefix);
+        if (start < 0) {
+            return templateText;
+        }
+        int prefixLen = sourcePrefix.length();
+        int suffixLen = sourceSuffix.length();
+        StringBuilder result = null;
+        int cursor = 0;
+        int line = 1;
+        int counted = 0;
+        int previousEnd = 0;
+        while (start >= 0) {
+            int contentStart = start + prefixLen;
+            int end = templateText.indexOf(sourceSuffix, contentStart);
+            if (end < 0) {
+                break;
+            }
+            String matched = templateText.substring(contentStart, end);
+            String replacement = targetPrefix + mutator.apply(matched) + targetSuffix;
+            int matchEnd = end + suffixLen;
+            if (log.isDebugEnabled()) {
+                line += lineBreaks(templateText, counted, start);
+                counted = start;
+                log.debug("Converting {}", describe(templateText, start, previousEnd, line));
+            }
+            previousEnd = matchEnd;
+            if (result == null) {
+                result = new StringBuilder(templateText.length());
+            }
+            result.append(templateText, cursor, start);
+            result.append(replacement);
+            cursor = matchEnd;
+            start = templateText.indexOf(sourcePrefix, cursor);
+        }
+        if (result == null) {
+            return templateText;
+        }
+        result.append(templateText, cursor, templateText.length());
+        return result.toString();
+    }
+
+    private String replaceAllWithRegex(
             final String templateText,
             final Pattern pattern,
             final String targetPrefix,
@@ -63,7 +111,7 @@ public class EncryptionService {
             final Function<String, String> mutator
     ) {
         Matcher matcher = pattern.matcher(templateText);
-        StringBuffer result = new StringBuffer();
+        StringBuilder result = new StringBuilder();
         String replacement;
         int line = 1;
         int counted = 0;
@@ -124,7 +172,7 @@ public class EncryptionService {
      * @param decryptSuffix a {@link java.lang.String} object
      */
     public String decrypt(final String input, String encryptPrefix, String encryptSuffix, String decryptPrefix, String decryptSuffix) {
-        return replaceAll(input, firstSuffixPattern(encryptPrefix, encryptSuffix), decryptPrefix, decryptSuffix, this::decryptValue);
+        return replaceAll(input, encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix, this::decryptValue);
     }
 
     /**
@@ -154,7 +202,7 @@ public class EncryptionService {
      * @param decryptSuffix a {@link java.lang.String} object
      */
     public String encrypt(final String input, String encryptPrefix, String encryptSuffix, String decryptPrefix, String decryptSuffix) {
-        return replaceAll(input, firstSuffixPattern(decryptPrefix, decryptSuffix), encryptPrefix, encryptSuffix,
+        return replaceAll(input, decryptPrefix, decryptSuffix, encryptPrefix, encryptSuffix,
                 this::encryptValue);
     }
 
@@ -194,7 +242,7 @@ public class EncryptionService {
      * @return the input with re-encrypted placeholders.
      */
     public String reencrypt(final String input, final EncryptionService oldService, String encryptPrefix, String encryptSuffix) {
-        return replaceAll(input, firstSuffixPattern(encryptPrefix, encryptSuffix), encryptPrefix, encryptSuffix,
+        return replaceAll(input, encryptPrefix, encryptSuffix, encryptPrefix, encryptSuffix,
                 value -> encryptor.encrypt(oldService.decryptValue(value)));
     }
 

@@ -71,7 +71,8 @@ public class CachingResolver {
         }
 
         CachedValue cachedValue = cache.get(name);
-        if (cachedValue != null && Objects.equals(originalValue, cachedValue.originValue)
+        if (cachedValue != null && cachedValue.generation == generation.get()
+                && Objects.equals(originalValue, cachedValue.originValue)
                 // A value left encrypted is only good for as long as another source overrides the property.
                 && (!cachedValue.undecryptable || resolver.isOverridden(delegate, name))) {
             // If the original property has not changed, it is safe to return the cached result.
@@ -111,7 +112,7 @@ public class CachingResolver {
                 // concurrently: do not publish a potentially incomplete or stale-policy entry to the cache.
                 return resolved;
             }
-            CachedValue newCachedValue = new CachedValue(originStringValue, resolved, undecryptable);
+            CachedValue newCachedValue = new CachedValue(originStringValue, resolved, undecryptable, startGeneration);
             //If the mapping relationship in the cache changes during
             // the calculation process, then ignore it directly.
             if (cachedValue == null) {
@@ -139,6 +140,7 @@ public class CachingResolver {
         private final String originValue;
         private final String resolvedValue;
         private final boolean undecryptable;
+        private final long generation;
     }
 }
 

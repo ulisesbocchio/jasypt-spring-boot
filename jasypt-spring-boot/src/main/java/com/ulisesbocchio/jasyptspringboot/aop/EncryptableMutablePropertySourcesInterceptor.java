@@ -1,5 +1,6 @@
 package com.ulisesbocchio.jasyptspringboot.aop;
 
+import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySource;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySourceConverter;
 import com.ulisesbocchio.jasyptspringboot.configuration.EnvCopy;
 import com.ulisesbocchio.jasyptspringboot.wrapper.EncryptableMutablePropertySourcesWrapper;
@@ -30,8 +31,12 @@ public class EncryptableMutablePropertySourcesInterceptor implements MethodInter
         this.envCopy = envCopy;
     }
 
-    private Object makeEncryptable(Object propertySource) {
-        return propertyConverter.makeEncryptable((PropertySource<?>) propertySource);
+    private Object attach(Object propertySource) {
+        PropertySource<?> source = (PropertySource<?>) propertySource;
+        if (source instanceof EncryptablePropertySource) {
+            EncryptableMutablePropertySourcesWrapper.refreshPropertySource(source);
+        }
+        return propertyConverter.makeEncryptable(source);
     }
 
     /** {@inheritDoc} */
@@ -39,45 +44,56 @@ public class EncryptableMutablePropertySourcesInterceptor implements MethodInter
     public Object invoke(MethodInvocation invocation) throws Throwable {
         String method = invocation.getMethod().getName();
         Object[] arguments = invocation.getArguments();
-        boolean before;
-        Object result;
+        Object lock = envCopy != null ? envCopy : this;
         switch (method) {
             case "addFirst":
-                before = EncryptableMutablePropertySourcesWrapper.isDecryptEmbedded(envCopy);
-                envCopy.addFirst((PropertySource<?>) arguments[0]);
-                result = invocation.getMethod().invoke(invocation.getThis(), makeEncryptable(arguments[0]));
-                refreshIfPolicyChanged(invocation.getThis(), before);
-                return result;
+                synchronized (lock) {
+                    boolean before = EncryptableMutablePropertySourcesWrapper.isDecryptEmbedded(envCopy);
+                    envCopy.addFirst((PropertySource<?>) arguments[0]);
+                    Object result = invocation.getMethod().invoke(invocation.getThis(), attach(arguments[0]));
+                    refreshIfPolicyChanged(invocation.getThis(), before);
+                    return result;
+                }
             case "addLast":
-                before = EncryptableMutablePropertySourcesWrapper.isDecryptEmbedded(envCopy);
-                envCopy.addLast((PropertySource<?>) arguments[0]);
-                result = invocation.getMethod().invoke(invocation.getThis(), makeEncryptable(arguments[0]));
-                refreshIfPolicyChanged(invocation.getThis(), before);
-                return result;
+                synchronized (lock) {
+                    boolean before = EncryptableMutablePropertySourcesWrapper.isDecryptEmbedded(envCopy);
+                    envCopy.addLast((PropertySource<?>) arguments[0]);
+                    Object result = invocation.getMethod().invoke(invocation.getThis(), attach(arguments[0]));
+                    refreshIfPolicyChanged(invocation.getThis(), before);
+                    return result;
+                }
             case "addBefore":
-                before = EncryptableMutablePropertySourcesWrapper.isDecryptEmbedded(envCopy);
-                envCopy.addBefore((String) arguments[0], (PropertySource<?>) arguments[1]);
-                result = invocation.getMethod().invoke(invocation.getThis(), arguments[0], makeEncryptable(arguments[1]));
-                refreshIfPolicyChanged(invocation.getThis(), before);
-                return result;
+                synchronized (lock) {
+                    boolean before = EncryptableMutablePropertySourcesWrapper.isDecryptEmbedded(envCopy);
+                    envCopy.addBefore((String) arguments[0], (PropertySource<?>) arguments[1]);
+                    Object result = invocation.getMethod().invoke(invocation.getThis(), arguments[0], attach(arguments[1]));
+                    refreshIfPolicyChanged(invocation.getThis(), before);
+                    return result;
+                }
             case "addAfter":
-                before = EncryptableMutablePropertySourcesWrapper.isDecryptEmbedded(envCopy);
-                envCopy.addAfter((String) arguments[0], (PropertySource<?>) arguments[1]);
-                result = invocation.getMethod().invoke(invocation.getThis(), arguments[0], makeEncryptable(arguments[1]));
-                refreshIfPolicyChanged(invocation.getThis(), before);
-                return result;
+                synchronized (lock) {
+                    boolean before = EncryptableMutablePropertySourcesWrapper.isDecryptEmbedded(envCopy);
+                    envCopy.addAfter((String) arguments[0], (PropertySource<?>) arguments[1]);
+                    Object result = invocation.getMethod().invoke(invocation.getThis(), arguments[0], attach(arguments[1]));
+                    refreshIfPolicyChanged(invocation.getThis(), before);
+                    return result;
+                }
             case "replace":
-                before = EncryptableMutablePropertySourcesWrapper.isDecryptEmbedded(envCopy);
-                envCopy.replace((String) arguments[0], (PropertySource<?>) arguments[1]);
-                result = invocation.getMethod().invoke(invocation.getThis(), arguments[0], makeEncryptable(arguments[1]));
-                refreshIfPolicyChanged(invocation.getThis(), before);
-                return result;
+                synchronized (lock) {
+                    boolean before = EncryptableMutablePropertySourcesWrapper.isDecryptEmbedded(envCopy);
+                    envCopy.replace((String) arguments[0], (PropertySource<?>) arguments[1]);
+                    Object result = invocation.getMethod().invoke(invocation.getThis(), arguments[0], attach(arguments[1]));
+                    refreshIfPolicyChanged(invocation.getThis(), before);
+                    return result;
+                }
             case "remove":
-                before = EncryptableMutablePropertySourcesWrapper.isDecryptEmbedded(envCopy);
-                envCopy.remove((String) arguments[0]);
-                result = invocation.proceed();
-                refreshIfPolicyChanged(invocation.getThis(), before);
-                return result;
+                synchronized (lock) {
+                    boolean before = EncryptableMutablePropertySourcesWrapper.isDecryptEmbedded(envCopy);
+                    envCopy.remove((String) arguments[0]);
+                    Object result = invocation.proceed();
+                    refreshIfPolicyChanged(invocation.getThis(), before);
+                    return result;
+                }
             default:
                 return invocation.proceed();
         }

@@ -217,6 +217,16 @@ class EmbeddedEncryptedFragmentsTest {
         )));
         assertThat(environment.getProperty("spring.redis.redisson.config")).isEqualTo(rawConfig);
         assertThat(decryptCalls.get()).isEqualTo(1);
+
+        // Removing a wrapped source, changing policy, and reattaching the retained wrapper invalidates its stale cache
+        org.springframework.core.env.PropertySource<?> retained = environment.getPropertySources().remove("app");
+        environment.getPropertySources().replace("flag", new MapPropertySource("flag", Map.of(
+                "jasypt.encryptor.property.decrypt-embedded", "true"
+        )));
+        environment.getPropertySources().addFirst(retained);
+        assertThat(environment.getProperty("spring.redis.redisson.config"))
+                .isEqualTo("singleServerConfig:\n  password: synthetic-redis-pass\n");
+        assertThat(decryptCalls.get()).isEqualTo(2);
     }
 
     @Test

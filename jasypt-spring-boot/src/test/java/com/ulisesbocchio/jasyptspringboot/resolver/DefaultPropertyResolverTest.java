@@ -406,9 +406,11 @@ class DefaultPropertyResolverTest {
         DefaultPropertyResolver resolver = embeddedResolver(env);
         MapPropertySource source = new MapPropertySource("props", Map.of(
                 "override", "configured",
+                "user", "ENC(enc:alice)",
                 "withUnusedDefault", "${override:ENC(corrupted)}",
                 "mixedWithUnusedDefault", "host: ${override:ENC(corrupted)}\npass: ENC(enc:real)",
                 "withSelectedDefault", "${missing:ENC(enc:fallback)}",
+                "withSelectedMixedDefault", "${missing:user=${user},pass=ENC(enc:pw)}",
                 "withSelectedBadDefault", "${missing:ENC(corrupted)}",
                 "circularWithDefault", "${circularWithDefault:ENC(enc:never)}"
         ));
@@ -417,10 +419,17 @@ class DefaultPropertyResolverTest {
         assertThat(env.getProperty("withUnusedDefault")).isEqualTo("configured");
         assertThat(env.getProperty("mixedWithUnusedDefault")).isEqualTo("host: configured\npass: real");
         assertThat(env.getProperty("withSelectedDefault")).isEqualTo("fallback");
+        assertThat(env.getProperty("withSelectedMixedDefault")).isEqualTo("user=alice,pass=pw");
         assertThatThrownBy(() -> env.getProperty("withSelectedBadDefault"))
                 .isInstanceOf(DecryptionException.class);
         assertThat(resolver.resolvePropertyValue("${circularWithDefault:ENC(enc:never)}"))
                 .isEqualTo("${circularWithDefault:ENC(enc:never)}");
+
+        // Whole-value alias pointing to an empty marker fails at the Jasypt boundary.
+        MockEnvironment aliasEnv = new MockEnvironment().withProperty("emptyAlias", "ENC()");
+        assertThatThrownBy(() -> embeddedResolver(aliasEnv).resolvePropertyValue("${emptyAlias}"))
+                .isInstanceOf(DecryptionException.class)
+                .hasMessageContaining("empty encrypted fragment");
     }
 
     @Test

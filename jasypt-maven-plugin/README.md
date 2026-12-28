@@ -377,6 +377,7 @@ both the plugin and the application read them.
 Version 6.0.0 does not echo input values in the plugin's conversion logs. DEBUG messages identify a
 simple property key and line number when available, otherwise only the line. `encrypt-value` prints its encrypted result
 without echoing the input. `decrypt` and `decrypt-value` intentionally print plaintext as their result; protect that output.
+The `load` goal escapes control characters in logged property names; decryption errors do not include ciphertext.
 
 This is a contract for the plugin's own messages, not a guarantee that Maven, other plugins, the shell or process listings
 hide command-line properties. Verbose Maven diagnostics can expose arguments supplied with `-D`, including credentials.
@@ -387,7 +388,7 @@ non-colliding custom delimiters or the Base64 plaintext marker as documented abo
 
 ## Troubleshooting
 
-### `Error Decrypting: could not decrypt '...'`
+### `Error Decrypting: could not decrypt value. Check ...`
 The value was encrypted with different settings than the ones the goal is running with. Check the password first, then
 `jasypt.encryptor.algorithm`, `iv-generator-classname`, `key-obtention-iterations` and the other `jasypt.encryptor.*`
 settings, including the ones in your `application.properties` and in the active profile. `decrypt` tries every

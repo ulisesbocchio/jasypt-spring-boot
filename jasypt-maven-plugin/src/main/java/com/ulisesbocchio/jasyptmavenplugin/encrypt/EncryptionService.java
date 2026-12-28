@@ -24,7 +24,6 @@ import static java.util.regex.Pattern.DOTALL;
  */
 @Slf4j
 public class EncryptionService {
-    private static final int MAX_VALUE_LENGTH_IN_MESSAGES = 40;
     private static final Pattern LOGGABLE_KEY = Pattern.compile("[A-Za-z0-9_.-]+");
 
     private final StringEncryptor encryptor;
@@ -139,13 +138,9 @@ public class EncryptionService {
         try {
             return encryptor.decrypt(value);
         } catch (EncryptionOperationNotPossibleException e) {
-            throw new IllegalStateException("could not decrypt '" + abbreviate(value) + "'. Check that the password, the algorithm"
+            throw new IllegalStateException("could not decrypt value. Check that the password, the algorithm"
                     + " and the other jasypt.encryptor.* settings are the ones the value was encrypted with", e);
         }
-    }
-
-    private static String abbreviate(final String value) {
-        return value.length() <= MAX_VALUE_LENGTH_IN_MESSAGES ? value : value.substring(0, MAX_VALUE_LENGTH_IN_MESSAGES) + "...";
     }
 
     /**

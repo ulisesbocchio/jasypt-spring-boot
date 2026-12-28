@@ -23,7 +23,7 @@ public class DecryptValueMojo extends AbstractValueJasyptMojo {
         try {
             String actualValue = value.startsWith(encryptPrefix) && value.endsWith(encryptSuffix)
                     ? value.substring(encryptPrefix.length(), value.length() - encryptSuffix.length()) : value;
-            log.info("Decrypting value " + actualValue);
+            log.info("Decrypting value");
             String decryptedValue = service.decryptValue(actualValue);
             log.info("\n" + decryptedValue);
         } catch (Exception e) {

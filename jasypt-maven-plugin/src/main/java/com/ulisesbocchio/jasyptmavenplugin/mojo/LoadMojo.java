@@ -46,7 +46,7 @@ public class LoadMojo extends AbstractFileJasyptMojo {
             LOGGER.info("  No properties found");
         } else {
             for (String key : properties.stringPropertyNames()) {
-                LOGGER.info("  Loaded '" + key + "' property");
+                LOGGER.info("  Loaded '{}' property", escapeKey(key));
             }
         }
 
@@ -58,5 +58,34 @@ public class LoadMojo extends AbstractFileJasyptMojo {
                 projectProperties.put(key, properties.get(key));
             }
         }
+    }
+
+    private static String escapeKey(String key) {
+        StringBuilder escaped = new StringBuilder(key.length());
+        for (int i = 0; i < key.length();) {
+            int c = key.codePointAt(i);
+            i += Character.charCount(c);
+            switch (c) {
+                case '\\': escaped.append("\\\\"); break;
+                case '\'': escaped.append("\\'"); break;
+                case '\n': escaped.append("\\n"); break;
+                case '\r': escaped.append("\\r"); break;
+                case '\t': escaped.append("\\t"); break;
+                default:
+                    int type = Character.getType(c);
+                    if (Character.isISOControl(c) || type == Character.FORMAT
+                            || type == Character.LINE_SEPARATOR || type == Character.PARAGRAPH_SEPARATOR) {
+                        for (char unit : Character.toChars(c)) {
+                            escaped.append("\\u");
+                            for (int shift = 12; shift >= 0; shift -= 4) {
+                                escaped.append(Character.forDigit((unit >> shift) & 0xf, 16));
+                            }
+                        }
+                    } else {
+                        escaped.appendCodePoint(c);
+                    }
+            }
+        }
+        return escaped.toString();
     }
 }

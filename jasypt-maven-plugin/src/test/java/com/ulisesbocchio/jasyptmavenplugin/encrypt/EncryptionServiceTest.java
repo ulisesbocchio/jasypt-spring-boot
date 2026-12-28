@@ -2,6 +2,7 @@ package com.ulisesbocchio.jasyptmavenplugin.encrypt;
 
 import com.ulisesbocchio.jasyptmavenplugin.TestEncryptors;
 import org.jasypt.encryption.StringEncryptor;
+import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -262,24 +263,46 @@ class EncryptionServiceTest {
     }
 
     @Test
-    void decryptFailureSaysWhichValueAndWhatToCheck() {
+    void decryptFailureDoesNotExposeCiphertextAndSaysWhatToCheck() {
         String foreign = TestEncryptors.reversible("other").encrypt("v");
 
         assertThatThrownBy(() -> decrypt("a=ENC(" + foreign + ")\n"))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining(foreign)
+                .hasMessageNotContaining(foreign)
                 .hasMessageContaining("jasypt.encryptor.*")
                 .hasCauseInstanceOf(org.jasypt.exceptions.EncryptionOperationNotPossibleException.class);
         assertThatThrownBy(() -> service.decryptValue(foreign)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
-    void decryptFailureMessageAbbreviatesLongValues() {
+    void decryptFailureMessageOmitsLongValuesCompletely() {
         String foreign = TestEncryptors.reversible("other").encrypt("a rather long value that makes a long ciphertext");
 
         assertThatThrownBy(() -> service.decryptValue(foreign))
-                .hasMessageContaining(foreign.substring(0, 40) + "...")
-                .hasMessageNotContaining(foreign);
+                .hasMessageNotContaining(foreign.substring(0, 40))
+                .hasMessageContaining("jasypt.encryptor.*");
+    }
+
+    @Test
+    void decryptFailureDoesNotIncludeControlCharactersFromInput() {
+        StringEncryptor rejecting = new StringEncryptor() {
+            public String encrypt(String value) {
+                return value;
+            }
+
+            public String decrypt(String value) {
+                throw new EncryptionOperationNotPossibleException();
+            }
+        };
+        String input = "synthetic-ciphertext\ninjected\u001b[31m";
+
+        assertThatThrownBy(() -> new EncryptionService(rejecting).decryptValue(input))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageNotContaining("synthetic-ciphertext")
+                .hasMessageNotContaining("\n")
+                .hasMessageNotContaining("\u001b")
+                .hasMessageContaining("jasypt.encryptor.*")
+                .hasCauseInstanceOf(EncryptionOperationNotPossibleException.class);
     }
 
     @Test

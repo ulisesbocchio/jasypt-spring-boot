@@ -165,19 +165,22 @@ class SecretsNotLoggedTest extends MojoTestSupport {
 
     @Test
     void decryptValuePrintsTheValueButDoesNotLogItAtDebug() throws Exception {
-        String log = execute(set(new DecryptValueMojo(), "value", encryptor.encrypt(SECRET)));
+        String ciphertext = encryptor.encrypt(SECRET);
+        String log = execute(set(new DecryptValueMojo(), "value", ciphertext));
 
         assertThat(log.trim()).endsWith(SECRET);
+        assertThat(log).doesNotContain(ciphertext);
         assertThat(debugRecords(log)).noneMatch(record -> record.contains(SECRET));
     }
 
     @Test
-    void aValueThatCannotBeDecryptedIsNamedByItsEncryptedForm() throws Exception {
+    void aValueThatCannotBeDecryptedIsNotNamedByItsEncryptedForm() throws Exception {
         String encryptedWithAnotherPassword = TestEncryptors.rejectedBy(encryptor, TestEncryptors.withPassword(OLD_PASSWORD), SECRET);
         Path file = file("application.properties", "password=ENC(" + encryptedWithAnotherPassword + ")\n");
 
         assertThatThrownBy(() -> execute(set(new DecryptMojo(), "path", location(file))))
-                .hasMessageContaining(encryptedWithAnotherPassword.substring(0, 20))
+                .hasMessageContaining("jasypt.encryptor.*")
+                .hasMessageNotContaining(encryptedWithAnotherPassword.substring(0, 20))
                 .hasMessageNotContaining(SECRET);
     }
 }

@@ -29,7 +29,11 @@ public class JasyptExtension {
     private final Property<String> oldPrivateKeyString;
     private final Property<String> oldPrivateKeyLocation;
     private final Property<String> oldPrivateKeyFormat;
+    private final Property<String> oldAsymmetricAlgorithm;
     private final Property<Boolean> oldAsymmetricHybrid;
+    private final Property<Boolean> oldAsymmetricStrictHybrid;
+    private final Property<Boolean> oldAsymmetricHybridAuthenticated;
+    private final Property<Integer> oldAsymmetricMinKeyBits;
     private final Property<String> oldGcmSecretKeyString;
     private final Property<String> oldGcmSecretKeyLocation;
     private final Property<String> oldGcmSecretKeyPassword;
@@ -59,7 +63,11 @@ public class JasyptExtension {
         oldPrivateKeyString = objects.property(String.class);
         oldPrivateKeyLocation = objects.property(String.class);
         oldPrivateKeyFormat = objects.property(String.class);
+        oldAsymmetricAlgorithm = objects.property(String.class);
         oldAsymmetricHybrid = objects.property(Boolean.class);
+        oldAsymmetricStrictHybrid = objects.property(Boolean.class);
+        oldAsymmetricHybridAuthenticated = objects.property(Boolean.class);
+        oldAsymmetricMinKeyBits = objects.property(Integer.class);
         oldGcmSecretKeyString = objects.property(String.class);
         oldGcmSecretKeyLocation = objects.property(String.class);
         oldGcmSecretKeyPassword = objects.property(String.class);
@@ -161,6 +169,22 @@ public class JasyptExtension {
 
     public Property<Boolean> getOldAsymmetricHybrid() {
         return oldAsymmetricHybrid;
+    }
+
+    public Property<String> getOldAsymmetricAlgorithm() {
+        return oldAsymmetricAlgorithm;
+    }
+
+    public Property<Boolean> getOldAsymmetricStrictHybrid() {
+        return oldAsymmetricStrictHybrid;
+    }
+
+    public Property<Boolean> getOldAsymmetricHybridAuthenticated() {
+        return oldAsymmetricHybridAuthenticated;
+    }
+
+    public Property<Integer> getOldAsymmetricMinKeyBits() {
+        return oldAsymmetricMinKeyBits;
     }
 
     public Property<String> getOldGcmSecretKeyString() {

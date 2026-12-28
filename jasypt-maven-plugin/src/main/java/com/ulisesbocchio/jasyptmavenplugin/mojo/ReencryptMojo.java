@@ -18,7 +18,11 @@ public class ReencryptMojo extends AbstractReencryptMojo {
     @Parameter(property = "jasypt.plugin.old.private-key-string") private String oldPrivateKeyString;
     @Parameter(property = "jasypt.plugin.old.private-key-location") private String oldPrivateKeyLocation;
     @Parameter(property = "jasypt.plugin.old.private-key-format") private AsymmetricCryptography.KeyFormat oldPrivateKeyFormat;
+    @Parameter(property = "jasypt.plugin.old.asymmetric-algorithm") private String oldAsymmetricAlgorithm;
     @Parameter(property = "jasypt.plugin.old.asymmetric-hybrid") private Boolean oldAsymmetricHybrid;
+    @Parameter(property = "jasypt.plugin.old.asymmetric-strict-hybrid") private Boolean oldAsymmetricStrictHybrid;
+    @Parameter(property = "jasypt.plugin.old.asymmetric-hybrid-authenticated") private Boolean oldAsymmetricHybridAuthenticated;
+    @Parameter(property = "jasypt.plugin.old.asymmetric-min-key-bits") private Integer oldAsymmetricMinKeyBits;
     @Parameter(property = "jasypt.plugin.old.gcm-secret-key-string") private String oldGcmSecretKeyString;
     @Parameter(property = "jasypt.plugin.old.gcm-secret-key-location") private String oldGcmSecretKeyLocation;
     @Parameter(property = "jasypt.plugin.old.gcm-secret-key-password") private String oldGcmSecretKeyPassword;
@@ -41,7 +45,11 @@ public class ReencryptMojo extends AbstractReencryptMojo {
         setIfNotNull(properties::setPrivateKeyString, oldPrivateKeyString);
         setIfNotNull(properties::setPrivateKeyLocation, oldPrivateKeyLocation);
         setIfNotNull(properties::setPrivateKeyFormat, oldPrivateKeyFormat);
+        setIfNotNull(properties::setAsymmetricAlgorithm, oldAsymmetricAlgorithm);
         setIfNotNull(properties::setAsymmetricHybrid, oldAsymmetricHybrid);
+        setIfNotNull(properties::setAsymmetricStrictHybrid, oldAsymmetricStrictHybrid);
+        setIfNotNull(properties::setAsymmetricHybridAuthenticated, oldAsymmetricHybridAuthenticated);
+        setIfNotNull(properties::setAsymmetricMinKeyBits, oldAsymmetricMinKeyBits);
         setIfNotNull(properties::setGcmSecretKeyString, oldGcmSecretKeyString);
         setIfNotNull(properties::setGcmSecretKeyLocation, oldGcmSecretKeyLocation);
         setIfNotNull(properties::setGcmSecretKeyPassword, oldGcmSecretKeyPassword);

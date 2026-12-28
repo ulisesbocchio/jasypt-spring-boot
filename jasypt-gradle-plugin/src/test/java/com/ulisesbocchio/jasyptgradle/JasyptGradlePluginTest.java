@@ -183,6 +183,52 @@ class JasyptGradlePluginTest {
     }
 
     @Test
+    void upgradesVersion6RawRsaToHardenedOaepHybrid() throws Exception {
+        java.security.KeyPairGenerator generator = java.security.KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        java.security.KeyPair keyPair = generator.generateKeyPair();
+        String pubB64 = java.util.Base64.getEncoder().encodeToString(keyPair.getPublic().getEncoded());
+        String privB64 = java.util.Base64.getEncoder().encodeToString(keyPair.getPrivate().getEncoded());
+
+        com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricConfig v6 =
+                new com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricConfig();
+        v6.setPublicKey(pubB64);
+        v6.setPrivateKey(privB64);
+        String v6Ciphertext = new com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricStringEncryptor(v6)
+                .encrypt("gradle-rsa-secret");
+
+        Path configFile = projectDir.resolve("hardened.properties");
+        Files.writeString(configFile,
+                "jasypt.encryptor.public-key-string=" + pubB64 + "\n"
+                        + "jasypt.encryptor.private-key-string=" + privB64 + "\n"
+                        + "jasypt.encryptor.asymmetric-algorithm=RSA/ECB/OAEPWithSHA-256AndMGF1Padding\n"
+                        + "jasypt.encryptor.asymmetric-hybrid=true\n"
+                        + "jasypt.encryptor.asymmetric-strict-hybrid=true\n"
+                        + "jasypt.encryptor.asymmetric-hybrid-authenticated=true\n"
+                        + "jasypt.encryptor.asymmetric-min-key-bits=2048\n");
+        Files.writeString(file(), "secret=ENC(" + v6Ciphertext + ")\n");
+        Files.writeString(projectDir.resolve("build.gradle"), """
+                plugins {
+                    id 'com.github.ulisesbocchio.jasypt'
+                }
+                jasypt {
+                    config = '%s'
+                    oldMajorVersion = 6
+                    oldAsymmetricAlgorithm = 'RSA'
+                    oldAsymmetricHybrid = false
+                    oldAsymmetricStrictHybrid = false
+                    oldAsymmetricMinKeyBits = 2048
+                }
+                """.formatted(configFile.toUri().toString()));
+
+        runner().withArguments("jasyptUpgrade").build();
+
+        assertThat(Files.readString(file())).doesNotContain(v6Ciphertext).startsWith("secret=ENC(");
+        assertThat(runner().withArguments("jasyptDecrypt").build().getOutput())
+                .contains("secret=DEC(gradle-rsa-secret)");
+    }
+
+    @Test
     void resolvesPublishedPluginMarkerFromMavenCentral() throws Exception {
         Files.writeString(projectDir.resolve("settings.gradle"), """
                 pluginManagement {

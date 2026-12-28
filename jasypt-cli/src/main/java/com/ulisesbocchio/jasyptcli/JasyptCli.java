@@ -2,6 +2,7 @@ package com.ulisesbocchio.jasyptcli;
 
 import com.ulisesbocchio.jasyptmavenplugin.encrypt.AtomicFileWriter;
 import com.ulisesbocchio.jasyptmavenplugin.encrypt.EncryptionService;
+import com.ulisesbocchio.jasyptmavenplugin.encrypt.UpgradePresets;
 import com.ulisesbocchio.jasyptmavenplugin.mojo.Application;
 import com.ulisesbocchio.jasyptmavenplugin.mojo.PluginApplicationBuilder;
 import com.ulisesbocchio.jasyptspringboot.configuration.StringEncryptorBuilder;
@@ -10,7 +11,6 @@ import com.ulisesbocchio.jasyptspringboot.util.AsymmetricCryptography;
 import org.jasypt.encryption.StringEncryptor;
 import org.springframework.boot.Banner;
 import org.springframework.boot.WebApplicationType;
-import org.springframework.beans.BeanUtils;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.env.ConfigurableEnvironment;
 
@@ -223,7 +223,11 @@ public final class JasyptCli {
                 throw new CliException("--old-private-key-format must be DER or PEM", e);
             }
         }
+        setIfPresent(properties::setAsymmetricAlgorithm, arguments.get("old-asymmetric-algorithm", null));
         setBooleanIfPresent(properties::setAsymmetricHybrid, arguments, "old-asymmetric-hybrid");
+        setBooleanIfPresent(properties::setAsymmetricStrictHybrid, arguments, "old-asymmetric-strict-hybrid");
+        setBooleanIfPresent(properties::setAsymmetricHybridAuthenticated, arguments, "old-asymmetric-hybrid-authenticated");
+        setIntIfPresent(properties::setAsymmetricMinKeyBits, arguments, "old-asymmetric-min-key-bits");
         setIfPresent(properties::setGcmSecretKeyString, arguments.get("old-gcm-secret-key-string", null));
         setIfPresent(properties::setGcmSecretKeyLocation, arguments.get("old-gcm-secret-key-location", null));
         setIfPresent(properties::setGcmSecretKeyPassword, oldGcmPassword);
@@ -255,6 +259,18 @@ public final class JasyptCli {
         }
     }
 
+    private static void setIntIfPresent(java.util.function.IntConsumer setter, Arguments arguments, String name) {
+        String value = arguments.get(name, null);
+        if (value == null) {
+            return;
+        }
+        try {
+            setter.accept(Integer.parseInt(value.trim()));
+        } catch (NumberFormatException e) {
+            throw new CliException("--" + name + " must be an integer", e);
+        }
+    }
+
     private static String password(
             Arguments arguments,
             String passwordOption,
@@ -283,27 +299,14 @@ public final class JasyptCli {
         try {
             majorVersion = Integer.parseInt(arguments.get("old-major-version", "5"));
         } catch (NumberFormatException e) {
-            throw new CliException("--old-major-version must be 2, 3, 4, or 5", e);
+            throw new CliException("--old-major-version must be 2, 3, 4, 5, or 6", e);
         }
-        JasyptEncryptorConfigurationProperties properties = new JasyptEncryptorConfigurationProperties();
         ConfigurableEnvironment environment = (ConfigurableEnvironment) context.getEnvironment();
-        if (majorVersion == 2) {
-            setIfPresent(properties::setPassword, environment.getProperty("jasypt.encryptor.password"));
-            properties.setAlgorithm("PBEWithMD5AndDES");
-            properties.setKeyObtentionIterations("1000");
-            properties.setPoolSize("1");
-            properties.setProviderName(null);
-            properties.setProviderClassName(null);
-            properties.setSaltGeneratorClassname("org.jasypt.salt.RandomSaltGenerator");
-            properties.setIvGeneratorClassname("org.jasypt.iv.NoIvGenerator");
-            properties.setStringOutputType("base64");
-        } else if (majorVersion == 3 || majorVersion == 4 || majorVersion == 5) {
-            JasyptEncryptorConfigurationProperties current =
-                    JasyptEncryptorConfigurationProperties.bindConfigProps(environment);
-            BeanUtils.copyProperties(current, properties);
-            properties.applyDefaultsBeforeVersion6();
-        } else {
-            throw new CliException("--old-major-version must be 2, 3, 4, or 5");
+        JasyptEncryptorConfigurationProperties properties;
+        try {
+            properties = UpgradePresets.forMajorVersion(majorVersion, environment);
+        } catch (IllegalArgumentException e) {
+            throw new CliException("--old-major-version must be 2, 3, 4, 5, or 6", e);
         }
         return new EncryptionService(new StringEncryptorBuilder(properties, "jasypt.cli.old").build());
     }
@@ -474,7 +477,11 @@ public final class JasyptCli {
                       --old-private-key-string <v>          Previous private key string for reencrypt
                       --old-private-key-location <v>        Previous private key location for reencrypt
                       --old-private-key-format <DER|PEM>    Previous private key format for reencrypt
+                      --old-asymmetric-algorithm <v>        Previous asymmetric cipher transformation for reencrypt
                       --old-asymmetric-hybrid <bool>        Previous asymmetric hybrid mode for reencrypt
+                      --old-asymmetric-strict-hybrid <bool> Previous asymmetric strict-hybrid mode for reencrypt
+                      --old-asymmetric-hybrid-authenticated <bool> Previous asymmetric v2 hybrid mode for reencrypt
+                      --old-asymmetric-min-key-bits <n>     Previous asymmetric min RSA key bits for reencrypt
                       --old-gcm-secret-key-string <v>       Previous GCM secret key string for reencrypt
                       --old-gcm-secret-key-location <v>     Previous GCM secret key location for reencrypt
                       --old-gcm-secret-key-password <v>     Previous GCM password (literal) for reencrypt

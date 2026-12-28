@@ -70,7 +70,8 @@ password and settings match the existing ciphertext and the receiving applicatio
 passwords for different values. For rotation, back up the file and use `jasyptReencrypt` with the effective old
 encryptor settings, then verify the result with the receiving application. In addition to `oldPassword` and
 `oldAlgorithm`, starting in `6.1.4` the extension also exposes `oldPasswordEnv`, old asymmetric settings
-(`oldPrivateKeyString`, `oldPrivateKeyLocation`, `oldPrivateKeyFormat`, `oldAsymmetricHybrid`), and old AES-GCM
+(`oldPrivateKeyString`, `oldPrivateKeyLocation`, `oldPrivateKeyFormat`, `oldAsymmetricAlgorithm`, `oldAsymmetricHybrid`,
+`oldAsymmetricStrictHybrid`, `oldAsymmetricHybridAuthenticated`, `oldAsymmetricMinKeyBits`), and old AES-GCM
 settings (`oldGcmSecretKeyString`, `oldGcmSecretKeyLocation`, `oldGcmSecretKeyPassword`, `oldGcmSecretKeyPasswordEnv`,
 `oldGcmSecretKeySalt`, `oldGcmSecretKeyAlgorithm`, `oldGcmLegacyDecryption`). For other PBE-only old settings such as a
 nondefault old key-obtention iteration count, use the standalone CLI's `reencrypt` command with

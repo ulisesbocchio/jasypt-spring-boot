@@ -1,0 +1,182 @@
+package com.ulisesbocchio.jasyptspringboot.configuration;
+
+import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySource;
+import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySourceConverter;
+import com.ulisesbocchio.jasyptspringboot.InterceptionMode;
+import com.ulisesbocchio.jasyptspringboot.environment.StandardEncryptableEnvironment;
+import org.junit.jupiter.api.Test;
+import org.springframework.aop.support.AopUtils;
+import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.PropertySource;
+import org.springframework.core.env.StandardEnvironment;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class EarlyPropertySourceExclusionsTest {
+
+    @Test
+    void respectsIndexedExclusionsAndSourcePrecedenceBeforeAndAfterConversion() {
+        StandardEnvironment environment = new StandardEnvironment();
+        ExcludedSource excluded = new ExcludedSource("excluded", Map.of("value", "ENC(not-ciphertext)"));
+        IncludedSource included = new IncludedSource("included", Map.of("value", "lower"));
+        environment.getPropertySources().addFirst(included);
+        environment.getPropertySources().addFirst(excluded);
+        environment.getPropertySources().addFirst(new MapPropertySource("settings", Map.of(
+                "jasypt.encryptor.early", true,
+                "jasypt.encryptor.skip-property-sources[0]", ExcludedSource.class.getName())));
+        ConfigurationPropertySources.attach(environment);
+        PropertySource<?> configuration = environment.getPropertySources().get("configurationProperties");
+
+        new EarlyEncryptablePropertySourcesEnvironmentPostProcessor().postProcessEnvironment(environment, null);
+
+        assertThat(environment.getPropertySources().get("excluded")).isSameAs(excluded);
+        assertThat(environment.getPropertySources().get("included")).isInstanceOf(EncryptablePropertySource.class);
+        assertThat(environment.getPropertySources().get("configurationProperties")).isSameAs(configuration);
+        assertThat(environment.getProperty("value")).isEqualTo("ENC(not-ciphertext)");
+
+        converter(List.of(EncryptablePropertySourceConverter.getPropertiesClass(ExcludedSource.class.getName())))
+                .convertPropertySources(environment.getPropertySources());
+        assertThat(environment.getPropertySources().get("excluded")).isSameAs(excluded);
+        assertThat(environment.getProperty("value")).isEqualTo("ENC(not-ciphertext)");
+    }
+
+    @Test
+    void keepsBuilderExclusionsInAnAlreadyEncryptableEnvironment() {
+        StandardEncryptableEnvironment environment = StandardEncryptableEnvironment.builder()
+                .skipPropertySourceClasses(List.of(
+                        EncryptablePropertySourceConverter.getPropertiesClass(ExcludedSource.class.getName())))
+                .build();
+        ExcludedSource excluded = new ExcludedSource("excluded", Map.of("value", "ENC(not-ciphertext)"));
+        environment.getPropertySources().addFirst(excluded);
+        environment.getPropertySources().addFirst(new MapPropertySource("settings",
+                Map.of("jasypt.encryptor.early", true)));
+
+        new EarlyEncryptablePropertySourcesEnvironmentPostProcessor().postProcessEnvironment(environment, null);
+
+        assertThat(environment.getPropertySources().get("excluded")).isSameAs(excluded);
+        assertThat(environment.getProperty("value")).isEqualTo("ENC(not-ciphertext)");
+    }
+
+    @Test
+    void higherPrecedenceCommaSeparatedExclusionsWin() {
+        StandardEnvironment environment = new StandardEnvironment();
+        ExcludedSource excluded = new ExcludedSource("excluded", Map.of());
+        IncludedSource included = new IncludedSource("included", Map.of());
+        environment.getPropertySources().addFirst(included);
+        environment.getPropertySources().addFirst(excluded);
+        environment.getPropertySources().addFirst(new MapPropertySource("lower-settings", Map.of(
+                "jasypt.encryptor.skip-property-sources", IncludedSource.class.getName())));
+        environment.getPropertySources().addFirst(new MapPropertySource("higher-settings", Map.of(
+                "jasypt.encryptor.early", true,
+                "jasypt.encryptor.skip-property-sources",
+                ExcludedSource.class.getName() + ",org.springframework.core.env.PropertySource$StubPropertySource")));
+
+        new EarlyEncryptablePropertySourcesEnvironmentPostProcessor().postProcessEnvironment(environment, null);
+
+        assertThat(environment.getPropertySources().get("excluded")).isSameAs(excluded);
+        assertThat(environment.getPropertySources().get("included")).isInstanceOf(EncryptablePropertySource.class);
+    }
+
+    @Test
+    void respectsProxyPropertySourcesModeDuringEarlyWrapping() {
+        StandardEnvironment environment = new StandardEnvironment();
+        ExcludedSource excluded = new ExcludedSource("excluded", Map.of("value", "ENC(not-ciphertext)"));
+        IncludedSource included = new IncludedSource("included", Map.of("value", "plain"));
+        environment.getPropertySources().addFirst(included);
+        environment.getPropertySources().addFirst(excluded);
+        environment.getPropertySources().addFirst(new MapPropertySource("settings", Map.of(
+                "jasypt.encryptor.early", true,
+                "jasypt.encryptor.proxy-property-sources", true,
+                "jasypt.encryptor.skip-property-sources", ExcludedSource.class.getName())));
+
+        new EarlyEncryptablePropertySourcesEnvironmentPostProcessor().postProcessEnvironment(environment, null);
+
+        assertThat(environment.getPropertySources().get("excluded")).isSameAs(excluded);
+        PropertySource<?> converted = environment.getPropertySources().get("included");
+        assertThat(converted).isInstanceOf(EncryptablePropertySource.class);
+        assertThat(AopUtils.isAopProxy(converted)).isTrue();
+    }
+
+    @Test
+    void doesNotUnwrapPreexistingEncryptableSourcesForLateExclusions() {
+        StandardEnvironment environment = new StandardEnvironment();
+        PropertySource<?> wrapped = converter(List.of()).makeEncryptable(
+                new ExcludedSource("already-wrapped", Map.of("value", "plain")));
+        environment.getPropertySources().addFirst(wrapped);
+        environment.getPropertySources().addFirst(new MapPropertySource("settings", Map.of(
+                "jasypt.encryptor.early", true,
+                "jasypt.encryptor.skip-property-sources", ExcludedSource.class.getName())));
+
+        new EarlyEncryptablePropertySourcesEnvironmentPostProcessor().postProcessEnvironment(environment, null);
+
+        assertThat(environment.getPropertySources().get("already-wrapped")).isSameAs(wrapped);
+    }
+
+    @Test
+    void bindsFromOriginalSourcesWithoutInvokingExistingResolvers() {
+        StandardEnvironment environment = new StandardEnvironment();
+        ExcludedSource excluded = new ExcludedSource("excluded", Map.of("value", "ENC(not-ciphertext)"));
+        PropertySource<?> settings = new EncryptablePropertySourceConverter(InterceptionMode.WRAPPER, List.of(),
+                value -> { throw new AssertionError("resolver must not be initialized"); }, (source, name) -> true)
+                .makeEncryptable(new MapPropertySource("wrapped-settings", Map.of(
+                        "jasypt.encryptor.skip-property-sources", ExcludedSource.class.getName())));
+        environment.getPropertySources().addFirst(excluded);
+        environment.getPropertySources().addFirst(settings);
+        environment.getPropertySources().addFirst(new MapPropertySource("early", Map.of("jasypt.encryptor.early", true)));
+
+        new EarlyEncryptablePropertySourcesEnvironmentPostProcessor().postProcessEnvironment(environment, null);
+
+        assertThat(environment.getPropertySources().get("excluded")).isSameAs(excluded);
+        assertThat(environment.getPropertySources().get("wrapped-settings")).isSameAs(settings);
+    }
+
+    @Test
+    void doesNotRemoveAnEarlyWrapperWhenAnExclusionArrivesLater() {
+        StandardEnvironment environment = new StandardEnvironment();
+        environment.getPropertySources().addFirst(new ExcludedSource("remote", Map.of("value", "plain")));
+        environment.getPropertySources().addFirst(new MapPropertySource("early", Map.of("jasypt.encryptor.early", true)));
+        new EarlyEncryptablePropertySourcesEnvironmentPostProcessor().postProcessEnvironment(environment, null);
+        PropertySource<?> earlyWrapper = environment.getPropertySources().get("remote");
+
+        converter(List.of(EncryptablePropertySourceConverter.getPropertiesClass(ExcludedSource.class.getName())))
+                .convertPropertySources(environment.getPropertySources());
+
+        assertThat(earlyWrapper).isInstanceOf(EncryptablePropertySource.class);
+        assertThat(environment.getPropertySources().get("remote")).isSameAs(earlyWrapper);
+    }
+
+    @Test
+    void rejectsInvalidExclusionClasses() {
+        StandardEnvironment environment = new StandardEnvironment();
+        environment.getPropertySources().addFirst(new MapPropertySource("settings", Map.of(
+                "jasypt.encryptor.early", true,
+                "jasypt.encryptor.skip-property-sources", "java.lang.String")));
+
+        assertThatThrownBy(() -> new EarlyEncryptablePropertySourcesEnvironmentPostProcessor()
+                .postProcessEnvironment(environment, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("java.lang.String");
+    }
+
+    private static EncryptablePropertySourceConverter converter(List<Class<PropertySource<?>>> exclusions) {
+        return new EncryptablePropertySourceConverter(InterceptionMode.WRAPPER, exclusions,
+                value -> value, (source, name) -> true);
+    }
+
+    private static class ExcludedSource extends MapPropertySource {
+        ExcludedSource(String name, Map<String, Object> source) {
+            super(name, source);
+        }
+    }
+
+    private static class IncludedSource extends MapPropertySource {
+        IncludedSource(String name, Map<String, Object> source) {
+            super(name, source);
+        }
+    }
+}

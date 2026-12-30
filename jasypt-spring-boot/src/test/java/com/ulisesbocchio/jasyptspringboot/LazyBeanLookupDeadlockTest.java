@@ -5,7 +5,7 @@ import com.ulisesbocchio.jasyptspringboot.detector.DefaultPropertyDetector;
 import com.ulisesbocchio.jasyptspringboot.encryptor.DefaultLazyEncryptor;
 import com.ulisesbocchio.jasyptspringboot.filter.DefaultLazyPropertyFilter;
 import com.ulisesbocchio.jasyptspringboot.resolver.DefaultLazyPropertyResolver;
-import org.jasypt.encryption.StringEncryptor;
+import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;

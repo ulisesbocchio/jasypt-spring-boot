@@ -8,6 +8,13 @@ public class EncryptionException extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
     /**
+     * Creates an exception with no detail message.
+     */
+    public EncryptionException() {
+        super();
+    }
+
+    /**
      * Creates an exception with the given detail message.
      *
      * @param message detail message

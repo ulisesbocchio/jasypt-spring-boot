@@ -2,7 +2,7 @@
 
 # jasypt-spring-boot
 
-**Zero-boilerplate property encryption for Spring Boot 4 — authenticated AES-256-GCM, RSA hybrid, and PBE, with a standalone CLI, Maven plugin, and Gradle plugin.**
+**Zero-boilerplate property encryption for Spring Boot 4 — authenticated AES-256-GCM, RSA hybrid, and Jasypt-compatible PBE with zero `org.jasypt` runtime dependency, plus a standalone CLI, Maven plugin, and Gradle plugin.**
 
 [![Java CI](https://github.com/ulisesbocchio/jasypt-spring-boot/actions/workflows/maven.yml/badge.svg)](https://github.com/ulisesbocchio/jasypt-spring-boot/actions/workflows/maven.yml)
 [![Maven Central](https://img.shields.io/maven-central/v/com.github.ulisesbocchio/jasypt-spring-boot-starter?style=flat-square&label=Maven%20Central)](https://central.sonatype.com/artifact/com.github.ulisesbocchio/jasypt-spring-boot-starter)
@@ -44,7 +44,7 @@ Complete loop in under 60 seconds: **add starter → encrypt a secret → config
 <dependency>
     <groupId>com.github.ulisesbocchio</groupId>
     <artifactId>jasypt-spring-boot-starter</artifactId>
-    <version>6.2.1</version>
+    <version>7.0.0</version>
 </dependency>
 ```
 
@@ -55,7 +55,7 @@ Complete loop in under 60 seconds: **add starter → encrypt a secret → config
 
 ```groovy
 dependencies {
-    implementation 'com.github.ulisesbocchio:jasypt-spring-boot-starter:6.2.1'
+    implementation 'com.github.ulisesbocchio:jasypt-spring-boot-starter:7.0.0'
 }
 ```
 
@@ -63,11 +63,11 @@ dependencies {
 
 ### 2. Encrypt a secret
 
-Using the standalone CLI (install via `brew install ulisesbocchio/tap/jasypt` or [`install.sh`](docs/how-to/install-cli.md)):
+Using the standalone **`jasypt` CLI `7.0.0+`** (install via `brew install ulisesbocchio/tap/jasypt` or [`install.sh`](docs/how-to/install-cli.md); if upgrading from `6.2.x`, run `brew upgrade jasypt` first or pass `--algorithm AES-256-GCM`):
 
 ```bash
 export JASYPT_ENCRYPTOR_PASSWORD="change-me-in-prod"
-jasypt encrypt-value --password-env JASYPT_ENCRYPTOR_PASSWORD --algorithm AES-256-GCM --value "my-db-secret"
+jasypt encrypt-value --password-env JASYPT_ENCRYPTOR_PASSWORD --value "my-db-secret"
 # ENC(SlNCA...)
 ```
 
@@ -75,9 +75,8 @@ jasypt encrypt-value --password-env JASYPT_ENCRYPTOR_PASSWORD --algorithm AES-25
 <summary><b>Or encrypt with Maven without installing the CLI</b></summary>
 
 ```bash
-mvn com.github.ulisesbocchio:jasypt-maven-plugin:6.2.1:encrypt-value \
+mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.0.0:encrypt-value \
   -Djasypt.encryptor.password="change-me-in-prod" \
-  -Djasypt.encryptor.algorithm="AES-256-GCM" \
   -Djasypt.plugin.value="my-db-secret"
 ```
 
@@ -85,13 +84,9 @@ mvn com.github.ulisesbocchio:jasypt-maven-plugin:6.2.1:encrypt-value \
 
 ### 3. Put `ENC(...)` in `application.yml`
 
-Replace `<ciphertext-from-step-2>` below with the exact `ENC(...)` output printed in Step 2:
+Replace `<ciphertext-from-step-2>` below with the exact `ENC(...)` output printed in Step 2 (authenticated `AES-256-GCM` is the default in `7.0+` — no extra `jasypt.encryptor.*` properties needed):
 
 ```yaml
-jasypt:
-  encryptor:
-    algorithm: AES-256-GCM
-
 spring:
   datasource:
     password: ENC(<ciphertext-from-step-2>)
@@ -119,9 +114,9 @@ Every flavor guide is self-contained and walks through **Key Setup → Encryptin
 | Mode | Security | Best For | Self-Contained Guide |
 |---|---|---|---|
 | **AES-256-GCM (256-bit key)** | Authenticated (AEAD) | **Recommended for production & CI/CD** — fastest, tamper-evident, key injected from secret manager or file | [Encrypt with AES-256-GCM Key →](docs/how-to/encrypt-with-aes-gcm-key.md) |
-| **AES-256-GCM (password)** | Authenticated (AEAD + PBKDF2) | Authenticated encryption when you prefer a passphrase over a raw key file | [Encrypt with AES-256-GCM Password →](docs/how-to/encrypt-with-aes-gcm-password.md) |
-| **Asymmetric RSA + Hybrid** | Public/Private + AEAD | Teams where developers/CI encrypt with a **public key** and only production holds the **private key** | [Encrypt with Asymmetric RSA →](docs/how-to/encrypt-with-asymmetric-rsa.md) |
-| **Password-Based (PBE)** | Unauthenticated CBC (default in `6.x`) | Existing Jasypt deployments; `7.0` will default password mode to AES-256-GCM | [Encrypt with PBE Password →](docs/how-to/encrypt-with-pbe-password.md) |
+| **AES-256-GCM (password)** | Authenticated (AEAD + PBKDF2) | **Default in `7.0+`** when setting `jasypt.encryptor.password` — authenticated encryption from a passphrase | [Encrypt with AES-256-GCM Password →](docs/how-to/encrypt-with-aes-gcm-password.md) |
+| **Asymmetric RSA + Hybrid** | Public/Private + AEAD | Teams where developers/CI encrypt with a **public key** and only production holds the **private key** (OAEP-SHA256 + authenticated hybrid v2 by default in `7.0+`) | [Encrypt with Asymmetric RSA →](docs/how-to/encrypt-with-asymmetric-rsa.md) |
+| **Password-Based (PBE)** | Unauthenticated CBC (opt-in in `7.0+`) | Existing Jasypt deployments (`algorithm: PBEWITHHMACSHA512ANDAES_256`) | [Encrypt with PBE Password →](docs/how-to/encrypt-with-pbe-password.md) |
 
 ---
 
@@ -177,8 +172,8 @@ For architectural internals and security tradeoffs, see [Architecture & Security
 ## Reference, Migration & Architecture
 
 - **Lookup Reference:** [All `jasypt.encryptor.*` Properties](docs/reference/configuration-properties.md) · [CLI Flags, Maven Goals & Gradle Tasks](docs/reference/cli-and-plugin-commands.md)
-- **Upgrading & 7.0 Prep:** [Preparing for `7.0.0` (Starting in `6.2+`)](docs/migration/preparing-for-7.0.md) · [Upgrading from `5.x` or `4.x` to `6.x`](docs/migration/upgrading-to-6.x.md)
-- **Module READMEs:** [`jasypt-cli`](jasypt-cli/README.md) · [`jasypt-maven-plugin`](jasypt-maven-plugin/README.md) · [`jasypt-gradle-plugin`](jasypt-gradle-plugin/README.md) · [`jasypt-spring-boot-crypto`](jasypt-spring-boot-crypto/README.md)
+- **Upgrading & Migration:** [Upgrading to `7.0.0` (From `6.x`)](docs/migration/upgrading-to-7.0.md) · [Preparing for `7.0.0` (Starting in `6.2+`)](docs/migration/preparing-for-7.0.md) · [Upgrading from `5.x` or `4.x` to `6.x`](docs/migration/upgrading-to-6.x.md)
+- **Module READMEs:** [`jasypt-cli`](jasypt-cli/README.md) · [`jasypt-maven-plugin`](jasypt-maven-plugin/README.md) · [`jasypt-gradle-plugin`](jasypt-gradle-plugin/README.md) · [`jasypt-spring-boot-crypto`](jasypt-spring-boot-crypto/README.md) · [`jasypt-spring-boot-jasypt-compat`](jasypt-spring-boot-jasypt-compat/README.md)
 
 ---
 
@@ -192,8 +187,9 @@ Explore **28 runnable Spring Boot sample applications** (also executed as our CI
 
 | `jasypt-spring-boot` | Spring Boot | Java | Notes |
 |---|---|---|---|
-| **`6.2.x`** *(current)* | `4.0+` | `17`, `21`, `25` | Zero-Spring `jasypt-spring-boot-crypto`, opt-in password `AES-256-GCM`, hardened RSA hybrid, enhanced `jasypt` CLI + Homebrew |
-| `5.0.x` | `4.0+` | `17`, `21`, `25` | Initial Spring Boot 4 release (upgrade to `6.x` for CVE-2026-9370 defaults) |
+| **`7.0.x`** *(current)* | `4.0+` (built against `4.2.1`) | `17`, `21`, `25` | Zero `org.jasypt:jasypt` runtime dependency, authenticated `AES-256-GCM` & hardened RSA hybrid defaults, optional `jasypt-spring-boot-jasypt-compat` bridge |
+| `6.2.x` | `4.0+` | `17`, `21`, `25` | Bridge release with `jasypt-spring-boot-crypto`, opt-in password `AES-256-GCM`, hardened RSA hybrid, enhanced `jasypt` CLI + Homebrew |
+| `5.0.x` | `4.0+` | `17`, `21`, `25` | Initial Spring Boot 4 release (upgrade to `6.x` or `7.x` for CVE-2026-9370 defaults) |
 | `4.0.x` | `3.5.x` | `17+` | Maintenance line for Spring Boot 3 |
 
 ---

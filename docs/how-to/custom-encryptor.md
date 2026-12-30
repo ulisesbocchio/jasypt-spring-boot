@@ -6,9 +6,9 @@ Define a Spring bean named `jasyptStringEncryptor` (or point `jasypt.encryptor.b
 
 ---
 
-## 1. Using the Zero-Spring Crypto SPI *(Recommended in `6.2+` & `7.0`-Ready)*
+## 1. Using the Native Zero-Spring Crypto SPI *(Default in `7.0+`)*
 
-Implement `com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor` — zero `org.jasypt.*` imports required:
+Implement `com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor` — zero `org.jasypt.*` imports or runtime dependencies required:
 
 ```java
 import com.ulisesbocchio.jasyptspringboot.crypto.JasyptCompatiblePBEConfig;
@@ -33,12 +33,12 @@ public class EncryptorConfig {
 
 ---
 
-## 2. Using a `@Component` with Constructor Injection (or Legacy `org.jasypt`)
+## 2. Using a `@Component` with Constructor Injection
 
 `@Component` beans with constructor `@Value` injection work even during early startup (for example, when an environment variable holds `ENC(...)`):
 
 ```java
-import org.jasypt.encryption.StringEncryptor;
+import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -56,6 +56,8 @@ public class MyEncryptor implements StringEncryptor {
     public String decrypt(String encryptedMessage) { /* ... */ }
 }
 ```
+
+> **Still have a legacy `org.jasypt.encryption.StringEncryptor` bean?** Add the optional [`jasypt-spring-boot-jasypt-compat`](../../jasypt-spring-boot-jasypt-compat/README.md) module and Spring Boot will bridge it automatically. Because encryptor lookup is lazy, omitting the compat module throws `IncompatibleEncryptorBeanException` (with an actionable migration message) on the first encrypted-property read — failing startup if an encrypted property is accessed during startup, or on the first runtime lookup otherwise.
 
 To use a different bean name, set `jasypt.encryptor.bean`:
 

@@ -1,6 +1,6 @@
 package com.ulisesbocchio.jasyptspringboot.encryptor;
 
-import org.jasypt.encryption.StringEncryptor;
+import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
 
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;

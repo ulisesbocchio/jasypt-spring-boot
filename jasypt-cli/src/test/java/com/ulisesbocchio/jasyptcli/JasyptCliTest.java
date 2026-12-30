@@ -7,8 +7,8 @@ import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricStringEncryp
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMConfig;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMStringEncryptor;
 import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
-import org.jasypt.encryption.StringEncryptor;
-import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
+import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
+import com.ulisesbocchio.jasyptspringboot.crypto.EncryptionException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.ResourceLock;
@@ -105,7 +105,7 @@ class JasyptCliTest {
             try {
                 String result = context.getBean(StringEncryptor.class).decrypt(encrypted.substring(4, encrypted.length() - 1));
                 assertThat(result).isNotEqualTo("plain");
-            } catch (EncryptionOperationNotPossibleException expected) {
+            } catch (EncryptionException expected) {
                 // Wrong-password decryption can either fail or return a different value.
             }
         }
@@ -161,7 +161,7 @@ class JasyptCliTest {
         Files.writeString(file, "secret=ENC(" + ciphertext + ")\n", StandardCharsets.UTF_8);
 
         ByteArrayOutputStream error = new ByteArrayOutputStream();
-        int exit = run(new String[]{"upgrade", "--password-env", "CURRENT_SECRET", "--file", file.toString()},
+        int exit = run(new String[]{"upgrade", "--old-major-version", "5", "--password-env", "CURRENT_SECRET", "--file", file.toString()},
                 new ByteArrayOutputStream(), error, Map.of("CURRENT_SECRET", password));
 
         assertThat(exit).isZero();
@@ -172,19 +172,17 @@ class JasyptCliTest {
     }
 
     @Test
-    void upgradesVersionTwoWithLiteralEnvironmentPassword() throws Exception {
-        String password = "upgrade-two-${missing:fallback}";
+    void upgradesVersionSixWithLiteralEnvironmentPassword() throws Exception {
+        String password = "upgrade-six-${missing:fallback}";
         JasyptEncryptorConfigurationProperties oldProperties = new JasyptEncryptorConfigurationProperties();
         oldProperties.setPassword(password);
-        oldProperties.setAlgorithm("PBEWithMD5AndDES");
-        oldProperties.setKeyObtentionIterations("1000");
-        oldProperties.setIvGeneratorClassname("org.jasypt.iv.NoIvGenerator");
+        oldProperties.applyDefaultsBeforeVersion7();
         String ciphertext = new StringEncryptorBuilder(oldProperties, "jasypt.cli.test").build().encrypt("plain");
-        Path file = tempDir.resolve("literal-upgrade-two.properties");
+        Path file = tempDir.resolve("literal-upgrade-six.properties");
         Files.writeString(file, "secret=ENC(" + ciphertext + ")\n", StandardCharsets.UTF_8);
 
         ByteArrayOutputStream error = new ByteArrayOutputStream();
-        int exit = run(new String[]{"upgrade", "--old-major-version", "2", "--password-env", "CURRENT_SECRET",
+        int exit = run(new String[]{"upgrade", "--password-env", "CURRENT_SECRET",
                         "--file", file.toString()}, new ByteArrayOutputStream(), error,
                 Map.of("CURRENT_SECRET", password));
 
@@ -378,15 +376,13 @@ class JasyptCliTest {
     void upgradesWithSelectedLegacyPasswordDespiteConfiguredPassword() throws Exception {
         Path config = tempDir.resolve("legacy-upgrade-config.properties");
         Files.writeString(config, "jasypt.encryptor.password=config-password\n", StandardCharsets.UTF_8);
-        for (int version : new int[]{2, 5}) {
+        for (int version : new int[]{5, 6}) {
             JasyptEncryptorConfigurationProperties oldProperties = new JasyptEncryptorConfigurationProperties();
             oldProperties.setPassword("selected-password");
-            if (version == 2) {
-                oldProperties.setAlgorithm("PBEWithMD5AndDES");
-                oldProperties.setKeyObtentionIterations("1000");
-                oldProperties.setIvGeneratorClassname("org.jasypt.iv.NoIvGenerator");
-            } else {
+            if (version == 5) {
                 oldProperties.applyDefaultsBeforeVersion6();
+            } else {
+                oldProperties.applyDefaultsBeforeVersion7();
             }
             String ciphertext = new StringEncryptorBuilder(oldProperties, "jasypt.cli.test").build().encrypt("plain");
             Path file = tempDir.resolve("legacy-upgrade-" + version + ".properties");
@@ -800,7 +796,7 @@ class JasyptCliTest {
                 "encrypt-value",
                 "--config", config.toUri().toString(),
                 "--profile", "selected",
-                "--algorithm", "PBEWITHHMACSHA512ANDAES_256",
+                "--algorithm", "AES-256-GCM",
                 "--value", "plain"
         }, output, error, Map.of());
 
@@ -869,6 +865,11 @@ class JasyptCliTest {
         SimpleAsymmetricConfig v6Config = new SimpleAsymmetricConfig();
         v6Config.setPublicKey(pubB64);
         v6Config.setPrivateKey(privB64);
+        v6Config.setAlgorithm("RSA");
+        v6Config.setHybrid(false);
+        v6Config.setStrictHybrid(false);
+        v6Config.setHybridAuthenticatedEnvelope(false);
+        v6Config.setMinKeyBits(0);
         String v6Ciphertext = new SimpleAsymmetricStringEncryptor(v6Config).encrypt("cli-rsa-secret");
 
         Path config = tempDir.resolve("asymmetric-hardened.properties");
@@ -927,38 +928,45 @@ class JasyptCliTest {
     }
 
     @Test
-    void upgradeVersion2PbeIgnoresUnresolvedUnusedAsymmetricProperty() throws Exception {
-        Path config = tempDir.resolve("v2-pbe-with-unused-key.properties");
-        Files.writeString(config,
-                "jasypt.encryptor.password=v2-pbe-pass\n"
-                        + "jasypt.encryptor.private-key-string=${UNSET_UNUSED_KEY}\n",
-                StandardCharsets.UTF_8);
-
-        org.jasypt.encryption.pbe.PooledPBEStringEncryptor v2 = new org.jasypt.encryption.pbe.PooledPBEStringEncryptor();
-        org.jasypt.encryption.pbe.config.SimpleStringPBEConfig v2Cfg = new org.jasypt.encryption.pbe.config.SimpleStringPBEConfig();
+    void upgradeRejectsRemovedVersion2WhileReencryptMigratesV2ToVersion7Gcm() throws Exception {
+        com.ulisesbocchio.jasyptspringboot.crypto.JasyptCompatiblePBEConfig v2Cfg =
+                new com.ulisesbocchio.jasyptspringboot.crypto.JasyptCompatiblePBEConfig();
         v2Cfg.setPassword("v2-pbe-pass");
         v2Cfg.setAlgorithm("PBEWithMD5AndDES");
         v2Cfg.setKeyObtentionIterations(1000);
-        v2Cfg.setPoolSize(1);
-        v2Cfg.setSaltGeneratorClassName("org.jasypt.salt.RandomSaltGenerator");
-        v2Cfg.setIvGeneratorClassName("org.jasypt.iv.NoIvGenerator");
+        v2Cfg.setSaltGenerator(new com.ulisesbocchio.jasyptspringboot.crypto.RandomSaltGenerator());
+        v2Cfg.setIvGenerator(new com.ulisesbocchio.jasyptspringboot.crypto.NoIvGenerator());
         v2Cfg.setStringOutputType("base64");
-        v2.setConfig(v2Cfg);
+        String v2Ciphertext = new com.ulisesbocchio.jasyptspringboot.crypto.JasyptCompatiblePBEStringEncryptor(v2Cfg)
+                .encrypt("v2-secret");
 
         Path target = tempDir.resolve("v2-pbe.properties");
-        Files.writeString(target, "secret=ENC(" + v2.encrypt("v2-secret") + ")\n", StandardCharsets.UTF_8);
+        Files.writeString(target, "secret=ENC(" + v2Ciphertext + ")\n", StandardCharsets.UTF_8);
 
-        ByteArrayOutputStream error = new ByteArrayOutputStream();
-        int exit = run(new String[]{
+        ByteArrayOutputStream v2Error = new ByteArrayOutputStream();
+        int v2Exit = run(new String[]{
                 "upgrade",
                 "--old-major-version", "2",
-                "--config", config.toUri().toString(),
+                "--password", "v2-pbe-pass",
                 "--file", target.toString()
-        }, new ByteArrayOutputStream(), error, Map.of());
+        }, new ByteArrayOutputStream(), v2Error, Map.of());
+        assertThat(v2Exit).isNotZero();
+        assertThat(v2Error.toString(StandardCharsets.UTF_8)).contains("removed in 7.0").contains("reencrypt");
 
-        assertThat(exit).isZero();
-        assertThat(error.toString(StandardCharsets.UTF_8)).isEmpty();
+        ByteArrayOutputStream reencryptError = new ByteArrayOutputStream();
+        int reencryptExit = run(new String[]{
+                "reencrypt",
+                "--password", "v2-pbe-pass",
+                "--old-password", "v2-pbe-pass",
+                "--old-algorithm", "PBEWithMD5AndDES",
+                "--old-key-obtention-iterations", "1000",
+                "--old-iv-generator-classname", "com.ulisesbocchio.jasyptspringboot.crypto.NoIvGenerator",
+                "--file", target.toString()
+        }, new ByteArrayOutputStream(), reencryptError, Map.of());
+        assertThat(reencryptExit).isZero();
+        assertThat(reencryptError.toString(StandardCharsets.UTF_8)).isEmpty();
         String migrated = Files.readString(target).replace("secret=ENC(", "").replace(")", "").trim();
+        assertThat(java.util.Base64.getDecoder().decode(migrated)).startsWith(new byte[]{'J', 'S', 'B', 2});
         JasyptEncryptorConfigurationProperties current = new JasyptEncryptorConfigurationProperties();
         current.setPassword("v2-pbe-pass");
         assertThat(new StringEncryptorBuilder(current, "jasypt.cli.test").build().decrypt(migrated))

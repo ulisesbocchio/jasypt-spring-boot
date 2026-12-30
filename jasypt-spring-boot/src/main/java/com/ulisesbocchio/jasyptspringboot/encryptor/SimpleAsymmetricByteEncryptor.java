@@ -1,9 +1,9 @@
 package com.ulisesbocchio.jasyptspringboot.encryptor;
 
+import com.ulisesbocchio.jasyptspringboot.crypto.ByteEncryptor;
+import com.ulisesbocchio.jasyptspringboot.crypto.EncryptionException;
 import com.ulisesbocchio.jasyptspringboot.util.AsymmetricCryptography;
 import com.ulisesbocchio.jasyptspringboot.util.Singleton;
-import org.jasypt.encryption.ByteEncryptor;
-import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 
 import java.security.PrivateKey;
 import java.security.PublicKey;
@@ -69,18 +69,15 @@ public class SimpleAsymmetricByteEncryptor implements ByteEncryptor {
     @Override
     public byte[] decrypt(byte[] encryptedMessage) {
         if (encryptedMessage == null) {
-            throw new EncryptionOperationNotPossibleException("Asymmetric decryption failed: ciphertext is null");
+            throw new EncryptionException("Asymmetric decryption failed: ciphertext is null");
         }
         PrivateKey key = privateKey.get();
         try {
             return this.crypto.decrypt(encryptedMessage, key, hybrid, strictHybrid);
-        } catch (EncryptionOperationNotPossibleException e) {
+        } catch (EncryptionException e) {
             throw e;
         } catch (Exception e) {
-            EncryptionOperationNotPossibleException failure =
-                    new EncryptionOperationNotPossibleException("Asymmetric decryption failed");
-            failure.initCause(e);
-            throw failure;
+            throw new EncryptionException("Asymmetric decryption failed", e);
         }
     }
 }

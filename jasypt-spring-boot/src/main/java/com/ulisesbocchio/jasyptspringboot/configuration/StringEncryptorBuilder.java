@@ -1,11 +1,12 @@
 package com.ulisesbocchio.jasyptspringboot.configuration;
 
+import com.ulisesbocchio.jasyptspringboot.crypto.EncryptionException;
 import com.ulisesbocchio.jasyptspringboot.crypto.GeneratorRegistry;
 import com.ulisesbocchio.jasyptspringboot.crypto.IvGenerator;
 import com.ulisesbocchio.jasyptspringboot.crypto.JasyptCompatiblePBEConfig;
 import com.ulisesbocchio.jasyptspringboot.crypto.JasyptCompatiblePBEStringEncryptor;
 import com.ulisesbocchio.jasyptspringboot.crypto.SaltGenerator;
-import com.ulisesbocchio.jasyptspringboot.encryptor.EncryptorAdapters;
+import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
 import com.ulisesbocchio.jasyptspringboot.encryptor.KeyDerivationDefaults;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricConfig;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricStringEncryptor;
@@ -14,8 +15,6 @@ import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMStringEncryptor;
 import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
 import com.ulisesbocchio.jasyptspringboot.util.AsymmetricCryptography;
 import lombok.extern.slf4j.Slf4j;
-import org.jasypt.encryption.StringEncryptor;
-import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 
 import java.util.Base64;
 import java.util.Locale;
@@ -24,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 /**
- * <p>StringEncryptorBuilder class.</p>
+ * Builds the default {@link StringEncryptor} from {@link JasyptEncryptorConfigurationProperties}.
  *
  * @author Sergio.U.Bocchio
  * @version $Id: $Id
@@ -56,7 +55,7 @@ public class StringEncryptorBuilder {
     /**
      * <p>build.</p>
      *
-     * @return a {@link org.jasypt.encryption.StringEncryptor} object
+     * @return a {@link StringEncryptor} object
      */
     public StringEncryptor build() {
         if (isPBEConfig()) {
@@ -71,7 +70,7 @@ public class StringEncryptorBuilder {
     }
 
     private boolean isGCMConfig() {
-        return configProps.getGcmSecretKeyString() != null || configProps.getGcmSecretKeyLocation() !=null || configProps.getGcmSecretKeyPassword() != null;
+        return configProps.getGcmSecretKeyString() != null || configProps.getGcmSecretKeyLocation() != null || configProps.getGcmSecretKeyPassword() != null;
     }
 
     private boolean isPBEConfig() {
@@ -84,7 +83,6 @@ public class StringEncryptorBuilder {
 
     private StringEncryptor createGCMDefault() {
         SimpleGCMConfig config = new SimpleGCMConfig();
-//        config.setAlgorithm(get(configProps::getAlgorithm, propertyPrefix + ".algorithm", "AES/GCM/NoPadding"));
         config.setSecretKey(get(configProps::getGcmSecretKeyString, propertyPrefix + ".gcm-secret-key-string", null));
         config.setSecretKeyLocation(get(configProps::getGcmSecretKeyLocation, propertyPrefix + ".gcm-secret-key-location", null));
         config.setSecretKeyPassword(get(configProps::getGcmSecretKeyPassword, propertyPrefix + ".gcm-secret-key-password", null));
@@ -104,7 +102,7 @@ public class StringEncryptorBuilder {
             if (Boolean.TRUE.equals(configProps.getGcmLegacyDecryption())) {
                 config.setLegacyDecryption(true);
                 config.setLegacySecretKeyIterations(iterations != null ? iterations : KeyDerivationDefaults.LEGACY_ITERATIONS);
-                log.warn("{}.gcm-legacy-decryption is enabled (scheduled for removal in 7.0): values encrypted before version 6.0 are decrypted with {} and {} iterations. Re-encrypt them and remove this setting",
+                log.warn("{}.gcm-legacy-decryption is enabled: values encrypted before version 6.0 are decrypted with {} and {} iterations. Re-encrypt them and remove this setting",
                         propertyPrefix,
                         config.getSecretKeySalt() != null ? "the salt in " + propertyPrefix + ".gcm-secret-key-salt" : "an all-zero salt",
                         config.getLegacySecretKeyIterations());
@@ -122,23 +120,23 @@ public class StringEncryptorBuilder {
         config.setPublicKey(get(configProps::getPublicKeyString, propertyPrefix + ".public-key-string", null));
         config.setPublicKeyLocation(get(configProps::getPublicKeyLocation, propertyPrefix + ".public-key-location", null));
         config.setPublicKeyFormat(get(configProps::getPublicKeyFormat, propertyPrefix + ".public-key-format", AsymmetricCryptography.KeyFormat.DER));
-        config.setAlgorithm(get(configProps::getAsymmetricAlgorithm, propertyPrefix + ".asymmetric-algorithm", "RSA"));
-        config.setHybrid(get(configProps::isAsymmetricHybrid, propertyPrefix + ".asymmetric-hybrid", false));
-        config.setStrictHybrid(get(configProps::isAsymmetricStrictHybrid, propertyPrefix + ".asymmetric-strict-hybrid", false));
-        config.setHybridAuthenticatedEnvelope(get(configProps::isAsymmetricHybridAuthenticated, propertyPrefix + ".asymmetric-hybrid-authenticated", false));
-        config.setMinKeyBits(get(configProps::getAsymmetricMinKeyBits, propertyPrefix + ".asymmetric-min-key-bits", 0));
+        config.setAlgorithm(get(configProps::getAsymmetricAlgorithm, propertyPrefix + ".asymmetric-algorithm", "RSA/ECB/OAEPWithSHA-256AndMGF1Padding"));
+        config.setHybrid(get(configProps::isAsymmetricHybrid, propertyPrefix + ".asymmetric-hybrid", true));
+        config.setStrictHybrid(get(configProps::isAsymmetricStrictHybrid, propertyPrefix + ".asymmetric-strict-hybrid", true));
+        config.setHybridAuthenticatedEnvelope(get(configProps::isAsymmetricHybridAuthenticated, propertyPrefix + ".asymmetric-hybrid-authenticated", true));
+        config.setMinKeyBits(get(configProps::getAsymmetricMinKeyBits, propertyPrefix + ".asymmetric-min-key-bits", 2048));
         config.setProviderName(get(configProps::getProviderName, propertyPrefix + ".provider-name", null));
         config.setProviderClassName(get(configProps::getProviderClassName, propertyPrefix + ".provider-class-name", null));
-        warnAsymmetricDefaultsIfNeeded(config);
+        warnWeakAsymmetricConfigIfNeeded(config);
         return new SimpleAsymmetricStringEncryptor(config);
     }
 
     private StringEncryptor createPBEDefault() {
-        String algorithm = get(configProps::getAlgorithm, propertyPrefix + ".algorithm", "PBEWITHHMACSHA512ANDAES_256");
+        String algorithm = get(configProps::getAlgorithm, propertyPrefix + ".algorithm", "AES-256-GCM");
         if (isPasswordGcmAlgorithm(algorithm)) {
             return createPasswordGcmDefault();
         }
-        warnUnauthenticatedPbeDefault();
+        warnUnauthenticatedPbeOptIn(algorithm);
         return buildCleanRoomPbeEncryptor(algorithm);
     }
 
@@ -206,7 +204,7 @@ public class StringEncryptorBuilder {
                 "com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomIvGenerator");
         config.setIvGenerator(resolveIvGenerator(ivClass));
         config.setStringOutputType(get(configProps::getStringOutputType, propertyPrefix + ".string-output-type", "base64"));
-        StringEncryptor encryptor = EncryptorAdapters.toJasypt(new JasyptCompatiblePBEStringEncryptor(config));
+        StringEncryptor encryptor = new JasyptCompatiblePBEStringEncryptor(config);
         return iterations == KeyDerivationDefaults.LEGACY_ITERATIONS ? encryptor : new IterationsHintEncryptor(encryptor, iterations, propertyPrefix);
     }
 
@@ -234,27 +232,27 @@ public class StringEncryptorBuilder {
                 || "com.ulisesbocchio.jasyptspringboot.crypto.NoIvGenerator".equals(trimmed);
     }
 
-    private void warnAsymmetricDefaultsIfNeeded(SimpleAsymmetricConfig config) {
-        String alg = config.getAlgorithm() == null ? "RSA" : config.getAlgorithm().trim().toUpperCase(Locale.ROOT);
+    private void warnWeakAsymmetricConfigIfNeeded(SimpleAsymmetricConfig config) {
+        String alg = config.getAlgorithm() == null ? "" : config.getAlgorithm().trim().toUpperCase(Locale.ROOT);
         boolean legacyPadding = "RSA".equals(alg) || alg.contains("PKCS1");
         if ((legacyPadding || !config.isHybrid() || !config.isStrictHybrid() || !config.isHybridAuthenticatedEnvelope())
-                && LOGGED_ADVISORIES.add("asymmetric-legacy-defaults")) {
-            log.warn("Asymmetric encryptor is running with 6.x compatibility defaults (algorithm={}, hybrid={}, strictHybrid={}, hybridAuthenticated={}). "
-                    + "Version 7.0 will default to RSA/ECB/OAEPWithSHA-256AndMGF1Padding with strict authenticated v2 hybrid envelopes and a 2048-bit key minimum. "
-                    + "Opt in now and migrate existing values with 'upgrade --old-major-version=6'.",
+                && LOGGED_ADVISORIES.add("asymmetric-legacy-override")) {
+            log.warn("Asymmetric encryptor is configured with weakened legacy settings (algorithm={}, hybrid={}, strictHybrid={}, hybridAuthenticated={}). "
+                    + "Prefer the 7.0 defaults (RSA/ECB/OAEPWithSHA-256AndMGF1Padding, strict authenticated v2 hybrid) and migrate existing values with 'upgrade --old-major-version=6'.",
                     config.getAlgorithm(), config.isHybrid(), config.isStrictHybrid(), config.isHybridAuthenticatedEnvelope());
         }
         if (config.getMinKeyBits() < 2048 && LOGGED_ADVISORIES.add("asymmetric-min-key-bits")) {
-            log.warn("{}.asymmetric-min-key-bits={} is below 2048 bits. Version 7.0 will enforce a 2048-bit RSA minimum by default.",
+            log.warn("{}.asymmetric-min-key-bits={} is below the recommended 2048-bit RSA minimum.",
                     propertyPrefix, config.getMinKeyBits());
         }
     }
 
-    private void warnUnauthenticatedPbeDefault() {
-        if (LOGGED_ADVISORIES.add("pbe-unauthenticated-default")) {
-            log.warn("Password-based encryption is using unauthenticated PBE ({}). Version 7.0 will default {}.password to authenticated AES-256-GCM. "
-                    + "You can opt in early with {}.algorithm=AES-256-GCM (and optionally {}.password-gcm-dual-read=true during migration).",
-                    configProps.getAlgorithm(), propertyPrefix, propertyPrefix, propertyPrefix);
+    private void warnUnauthenticatedPbeOptIn(String algorithm) {
+        if (LOGGED_ADVISORIES.add("pbe-unauthenticated-opt-in")) {
+            log.warn("Password-based encryption is using legacy unauthenticated PBE ({}). "
+                    + "Prefer the 7.0 default ({}.algorithm=AES-256-GCM) and migrate existing values with 'upgrade --old-major-version=6' "
+                    + "(or enable {}.password-gcm-dual-read=true during rolling migration).",
+                    algorithm, propertyPrefix, propertyPrefix);
         }
     }
 
@@ -329,13 +327,8 @@ public class StringEncryptorBuilder {
             if (SaltGenerator.class.isAssignableFrom(clazz)) {
                 return (SaltGenerator) clazz.getDeclaredConstructor().newInstance();
             }
-            if (org.jasypt.salt.SaltGenerator.class.isAssignableFrom(clazz)) {
-                return EncryptorAdapters.toCryptoSaltGenerator(
-                        (org.jasypt.salt.SaltGenerator) clazz.getDeclaredConstructor().newInstance());
-            }
             throw new IllegalArgumentException("Configured salt generator class " + className
-                    + " does not implement " + SaltGenerator.class.getName() + " or "
-                    + org.jasypt.salt.SaltGenerator.class.getName());
+                    + " does not implement " + SaltGenerator.class.getName());
         } catch (IllegalArgumentException e) {
             throw e;
         } catch (ReflectiveOperationException e) {
@@ -352,13 +345,8 @@ public class StringEncryptorBuilder {
             if (IvGenerator.class.isAssignableFrom(clazz)) {
                 return (IvGenerator) clazz.getDeclaredConstructor().newInstance();
             }
-            if (org.jasypt.iv.IvGenerator.class.isAssignableFrom(clazz)) {
-                return EncryptorAdapters.toCryptoIvGenerator(
-                        (org.jasypt.iv.IvGenerator) clazz.getDeclaredConstructor().newInstance());
-            }
             throw new IllegalArgumentException("Configured IV generator class " + className
-                    + " does not implement " + IvGenerator.class.getName() + " or "
-                    + org.jasypt.iv.IvGenerator.class.getName());
+                    + " does not implement " + IvGenerator.class.getName());
         } catch (IllegalArgumentException e) {
             throw e;
         } catch (ReflectiveOperationException e) {
@@ -404,13 +392,12 @@ public class StringEncryptorBuilder {
         public String decrypt(String encryptedMessage) {
             try {
                 return delegate.decrypt(encryptedMessage);
-            } catch (EncryptionOperationNotPossibleException e) {
-                EncryptionOperationNotPossibleException hint = new EncryptionOperationNotPossibleException(
+            } catch (EncryptionException e) {
+                throw new EncryptionException(
                         "Decryption failed with " + iterations + " key obtention iterations. Either the password is wrong, or the value was encrypted with another number of iterations. "
                                 + "Versions before 6.0 used " + KeyDerivationDefaults.LEGACY_ITERATIONS + " by default: set " + propertyPrefix + ".key-obtention-iterations="
-                                + KeyDerivationDefaults.LEGACY_ITERATIONS + " to keep reading such a value, or re-encrypt it.");
-                hint.initCause(e);
-                throw hint;
+                                + KeyDerivationDefaults.LEGACY_ITERATIONS + " to keep reading such a value, or re-encrypt it.",
+                        e);
             }
         }
     }

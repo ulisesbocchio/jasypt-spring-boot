@@ -1,9 +1,9 @@
 package com.ulisesbocchio.jasyptspringboot.encryptor;
 
+import com.ulisesbocchio.jasyptspringboot.crypto.ByteEncryptor;
+import com.ulisesbocchio.jasyptspringboot.crypto.EncryptionException;
+import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
 import lombok.SneakyThrows;
-import org.jasypt.encryption.pbe.PBEByteEncryptor;
-import org.jasypt.encryption.pbe.PBEStringEncryptor;
-import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -14,16 +14,16 @@ import java.util.Base64;
  * @author Sergio.U.Bocchio
  * @version $Id: $Id
  */
-public class SimplePBEStringEncryptor implements PBEStringEncryptor {
+public class SimplePBEStringEncryptor implements StringEncryptor {
 
-    private final PBEByteEncryptor delegate;
+    private final ByteEncryptor delegate;
 
     /**
      * <p>Constructor for SimplePBEStringEncryptor.</p>
      *
-     * @param delegate a {@link org.jasypt.encryption.pbe.PBEByteEncryptor} object
+     * @param delegate a {@link ByteEncryptor} object
      */
-    public SimplePBEStringEncryptor(PBEByteEncryptor delegate) {
+    public SimplePBEStringEncryptor(ByteEncryptor delegate) {
         this.delegate = delegate;
     }
 
@@ -38,21 +38,17 @@ public class SimplePBEStringEncryptor implements PBEStringEncryptor {
     @Override
     public String decrypt(String encryptedMessage) {
         if (encryptedMessage == null) {
-            throw new EncryptionOperationNotPossibleException("Encrypted value cannot be null");
+            throw new EncryptionException("Encrypted value cannot be null");
         }
         final byte[] decoded;
         try {
             decoded = Base64.getDecoder().decode(encryptedMessage);
         } catch (IllegalArgumentException e) {
-            EncryptionOperationNotPossibleException failure = new EncryptionOperationNotPossibleException("Invalid Base64 ciphertext");
-            failure.initCause(e);
-            throw failure;
+            throw new EncryptionException("Invalid Base64 ciphertext", e);
         }
         return new String(delegate.decrypt(decoded), StandardCharsets.UTF_8);
     }
 
-    /** {@inheritDoc} */
-    @Override
     @SneakyThrows
     public void setPassword(String password) {
         throw new IllegalAccessException("Not Implemented, use delegate");

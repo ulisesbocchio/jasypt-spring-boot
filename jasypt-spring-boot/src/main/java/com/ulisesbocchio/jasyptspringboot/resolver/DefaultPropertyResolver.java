@@ -5,11 +5,11 @@ import static java.util.Objects.requireNonNull;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyDetector;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyResolver;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySource;
+import com.ulisesbocchio.jasyptspringboot.crypto.EncryptionException;
+import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
 import com.ulisesbocchio.jasyptspringboot.detector.DefaultLazyPropertyDetector;
 import com.ulisesbocchio.jasyptspringboot.detector.DefaultPropertyDetector;
 import com.ulisesbocchio.jasyptspringboot.exception.DecryptionException;
-import org.jasypt.encryption.StringEncryptor;
-import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 import org.springframework.core.env.AbstractPropertyResolver;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.Environment;
@@ -179,7 +179,7 @@ public class DefaultPropertyResolver implements EncryptablePropertyResolver {
             String decrypted = encryptor.decrypt(resolvedProperty);
             markNestedDecryption();
             return embeddedMode ? escapeDecryptedPlaceholders(decrypted) : decrypted;
-        } catch (EncryptionOperationNotPossibleException e) {
+        } catch (EncryptionException e) {
             if (embeddedMode) {
                 throw new DecryptionException("Unable to decrypt property. Decryption of Properties failed, make sure encryption/decryption passwords match", e);
             }
@@ -299,7 +299,7 @@ public class DefaultPropertyResolver implements EncryptablePropertyResolver {
                 String decrypted = encryptor.decrypt(resolvedFragment);
                 markNestedDecryption();
                 result.append(escapeDecryptedPlaceholders(decrypted));
-            } catch (EncryptionOperationNotPossibleException e) {
+            } catch (EncryptionException e) {
                 throw new DecryptionException("Unable to decrypt embedded property fragment. Decryption of Properties failed, make sure encryption/decryption passwords match", e);
             }
             modified = true;

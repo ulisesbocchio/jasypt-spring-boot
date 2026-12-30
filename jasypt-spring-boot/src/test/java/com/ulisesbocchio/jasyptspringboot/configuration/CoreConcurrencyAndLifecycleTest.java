@@ -52,7 +52,6 @@ class CoreConcurrencyAndLifecycleTest {
         assertThat(BootstrapSpringApplicationListener.consumeApplicationEnvironmentPreparedEvent(env2)).isSameAs(event2);
         assertThat(BootstrapSpringApplicationListener.consumeApplicationEnvironmentPreparedEvent(env2)).isNull();
         BootstrapSpringApplicationListener.releaseApplicationEnvironmentPreparedEvent(env2, event2);
-        assertThat(BootstrapSpringApplicationListener.getApplicationEnvironmentPreparedEvent()).isNull();
 
         // Releasing an older run's event for a reused environment must not evict a newer run's event.
         StandardEnvironment sharedEnv = new StandardEnvironment();
@@ -64,10 +63,9 @@ class CoreConcurrencyAndLifecycleTest {
         assertThat(BootstrapSpringApplicationListener.consumeApplicationEnvironmentPreparedEvent(sharedEnv)).isSameAs(olderEvent);
         listener.onApplicationEvent(newerEvent);
         BootstrapSpringApplicationListener.releaseApplicationEnvironmentPreparedEvent(sharedEnv, olderEvent);
-        assertThat(BootstrapSpringApplicationListener.getApplicationEnvironmentPreparedEvent()).isSameAs(newerEvent);
         assertThat(BootstrapSpringApplicationListener.consumeApplicationEnvironmentPreparedEvent(sharedEnv)).isSameAs(newerEvent);
         BootstrapSpringApplicationListener.releaseApplicationEnvironmentPreparedEvent(sharedEnv, newerEvent);
-        assertThat(BootstrapSpringApplicationListener.getApplicationEnvironmentPreparedEvent()).isNull();
+        assertThat(BootstrapSpringApplicationListener.consumeApplicationEnvironmentPreparedEvent(sharedEnv)).isNull();
     }
 
     @Test

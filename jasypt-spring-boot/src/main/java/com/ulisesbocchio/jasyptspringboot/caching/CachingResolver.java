@@ -2,12 +2,12 @@ package com.ulisesbocchio.jasyptspringboot.caching;
 
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyFilter;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyResolver;
+import com.ulisesbocchio.jasyptspringboot.crypto.EncryptionException;
 import com.ulisesbocchio.jasyptspringboot.exception.DecryptionException;
 import com.ulisesbocchio.jasyptspringboot.resolver.DefaultPropertyResolver;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
-import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 import org.springframework.core.env.PropertySource;
 
 import java.util.HashSet;
@@ -109,7 +109,7 @@ public class CachingResolver {
         RESOLUTION_DEPTH.set(depth + 1);
         try {
             resolved = resolver.resolvePropertyValue(originStringValue);
-        } catch (DecryptionException | EncryptionOperationNotPossibleException e) {
+        } catch (DecryptionException | EncryptionException e) {
             if (!resolver.isOverridden(delegate, name)) {
                 throw e;
             }

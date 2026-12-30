@@ -88,7 +88,7 @@ Objective command and option reference for `jasypt` CLI, `jasypt-maven-plugin`, 
 
 | Flag | Description |
 |---|---|
-| `--old-major-version <2\|3\|4\|5\|6>` | Previous major version preset for `upgrade` (default `5`) |
+| `--old-major-version <3\|4\|5\|6>` | Previous major version preset for `upgrade` (default `6`; use `reencrypt` for `2.x` values) |
 | `--old-password-env <name>` / `--old-password <val>` | Previous password for `reencrypt` |
 | `--old-gcm-secret-key-password-env <name>` / `--old-gcm-secret-key-password <val>` | Previous GCM password for `reencrypt` |
 | `--old-gcm-secret-key-location` / `--old-gcm-secret-key-string` / `--old-gcm-secret-key-salt` / `--old-gcm-secret-key-algorithm` / `--old-gcm-legacy-decryption` | Previous GCM settings for `reencrypt` |
@@ -101,8 +101,8 @@ Objective command and option reference for `jasypt` CLI, `jasypt-maven-plugin`, 
 
 ## Maven & Gradle Plugin Documentation
 
-- **Maven Plugin (`com.github.ulisesbocchio:jasypt-maven-plugin:6.2.1`):** Full `-Djasypt.plugin.*` property tables and `pom.xml` examples in [`jasypt-maven-plugin/README.md`](../../jasypt-maven-plugin/README.md).
-- **Gradle Plugin (`com.github.ulisesbocchio.jasypt:6.2.1`):** Full Groovy & Kotlin DSL reference in [`jasypt-gradle-plugin/README.md`](../../jasypt-gradle-plugin/README.md).
+- **Maven Plugin (`com.github.ulisesbocchio:jasypt-maven-plugin:7.0.0`):** Full `-Djasypt.plugin.*` property tables and `pom.xml` examples in [`jasypt-maven-plugin/README.md`](../../jasypt-maven-plugin/README.md).
+- **Gradle Plugin (`com.github.ulisesbocchio.jasypt:7.0.0`):** Full Groovy & Kotlin DSL reference in [`jasypt-gradle-plugin/README.md`](../../jasypt-gradle-plugin/README.md).
 
 ---
 

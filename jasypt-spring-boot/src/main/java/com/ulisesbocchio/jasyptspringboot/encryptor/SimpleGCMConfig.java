@@ -1,12 +1,13 @@
 package com.ulisesbocchio.jasyptspringboot.encryptor;
 
+import com.ulisesbocchio.jasyptspringboot.crypto.GeneratorRegistry;
+import com.ulisesbocchio.jasyptspringboot.crypto.IvGenerator;
+import com.ulisesbocchio.jasyptspringboot.crypto.SaltGenerator;
+import com.ulisesbocchio.jasyptspringboot.crypto.ZeroSaltGenerator;
 import com.ulisesbocchio.jasyptspringboot.util.KeyResourceLocations;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.SneakyThrows;
-import org.jasypt.iv.IvGenerator;
-import org.jasypt.salt.SaltGenerator;
-import org.jasypt.salt.ZeroSaltGenerator;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.core.io.Resource;
@@ -113,7 +114,7 @@ public class SimpleGCMConfig {
      * The generator of the salt used to derive the key from the password when encrypting: the configured generator or
      * salt, otherwise a random one. The salt is stored in every encrypted value.
      *
-     * @return a {@link org.jasypt.salt.SaltGenerator} object
+     * @return a {@link SaltGenerator} object
      */
     public SaltGenerator getSecretKeySaltGenerator() {
         return Optional.ofNullable(getConfiguredSaltGenerator()).orElseGet(SecureRandomSaltGenerator::new);
@@ -123,7 +124,7 @@ public class SimpleGCMConfig {
      * The generator of the salt for the values described in {@link #isLegacyDecryption()}: the configured generator
      * or salt, otherwise the all-zero salt that versions before 6.0 fell back to.
      *
-     * @return a {@link org.jasypt.salt.SaltGenerator} object
+     * @return a {@link SaltGenerator} object
      */
     public SaltGenerator getLegacySecretKeySaltGenerator() {
         return Optional.ofNullable(getConfiguredSaltGenerator()).orElseGet(ZeroSaltGenerator::new);
@@ -146,7 +147,11 @@ public class SimpleGCMConfig {
 
     @SneakyThrows
     private IvGenerator instantiateIvGenerator() {
-        Class<?> clazz = loadClassWithoutInit(this.ivGeneratorClassName);
+        if (this.ivGeneratorClassName == null || this.ivGeneratorClassName.isBlank()
+                || GeneratorRegistry.isKnownIvAlias(this.ivGeneratorClassName)) {
+            return GeneratorRegistry.resolveIvGenerator(this.ivGeneratorClassName);
+        }
+        Class<?> clazz = loadClassWithoutInit(this.ivGeneratorClassName.trim());
         if (!IvGenerator.class.isAssignableFrom(clazz)) {
             throw new IllegalArgumentException("Configured IV generator class " + this.ivGeneratorClassName + " does not implement " + IvGenerator.class.getName());
         }
@@ -164,7 +169,7 @@ public class SimpleGCMConfig {
     /**
      * <p>getActualIvGenerator.</p>
      *
-     * @return a {@link org.jasypt.iv.IvGenerator} object
+     * @return a {@link IvGenerator} object
      */
     public IvGenerator getActualIvGenerator() {
         return Optional.ofNullable(ivGenerator).orElseGet(this::instantiateIvGenerator);

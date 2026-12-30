@@ -10,8 +10,8 @@ import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMConfig;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMStringEncryptor;
 import com.ulisesbocchio.jasyptspringboot.exception.DecryptionException;
 import com.ulisesbocchio.jasyptspringboot.wrapper.EncryptableMapPropertySourceWrapper;
-import org.jasypt.encryption.StringEncryptor;
-import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
+import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
+import com.ulisesbocchio.jasyptspringboot.crypto.EncryptionException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
@@ -43,7 +43,7 @@ class DefaultPropertyResolverTest {
         @Override
         public String decrypt(String encryptedMessage) {
             if (!encryptedMessage.startsWith("enc:")) {
-                throw new EncryptionOperationNotPossibleException();
+                throw new EncryptionException();
             }
             return encryptedMessage.substring("enc:".length());
         }
@@ -99,7 +99,7 @@ class DefaultPropertyResolverTest {
         assertThatThrownBy(() -> resolver(new MockEnvironment()).resolvePropertyValue("ENC(not-encrypted)"))
                 .isInstanceOf(DecryptionException.class)
                 .hasMessageContaining("Unable to decrypt property: ENC(not-encrypted)")
-                .hasCauseInstanceOf(EncryptionOperationNotPossibleException.class);
+                .hasCauseInstanceOf(EncryptionException.class);
     }
 
     @Test
@@ -364,7 +364,7 @@ class DefaultPropertyResolverTest {
                 if ("opaque-second".equals(encryptedMessage)) {
                     return "second-secret";
                 }
-                throw new EncryptionOperationNotPossibleException();
+                throw new EncryptionException();
             }
         };
 
@@ -522,7 +522,7 @@ class DefaultPropertyResolverTest {
                     case "c-unclosed":
                         return "p@ss${unclosed";
                     default:
-                        throw new EncryptionOperationNotPossibleException();
+                        throw new EncryptionException();
                 }
             }
         };
@@ -609,7 +609,7 @@ class DefaultPropertyResolverTest {
                 if ("opaque-cipher".equals(encryptedMessage)) {
                     return "p$1\\2ENC(literal)";
                 }
-                throw new EncryptionOperationNotPossibleException();
+                throw new EncryptionException();
             }
         };
         DefaultPropertyResolver resolver = new DefaultPropertyResolver(opaqueEncryptor, new DefaultPropertyDetector(), new MockEnvironment(), true);
@@ -708,7 +708,7 @@ class DefaultPropertyResolverTest {
 
         assertThatThrownBy(() -> resolver.resolvePropertyValue(yaml))
                 .isInstanceOf(DecryptionException.class)
-                .hasCauseInstanceOf(EncryptionOperationNotPossibleException.class)
+                .hasCauseInstanceOf(EncryptionException.class)
                 .hasMessageNotContaining("synthetic-redis-secret");
     }
 
@@ -721,23 +721,23 @@ class DefaultPropertyResolverTest {
 
         assertThatThrownBy(() -> resolver.resolvePropertyValue("a=ENC(enc:first-secret)&b=ENC(corrupted)"))
                 .isInstanceOf(DecryptionException.class)
-                .hasCauseInstanceOf(EncryptionOperationNotPossibleException.class)
+                .hasCauseInstanceOf(EncryptionException.class)
                 .hasMessageNotContaining("first-secret")
                 .hasMessageNotContaining("corrupted");
 
         assertThatThrownBy(() -> resolver.resolvePropertyValue("a=${already.resolved}&b=ENC(corrupted)"))
                 .isInstanceOf(DecryptionException.class)
-                .hasCauseInstanceOf(EncryptionOperationNotPossibleException.class)
+                .hasCauseInstanceOf(EncryptionException.class)
                 .hasMessageNotContaining("super-secret-from-placeholder");
 
         assertThatThrownBy(() -> resolver.resolvePropertyValue("a=ENC(${secret.payload})"))
                 .isInstanceOf(DecryptionException.class)
-                .hasCauseInstanceOf(EncryptionOperationNotPossibleException.class)
+                .hasCauseInstanceOf(EncryptionException.class)
                 .hasMessageNotContaining("referenced-secret-payload");
 
         assertThatThrownBy(() -> resolver.resolvePropertyValue("ENC(${secret.payload})"))
                 .isInstanceOf(DecryptionException.class)
-                .hasCauseInstanceOf(EncryptionOperationNotPossibleException.class)
+                .hasCauseInstanceOf(EncryptionException.class)
                 .hasMessageNotContaining("referenced-secret-payload");
 
         assertThatThrownBy(() -> resolver.resolvePropertyValue("a=ENC(enc:first-secret)&b=ENC(unterminated"))

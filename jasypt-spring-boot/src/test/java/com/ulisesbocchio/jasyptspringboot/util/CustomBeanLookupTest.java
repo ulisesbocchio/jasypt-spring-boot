@@ -1,7 +1,7 @@
 package com.ulisesbocchio.jasyptspringboot.util;
 
 import jakarta.annotation.PostConstruct;
-import org.jasypt.encryption.StringEncryptor;
+import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.BeanCurrentlyInCreationException;

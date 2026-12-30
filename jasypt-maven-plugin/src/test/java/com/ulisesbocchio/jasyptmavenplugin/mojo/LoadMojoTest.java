@@ -3,7 +3,7 @@ package com.ulisesbocchio.jasyptmavenplugin.mojo;
 import com.ulisesbocchio.jasyptmavenplugin.TestEncryptors;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.project.MavenProject;
-import org.jasypt.encryption.StringEncryptor;
+import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Path;

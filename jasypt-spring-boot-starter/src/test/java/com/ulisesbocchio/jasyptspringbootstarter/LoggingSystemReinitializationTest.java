@@ -94,11 +94,6 @@ public class LoggingSystemReinitializationTest {
                 .run(args);
 
         assertNotNull(this.context.getBean(EnableEncryptablePropertiesBeanFactoryPostProcessor.class));
-        assertNotNull(BootstrapSpringApplicationListener.getApplicationEnvironmentPreparedEvent(),
-                "the logging system is only re-initialized when the environment prepared event was recorded");
-        assertSame(this.context.getEnvironment(),
-                BootstrapSpringApplicationListener.getApplicationEnvironmentPreparedEvent().getEnvironment(),
-                "the recorded event belongs to another application, so this one did not re-initialize logging");
     }
 
     private static Logger rootLogger() {

@@ -5,8 +5,8 @@ import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySourceConverter;
 import com.ulisesbocchio.jasyptspringboot.InterceptionMode;
 import com.ulisesbocchio.jasyptspringboot.detector.DefaultPropertyDetector;
 import com.ulisesbocchio.jasyptspringboot.resolver.DefaultLazyPropertyResolver;
-import org.jasypt.encryption.StringEncryptor;
-import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
+import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
+import com.ulisesbocchio.jasyptspringboot.crypto.EncryptionException;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.PayloadApplicationEvent;
@@ -90,7 +90,7 @@ class NewPropertySourcesListenerTest {
             @Override
             public String decrypt(String encryptedMessage) {
                 if (!encryptedMessage.startsWith("enc:")) {
-                    throw new EncryptionOperationNotPossibleException();
+                    throw new EncryptionException();
                 }
                 return encryptedMessage.substring("enc:".length());
             }

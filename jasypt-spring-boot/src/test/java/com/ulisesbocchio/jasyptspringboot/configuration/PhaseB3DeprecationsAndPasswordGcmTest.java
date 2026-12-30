@@ -4,20 +4,16 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import com.ulisesbocchio.jasyptspringboot.annotation.ConditionalOnMissingBean;
-import com.ulisesbocchio.jasyptspringboot.condition.OnMissingBeanCondition;
+import com.ulisesbocchio.jasyptspringboot.crypto.EncryptionException;
+import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricByteEncryptor;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMConfig;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMStringEncryptor;
 import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
-import org.jasypt.encryption.StringEncryptor;
-import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.env.ConfigurableEnvironment;
 
-import java.lang.reflect.AnnotatedElement;
-import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.util.Base64;
@@ -29,27 +25,36 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class PhaseB3DeprecationsAndPasswordGcmTest {
 
     @Test
-    void scheduledForRemovalDeprecationsAreAnnotatedFor62() throws Exception {
-        assertDeprecatedForRemoval(EncryptablePropertyResolverConfiguration.class
-                .getMethod("envCopy", ConfigurableEnvironment.class));
-        assertDeprecatedForRemoval(EncryptablePropertyResolverConfiguration.class
-                .getMethod("configProps", ConfigurableEnvironment.class));
-        assertDeprecatedForRemoval(ConditionalOnMissingBean.class);
-        assertDeprecatedForRemoval(OnMissingBeanCondition.class);
-        assertDeprecatedForRemoval(BootstrapSpringApplicationListener.class
-                .getMethod("getApplicationEnvironmentPreparedEvent"));
-        assertDeprecatedForRemoval(SimpleGCMStringEncryptor.class
-                .getConstructor(SimpleAsymmetricByteEncryptor.class));
-        assertDeprecatedForRemoval(JasyptEncryptorConfigurationProperties.class
-                .getMethod("applyDefaultsBeforeVersion5"));
+    void version62DeprecationsAreRemovedInVersion7() {
+        assertThatThrownBy(() -> EncryptablePropertyResolverConfiguration.class
+                .getMethod("envCopy", ConfigurableEnvironment.class))
+                .isInstanceOf(NoSuchMethodException.class);
+        assertThatThrownBy(() -> EncryptablePropertyResolverConfiguration.class
+                .getMethod("configProps", ConfigurableEnvironment.class))
+                .isInstanceOf(NoSuchMethodException.class);
+        assertThatThrownBy(() -> Class.forName("com.ulisesbocchio.jasyptspringboot.annotation.ConditionalOnMissingBean"))
+                .isInstanceOf(ClassNotFoundException.class);
+        assertThatThrownBy(() -> Class.forName("com.ulisesbocchio.jasyptspringboot.condition.OnMissingBeanCondition"))
+                .isInstanceOf(ClassNotFoundException.class);
+        assertThatThrownBy(() -> BootstrapSpringApplicationListener.class
+                .getMethod("getApplicationEnvironmentPreparedEvent"))
+                .isInstanceOf(NoSuchMethodException.class);
+        assertThatThrownBy(() -> SimpleGCMStringEncryptor.class
+                .getConstructor(SimpleAsymmetricByteEncryptor.class))
+                .isInstanceOf(NoSuchMethodException.class);
+        assertThatThrownBy(() -> JasyptEncryptorConfigurationProperties.class
+                .getMethod("applyDefaultsBeforeVersion5"))
+                .isInstanceOf(NoSuchMethodException.class);
     }
 
     @Test
-    void optInPasswordGcmEncryptsWithJsb2AuthenticatedFormatAndInteroperatesWithSimpleGcm() {
-        for (String alg : new String[]{"AES-256-GCM", "AES/GCM/NoPadding", "aes-256-gcm"}) {
+    void defaultPasswordModeUsesJsb2AuthenticatedAesGcmAndInteroperatesWithSimpleGcm() {
+        for (String alg : new String[]{null, "AES-256-GCM", "AES/GCM/NoPadding", "aes-256-gcm"}) {
             JasyptEncryptorConfigurationProperties props = new JasyptEncryptorConfigurationProperties();
             props.setPassword("gcm-optin-pass");
-            props.setAlgorithm(alg);
+            if (alg != null) {
+                props.setAlgorithm(alg);
+            }
             props.setKeyObtentionIterations("1000");
 
             StringEncryptor encryptor = new StringEncryptorBuilder(props, "jasypt.encryptor").build();
@@ -83,7 +88,6 @@ class PhaseB3DeprecationsAndPasswordGcmTest {
 
         JasyptEncryptorConfigurationProperties dual = new JasyptEncryptorConfigurationProperties();
         dual.setPassword("des-migration-pass");
-        dual.setAlgorithm("AES-256-GCM");
         dual.setKeyObtentionIterations("1000");
         dual.setIvGeneratorClassname("org.jasypt.iv.NoIvGenerator");
         dual.setPasswordGcmDualRead(true);
@@ -98,7 +102,6 @@ class PhaseB3DeprecationsAndPasswordGcmTest {
         // Single-read password GCM also substitutes SecureRandomIvGenerator if a stale NoIvGenerator remains configured
         JasyptEncryptorConfigurationProperties singleRead = new JasyptEncryptorConfigurationProperties();
         singleRead.setPassword("des-migration-pass");
-        singleRead.setAlgorithm("AES-256-GCM");
         singleRead.setKeyObtentionIterations("1000");
         singleRead.setIvGeneratorClassname("org.jasypt.iv.NoIvGenerator");
         singleRead.setPasswordGcmDualRead(false);
@@ -110,6 +113,7 @@ class PhaseB3DeprecationsAndPasswordGcmTest {
     void dualReadPasswordGcmWritesJsb2ReadsLegacyPbeAndNeverDowngradesTamperedGcm() {
         JasyptEncryptorConfigurationProperties legacyProps = new JasyptEncryptorConfigurationProperties();
         legacyProps.setPassword("dual-read-pass");
+        legacyProps.setAlgorithm("PBEWITHHMACSHA512ANDAES_256");
         legacyProps.setKeyObtentionIterations("1000");
         String legacyPbeCiphertext = new StringEncryptorBuilder(legacyProps, "jasypt.encryptor")
                 .build()
@@ -117,7 +121,6 @@ class PhaseB3DeprecationsAndPasswordGcmTest {
 
         JasyptEncryptorConfigurationProperties dualProps = new JasyptEncryptorConfigurationProperties();
         dualProps.setPassword("dual-read-pass");
-        dualProps.setAlgorithm("AES-256-GCM");
         dualProps.setKeyObtentionIterations("1000");
         dualProps.setPasswordGcmDualRead(true);
         StringEncryptor dual = new StringEncryptorBuilder(dualProps, "jasypt.encryptor").build();
@@ -135,13 +138,12 @@ class PhaseB3DeprecationsAndPasswordGcmTest {
         tamperedBytes[tamperedBytes.length - 1] ^= 0x01;
         String tampered = Base64.getEncoder().encodeToString(tamperedBytes);
         assertThatThrownBy(() -> dual.decrypt(tampered))
-                .isInstanceOf(EncryptionOperationNotPossibleException.class)
+                .isInstanceOf(EncryptionException.class)
                 .hasMessageContaining("AES-GCM");
 
         // Reject GCM algorithm as legacy fallback target
         JasyptEncryptorConfigurationProperties badLegacy = new JasyptEncryptorConfigurationProperties();
         badLegacy.setPassword("dual-read-pass");
-        badLegacy.setAlgorithm("AES-256-GCM");
         badLegacy.setPasswordGcmDualRead(true);
         badLegacy.setPasswordGcmLegacyAlgorithm("AES-256-GCM");
         assertThatThrownBy(() -> new StringEncryptorBuilder(badLegacy, "jasypt.encryptor").build())
@@ -150,7 +152,7 @@ class PhaseB3DeprecationsAndPasswordGcmTest {
     }
 
     @Test
-    void startupAdvisoriesLogOncePerCategoryAndStaySilentWhenHardened() throws Exception {
+    void startupAdvisoriesStaySilentOnVersion7DefaultsAndWarnOnceOnWeakOverrides() throws Exception {
         Logger logger = (Logger) LoggerFactory.getLogger(StringEncryptorBuilder.class);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
         appender.start();
@@ -164,40 +166,36 @@ class PhaseB3DeprecationsAndPasswordGcmTest {
             String pubB64 = Base64.getEncoder().encodeToString(keys.getPublic().getEncoded());
             String privB64 = Base64.getEncoder().encodeToString(keys.getPrivate().getEncoded());
 
-            // Hardened settings emit zero 7.0 advisories
-            JasyptEncryptorConfigurationProperties hardenedAsym = new JasyptEncryptorConfigurationProperties();
-            hardenedAsym.setPublicKeyString(pubB64);
-            hardenedAsym.setPrivateKeyString(privB64);
-            hardenedAsym.setAsymmetricAlgorithm("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
-            hardenedAsym.setAsymmetricHybrid(true);
-            hardenedAsym.setAsymmetricStrictHybrid(true);
-            hardenedAsym.setAsymmetricHybridAuthenticated(true);
-            hardenedAsym.setAsymmetricMinKeyBits(2048);
-            new StringEncryptorBuilder(hardenedAsym, "jasypt.encryptor").build();
+            // 7.0 defaults emit ZERO advisories
+            JasyptEncryptorConfigurationProperties defaultAsym = new JasyptEncryptorConfigurationProperties();
+            defaultAsym.setPublicKeyString(pubB64);
+            defaultAsym.setPrivateKeyString(privB64);
+            new StringEncryptorBuilder(defaultAsym, "jasypt.encryptor").build();
 
-            JasyptEncryptorConfigurationProperties hardenedPwd = new JasyptEncryptorConfigurationProperties();
-            hardenedPwd.setPassword("hardened-pass");
-            hardenedPwd.setAlgorithm("AES-256-GCM");
-            new StringEncryptorBuilder(hardenedPwd, "jasypt.encryptor").build();
+            JasyptEncryptorConfigurationProperties defaultPwd = new JasyptEncryptorConfigurationProperties();
+            defaultPwd.setPassword("hardened-pass");
+            new StringEncryptorBuilder(defaultPwd, "jasypt.encryptor").build();
 
             assertThat(warnings(appender)).isEmpty();
 
-            // Legacy defaults emit each advisory exactly ONCE across repeated builds
+            // Explicit legacy overrides emit each advisory exactly ONCE across repeated builds
             JasyptEncryptorConfigurationProperties legacyAsym = new JasyptEncryptorConfigurationProperties();
             legacyAsym.setPublicKeyString(pubB64);
             legacyAsym.setPrivateKeyString(privB64);
+            legacyAsym.applyDefaultsBeforeVersion7();
             new StringEncryptorBuilder(legacyAsym, "jasypt.encryptor").build();
             new StringEncryptorBuilder(legacyAsym, "jasypt.encryptor").build();
 
             JasyptEncryptorConfigurationProperties legacyPbe = new JasyptEncryptorConfigurationProperties();
             legacyPbe.setPassword("legacy-pass");
+            legacyPbe.setAlgorithm("PBEWITHHMACSHA512ANDAES_256");
             new StringEncryptorBuilder(legacyPbe, "jasypt.encryptor").build();
             new StringEncryptorBuilder(legacyPbe, "jasypt.encryptor").build();
 
             List<String> warns = warnings(appender);
-            assertThat(warns.stream().filter(m -> m.contains("Asymmetric encryptor is running with 6.x compatibility defaults"))).hasSize(1);
-            assertThat(warns.stream().filter(m -> m.contains("asymmetric-min-key-bits=0 is below 2048 bits"))).hasSize(1);
-            assertThat(warns.stream().filter(m -> m.contains("Password-based encryption is using unauthenticated PBE"))).hasSize(1);
+            assertThat(warns.stream().filter(m -> m.contains("Asymmetric encryptor is configured with weakened legacy settings"))).hasSize(1);
+            assertThat(warns.stream().filter(m -> m.contains("asymmetric-min-key-bits=0 is below the recommended 2048-bit"))).hasSize(1);
+            assertThat(warns.stream().filter(m -> m.contains("Password-based encryption is using legacy unauthenticated PBE"))).hasSize(1);
         } finally {
             logger.detachAppender(appender);
             appender.stop();
@@ -209,12 +207,5 @@ class PhaseB3DeprecationsAndPasswordGcmTest {
                 .filter(e -> e.getLevel() == Level.WARN)
                 .map(ILoggingEvent::getFormattedMessage)
                 .toList();
-    }
-
-    private static void assertDeprecatedForRemoval(AnnotatedElement element) {
-        Deprecated deprecated = element.getAnnotation(Deprecated.class);
-        assertThat(deprecated).as("Expected @Deprecated on %s", element).isNotNull();
-        assertThat(deprecated.since()).isEqualTo("6.2.0");
-        assertThat(deprecated.forRemoval()).isTrue();
     }
 }

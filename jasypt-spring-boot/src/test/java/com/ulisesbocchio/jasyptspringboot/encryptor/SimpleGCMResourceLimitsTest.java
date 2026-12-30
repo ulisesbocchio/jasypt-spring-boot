@@ -1,6 +1,6 @@
 package com.ulisesbocchio.jasyptspringboot.encryptor;
 
-import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
+import com.ulisesbocchio.jasyptspringboot.crypto.EncryptionException;
 import org.junit.jupiter.api.Test;
 
 import javax.crypto.Cipher;
@@ -47,7 +47,7 @@ class SimpleGCMResourceLimitsTest {
 
         // Uncached rejection
         SimpleGCMByteEncryptor limited = new SimpleGCMByteEncryptor(config(1, 3));
-        EncryptionOperationNotPossibleException failure = assertThrows(EncryptionOperationNotPossibleException.class,
+        EncryptionException failure = assertThrows(EncryptionException.class,
                 () -> limited.decrypt(ciphertext));
         assertTrue(failure.getMessage().contains("exceeds the configured maximum"));
 
@@ -69,7 +69,7 @@ class SimpleGCMResourceLimitsTest {
 
         SimpleGCMByteEncryptor cachedLimited = new SimpleGCMByteEncryptor(seededConfig);
         assertArrayEquals(MESSAGE, cachedLimited.decrypt(legacyCiphertext));
-        EncryptionOperationNotPossibleException cachedFailure = assertThrows(EncryptionOperationNotPossibleException.class,
+        EncryptionException cachedFailure = assertThrows(EncryptionException.class,
                 () -> cachedLimited.decrypt(ciphertext));
         assertTrue(cachedFailure.getMessage().contains("exceeds the configured maximum"));
 
@@ -95,7 +95,7 @@ class SimpleGCMResourceLimitsTest {
         for (int count : new int[]{0, -1, 3}) {
             byte[] altered = ciphertext.clone();
             ByteBuffer.wrap(altered, 4, 4).putInt(count);
-            assertThrows(EncryptionOperationNotPossibleException.class, () -> encryptor.decrypt(altered));
+            assertThrows(EncryptionException.class, () -> encryptor.decrypt(altered));
         }
     }
 
@@ -241,9 +241,9 @@ class SimpleGCMResourceLimitsTest {
         SimpleGCMByteEncryptor other = new SimpleGCMByteEncryptor(otherConfig);
 
         byte[] ciphertext = first.encrypt(MESSAGE);
-        assertThrows(EncryptionOperationNotPossibleException.class, () -> other.decrypt(ciphertext));
-        assertThrows(EncryptionOperationNotPossibleException.class, () -> first.decrypt(new byte[5]));
-        assertThrows(EncryptionOperationNotPossibleException.class, () -> first.decrypt(null));
+        assertThrows(EncryptionException.class, () -> other.decrypt(ciphertext));
+        assertThrows(EncryptionException.class, () -> first.decrypt(new byte[5]));
+        assertThrows(EncryptionException.class, () -> first.decrypt(null));
 
         SimpleGCMStringEncryptor stringEncryptor = new SimpleGCMStringEncryptor(first);
         String encrypted = stringEncryptor.encrypt("hello-gcm");

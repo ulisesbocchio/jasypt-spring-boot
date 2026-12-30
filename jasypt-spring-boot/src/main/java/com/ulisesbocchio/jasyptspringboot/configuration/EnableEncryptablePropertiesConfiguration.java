@@ -2,25 +2,21 @@ package com.ulisesbocchio.jasyptspringboot.configuration;
 
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySourceConverter;
 import com.ulisesbocchio.jasyptspringboot.caching.NewPropertySourcesListener;
+import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
 import lombok.extern.slf4j.Slf4j;
-import org.jasypt.encryption.StringEncryptor;
-import org.jasypt.encryption.pbe.config.StringPBEConfig;
-import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.ImportRuntimeHints;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.ImportRuntimeHints;
 import org.springframework.core.env.ConfigurableEnvironment;
-import org.springframework.core.env.Environment;
-import org.springframework.core.env.PropertySource;
 
 /**
  * <p>Configuration class that registers a {@link org.springframework.beans.factory.config.BeanFactoryPostProcessor} that wraps all {@link org.springframework.core.env.PropertySource} defined in the {@link org.springframework.core.env.Environment}
- * with {@link com.ulisesbocchio.jasyptspringboot.wrapper.EncryptablePropertySourceWrapper} and defines a default {@link org.jasypt.encryption.StringEncryptor} for decrypting properties
+ * with {@link com.ulisesbocchio.jasyptspringboot.wrapper.EncryptablePropertySourceWrapper} and defines a default {@link StringEncryptor} for decrypting properties
  * that can be configured through the same properties it wraps.</p>
- * <p>The {@link org.jasypt.encryption.StringEncryptor} bean is only defined when no other
- * bean of type {@link org.jasypt.encryption.StringEncryptor} is present in the Application Context, thus allowing for custom definition if required.</p>
- * <p>The default {@link org.jasypt.encryption.StringEncryptor} can be configured through the following properties: </p>
+ * <p>The {@link StringEncryptor} bean is only defined when no other
+ * bean of type {@link StringEncryptor} is present in the Application Context, thus allowing for custom definition if required.</p>
+ * <p>The default password-based {@link StringEncryptor} can be configured through the following properties: </p>
  * <table border="1">
  *     <tr>
  *         <td>Key</td><td>Required</td><td>Default Value</td>
@@ -29,14 +25,15 @@ import org.springframework.core.env.PropertySource;
  *         <td>jasypt.encryptor.password</td><td><b>True</b></td><td> - </td>
  *     </tr>
  *     <tr>
- *         <td>jasypt.encryptor.algorithm</td><td>False</td><td>PBEWITHHMACSHA512ANDAES_256</td>
+ *         <td>jasypt.encryptor.algorithm</td><td>False</td><td>AES-256-GCM</td>
  *     </tr>
  *     <tr>
- *         <td>jasypt.encryptor.keyObtentionIterations</td><td>False</td><td>210000 (600000 for algorithms not based on HMAC-SHA512)</td>
+ *         <td>jasypt.encryptor.keyObtentionIterations</td><td>False</td><td>600000 (210000 for HMAC-SHA512 PBE algorithms)</td>
  *     </tr>
  *     <tr>
  *         <td>jasypt.encryptor.poolSize</td><td>False</td><td>1</td>
- *     </tr><tr>
+ *     </tr>
+ *     <tr>
  *         <td>jasypt.encryptor.providerName</td><td>False</td><td>null (JVM default, typically SunJCE)</td>
  *     </tr>
  *     <tr>
@@ -50,10 +47,7 @@ import org.springframework.core.env.PropertySource;
  *     </tr>
  * </table>
  *
- * <p>For mor information about the configuration properties</p>
- *
  * @author Ulises Bocchio
- * @see StringPBEConfig
  * @version $Id: $Id
  */
 @Configuration

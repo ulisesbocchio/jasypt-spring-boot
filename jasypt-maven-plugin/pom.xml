@@ -5,7 +5,7 @@
     <parent>
         <artifactId>jasypt-spring-boot-parent</artifactId>
         <groupId>com.github.ulisesbocchio</groupId>
-        <version>6.2.2-SNAPSHOT</version>
+        <version>7.0.0-SNAPSHOT</version>
     </parent>
 
     <artifactId>jasypt-maven-plugin</artifactId>
@@ -13,7 +13,7 @@
     <packaging>maven-plugin</packaging>
 
     <properties>
-        <maven.version>3.9.6</maven.version>
+        <maven.version>3.9.16</maven.version>
         <maven-plugin-annotations.version>3.16.0</maven-plugin-annotations.version>
         <maven-plugin-plugin.version>3.16.0</maven-plugin-plugin.version>
         <maven-invoker-plugin.version>3.10.1</maven-invoker-plugin.version>

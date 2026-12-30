@@ -24,13 +24,13 @@ Each lookup flows through a 4-stage lazy pipeline:
 | Mode | Confidentiality | Integrity / Tamper Detection | Startup Latency | Operational Fit |
 |---|---|---|---|---|
 | **AES-256-GCM (256-bit key)** | AES-256-GCM | **Yes (128-bit GCM tag)** | Sub-millisecond | **Best overall** for production/CI with a secret manager or mounted key file |
-| **AES-256-GCM (password)** | AES-256-GCM | **Yes (128-bit GCM tag)** | ~1 PBKDF2 derivation per unique `(salt, iterations)` (LRU cached, default 512) | Great when managing a human/env passphrase instead of raw key bytes |
-| **Asymmetric RSA + Authenticated Hybrid v2** | RSA-OAEP-SHA256 + AES-256-GCM | **Yes (GCM tag + AAD over header & wrapped DEK)** | Fast (1 RSA unwrap per secret) | Best when writers (devs/CI) must **not** hold the decryption key |
-| **PBE (`PBEWITHHMACSHA512ANDAES_256`)** | AES-256-CBC | **No (unauthenticated CBC)** | 1 PBKDF2 derivation per secret (no salt reuse) | Legacy compatibility (`7.0` will default password mode to AES-256-GCM) |
+| **AES-256-GCM (password)** | AES-256-GCM | **Yes (128-bit GCM tag)** | ~1 PBKDF2 derivation per unique `(salt, iterations)` (LRU cached, default 512) | **Default in `7.0+`** for `jasypt.encryptor.password` — authenticated encryption from a passphrase |
+| **Asymmetric RSA + Authenticated Hybrid v2** | RSA-OAEP-SHA256 + AES-256-GCM | **Yes (GCM tag + AAD over header & wrapped DEK)** | Fast (1 RSA unwrap per secret) | **Default in `7.0+`** for asymmetric keys — best when writers (devs/CI) must **not** hold the decryption key |
+| **PBE (`PBEWITHHMACSHA512ANDAES_256`)** | AES-256-CBC | **No (unauthenticated CBC)** | 1 PBKDF2 derivation per secret (no salt reuse) | Legacy compatibility (`algorithm: PBEWITHHMACSHA512ANDAES_256`, opt-in in `7.0+`) |
 
 ### Why PBKDF2 Iteration Counts Matter
 
-- Default `6.x` PBE uses `210,000` iterations for `PBEWITHHMACSHA512ANDAES_256` and `600,000` for other PBKDF2 algorithms (per OWASP recommendations, addressing CVE-2026-9370).
+- Default `7.0+` password mode (`AES-256-GCM` / `PBKDF2WithHmacSHA256`) uses `600,000` iterations; opt-in PBE uses `210,000` iterations for `PBEWITHHMACSHA512ANDAES_256` and `600,000` for other PBKDF2 algorithms (per OWASP recommendations, addressing CVE-2026-9370).
 - In **PBE**, every encrypted property has its own random salt, so decrypting `N` secrets performs `N` PBKDF2 derivations at startup.
 - In **password-mode AES-256-GCM**, `SimpleGCMByteEncryptor` caches derived keys in a bounded LRU cache (`gcm-derived-key-cache-size`, default `512`, keyed by `(salt, iterations)`). Values encrypted by the same encryptor instance share a salt and derive the key only once; values encrypted separately with distinct random salts derive once each up to the cache bound.
 - In **raw-key AES-256-GCM**, there is no PBKDF2 derivation at all — startup decryption is instantaneous regardless of how many secrets you have.
@@ -43,4 +43,4 @@ Introduced in `6.2.0`, [`jasypt-spring-boot-crypto`](../../jasypt-spring-boot-cr
 - Library-owned `StringEncryptor`, `ByteEncryptor`, `SaltGenerator`, and `IvGenerator` interfaces with **zero Spring** and **zero `org.jasypt:jasypt`** runtime dependencies.
 - A clean-room MIT-licensed, byte-for-byte Jasypt-wire-compatible PBE implementation (`JasyptCompatiblePBEByteEncryptor` / `JasyptCompatiblePBEStringEncryptor`) verified bidirectionally against `org.jasypt:jasypt:1.9.3`.
 
-This decouples `jasypt-spring-boot` from the unmaintained `org.jasypt:jasypt:1.9.3` artifact in preparation for `7.0.0`. Existing `ENC(...)` ciphertexts stay readable when the encryptor uses the same parameters that created them (values encrypted with pre-6.0 PBE defaults require `jasypt.encryptor.key-obtention-iterations=1000` or re-encryption — see [Upgrading to `6.x`](../migration/upgrading-to-6.x.md)).
+In `7.0.0`, `org.jasypt:jasypt:1.9.3` is completely removed from every core module (`jasypt-spring-boot`, starter, Maven plugin, CLI, and Gradle plugin). Applications that still register legacy `org.jasypt.encryption.StringEncryptor` beans can opt into [`jasypt-spring-boot-jasypt-compat`](../../jasypt-spring-boot-jasypt-compat/README.md). Existing `ENC(...)` ciphertexts stay readable when the encryptor uses the same parameters that created them (see [Upgrading to `7.0.0`](../migration/upgrading-to-7.0.md) and [Upgrading to `6.x`](../migration/upgrading-to-6.x.md)).

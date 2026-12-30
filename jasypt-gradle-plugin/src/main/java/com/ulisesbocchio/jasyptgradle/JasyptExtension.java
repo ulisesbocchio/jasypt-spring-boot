@@ -84,7 +84,7 @@ public class JasyptExtension {
         encryptSuffix.convention(")");
         decryptPrefix.convention("DEC(");
         decryptSuffix.convention(")");
-        oldMajorVersion.convention(5);
+        oldMajorVersion.convention(6);
     }
 
     private static String defaultConfigLocation(ProjectLayout layout) {

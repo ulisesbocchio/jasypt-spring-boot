@@ -9,8 +9,8 @@ Standalone command-line tool for encrypting, decrypting, rotating, and upgrading
 brew install ulisesbocchio/tap/jasypt
 
 # Or auditable installer script with SHA-256 verification
-curl -fsSLO https://github.com/ulisesbocchio/jasypt-spring-boot/releases/download/jasypt-spring-boot-parent-6.2.1/install.sh
-bash install.sh --version 6.2.1
+curl -fsSLO https://github.com/ulisesbocchio/jasypt-spring-boot/releases/download/jasypt-spring-boot-parent-7.0.0/install.sh
+bash install.sh --version 7.0.0
 ```
 
 See [Install the `jasypt` CLI](../docs/how-to/install-cli.md) for direct GitHub Releases / Maven Central checksum verification and JBang usage.
@@ -25,15 +25,13 @@ jasypt --help
 # AES-256-GCM with a 256-bit key file
 jasypt encrypt-value --gcm-secret-key-location file:secret_key.b64 --value "my-secret"
 
-# AES-256-GCM with a password
+# AES-256-GCM with a password (default in 7.0+)
 JASYPT_ENCRYPTOR_PASSWORD="my-password" jasypt encrypt-value \
-  --password-env JASYPT_ENCRYPTOR_PASSWORD --algorithm AES-256-GCM --value "my-secret"
+  --password-env JASYPT_ENCRYPTOR_PASSWORD --value "my-secret"
 
-# Asymmetric RSA (PEM public key, hardened OAEP-SHA256 + authenticated hybrid)
+# Asymmetric RSA (PEM public key — OAEP-SHA256 + authenticated hybrid v2 by default in 7.0+)
 jasypt encrypt-value \
   --public-key-location file:public_key.pem --public-key-format PEM \
-  --asymmetric-algorithm RSA/ECB/OAEPWithSHA-256AndMGF1Padding \
-  --asymmetric-hybrid true --asymmetric-hybrid-authenticated true \
   --value "my-secret"
 
 # Encrypt DEC(...) placeholders in a YAML file in place

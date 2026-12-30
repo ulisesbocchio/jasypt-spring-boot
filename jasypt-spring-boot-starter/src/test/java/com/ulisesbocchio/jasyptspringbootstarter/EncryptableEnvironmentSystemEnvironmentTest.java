@@ -1,6 +1,8 @@
 package com.ulisesbocchio.jasyptspringbootstarter;
 
+import com.ulisesbocchio.jasyptspringboot.configuration.StringEncryptorBuilder;
 import com.ulisesbocchio.jasyptspringboot.environment.StandardEncryptableEnvironment;
+import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -21,16 +23,21 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 public class EncryptableEnvironmentSystemEnvironmentTest {
 
-    // "mypassword" encrypted with the password "passphrase" and the default algorithm
-    private static final String ENCRYPTED = "ENC(Z6c9SmlxJ9ShZYSC657hGl1750La6/l+WHS0FTwVE/V2K5iVIzCYVesKXaEuIYoV)";
+    private static String encryptDefault(String password, String value) {
+        JasyptEncryptorConfigurationProperties props = new JasyptEncryptorConfigurationProperties();
+        props.setPassword(password);
+        return "ENC(" + new StringEncryptorBuilder(props, "jasypt.encryptor").build().encrypt(value) + ")";
+    }
 
     @Test
     public void encryptedEnvironmentVariableIsDecryptedForRelaxedLookupsAndPlaceholders() throws Exception {
-        new EnvironmentVariables("MY_PWD", ENCRYPTED).execute(() -> {
+        String encrypted = encryptDefault("passphrase", "mypassword");
+        new EnvironmentVariables("MY_PWD", encrypted).execute(() -> {
             try (ConfigurableApplicationContext context = new SpringApplicationBuilder(TestConfig.class)
                     .environment(new StandardEncryptableEnvironment())
                     .web(WebApplicationType.NONE)
-                    .run("--jasypt.encryptor.password=passphrase",
+                    .run("--spring.config.name=none",
+                            "--jasypt.encryptor.password=passphrase",
                             "--my.url=http://my-user:${my.pwd}@my-app:8080/foo/")) {
                 ConfigurableEnvironment environment = context.getEnvironment();
 

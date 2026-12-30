@@ -29,7 +29,7 @@ Add the starter to your Spring Boot 4 project's `pom.xml`:
 <dependency>
     <groupId>com.github.ulisesbocchio</groupId>
     <artifactId>jasypt-spring-boot-starter</artifactId>
-    <version>6.2.1</version>
+    <version>7.0.0</version>
 </dependency>
 ```
 

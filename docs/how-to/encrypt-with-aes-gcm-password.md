@@ -4,9 +4,7 @@
 
 Use authenticated AES-256-GCM derived from a passphrase via PBKDF2 (`600,000` iterations, random 16-byte salt per encryptor, embedded in the `JSB\x02` ciphertext header so only the password is required to decrypt).
 
-There are two equivalent property ways to configure password-mode AES-256-GCM:
-- **`jasypt.encryptor.password` + `jasypt.encryptor.algorithm: AES-256-GCM`** *(recommended in `6.2+` — matches the planned `7.0` default)*
-- **`jasypt.encryptor.gcm-secret-key-password`** *(dedicated GCM password property; do not also set `jasypt.encryptor.password`)*
+Starting in **`7.0.0`**, this is the **default** mode whenever you set `jasypt.encryptor.password` — no extra `jasypt.encryptor.algorithm` property is required. (`jasypt.encryptor.gcm-secret-key-password` also remains supported when `jasypt.encryptor.password` is not set.)
 
 ---
 
@@ -24,14 +22,15 @@ export JASYPT_ENCRYPTOR_PASSWORD="my-strong-passphrase"
 
 ### Encrypt a Single Value
 
+> **Tooling version:** The shortened commands below omit `--algorithm AES-256-GCM` because `7.0.0+` defaults password mode to `AES-256-GCM`. Ensure your `jasypt` CLI (`jasypt --version`, upgrade via `brew upgrade jasypt` or `install.sh --version 7.0.0`) and Gradle plugin (`7.0.0+`) are updated first; if you are still on `6.2.x` tooling, pass `--algorithm AES-256-GCM` / `JASYPT_ENCRYPTOR_ALGORITHM="AES-256-GCM"` explicitly.
+
 <details open>
 <summary><b>CLI (<code>jasypt</code>)</b></summary>
 
 ```bash
-# Recommended (6.2+ unified password + AES-256-GCM)
+# Default in 7.0+ (jasypt.encryptor.password uses AES-256-GCM automatically)
 jasypt encrypt-value \
   --password-env JASYPT_ENCRYPTOR_PASSWORD \
-  --algorithm AES-256-GCM \
   --value "my-api-token"
 # ENC(SlNCA...)
 
@@ -48,9 +47,8 @@ JASYPT_GCM_PASSWORD="my-strong-passphrase" jasypt encrypt-value \
 <summary><b>Maven Plugin</b></summary>
 
 ```bash
-mvn com.github.ulisesbocchio:jasypt-maven-plugin:6.2.1:encrypt-value \
+mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.0.0:encrypt-value \
   -Djasypt.encryptor.password="$JASYPT_ENCRYPTOR_PASSWORD" \
-  -Djasypt.encryptor.algorithm="AES-256-GCM" \
   -Djasypt.plugin.value="my-api-token"
 ```
 
@@ -69,7 +67,6 @@ jasypt {
 
 ```bash
 JASYPT_ENCRYPTOR_PASSWORD="my-strong-passphrase" \
-JASYPT_ENCRYPTOR_ALGORITHM="AES-256-GCM" \
 ./gradlew jasyptEncryptValue -PjasyptValue="my-api-token"
 ```
 
@@ -79,10 +76,6 @@ JASYPT_ENCRYPTOR_ALGORITHM="AES-256-GCM" \
 
 ```yaml
 # src/main/resources/application.yml
-jasypt:
-  encryptor:
-    algorithm: AES-256-GCM
-
 api:
   token: DEC(my-api-token)
 ```
@@ -90,22 +83,17 @@ api:
 ```bash
 jasypt encrypt \
   --file src/main/resources/application.yml \
-  --password-env JASYPT_ENCRYPTOR_PASSWORD \
-  --algorithm AES-256-GCM
+  --password-env JASYPT_ENCRYPTOR_PASSWORD
 ```
 
 ---
 
 ## 3. Configure Spring Boot
 
-Add `jasypt-spring-boot-starter` (`6.2.1`), set `algorithm: AES-256-GCM`, and place `ENC(...)` in `application.yml`:
+Add `jasypt-spring-boot-starter` (`7.0.0`) and place `ENC(...)` in `application.yml` (no extra `jasypt.encryptor.*` properties needed):
 
 ```yaml
 # src/main/resources/application.yml
-jasypt:
-  encryptor:
-    algorithm: AES-256-GCM
-
 api:
   token: ENC(SlNCA...)
 ```
@@ -156,5 +144,5 @@ class GcmPasswordDecryptionTest {
 ## Runnable Sample & See Also
 
 - **Sample app:** [`jasypt-spring-boot-demo-custom-encryptor-gcm`](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/master/jasypt-spring-boot-demo-custom-encryptor-gcm) (`nosalt` and `password` profiles)
-- **Migrating existing PBE secrets with zero downtime?** → [Preparing for 7.0: Dual-Read PBE → GCM Migration](../migration/preparing-for-7.0.md#3-opt-in-to-authenticated-password-aes-256-gcm)
+- **Migrating existing `6.x` PBE secrets with zero downtime?** → [Upgrading to 7.0.0: Password-Mode Ciphertexts](../migration/upgrading-to-7.0.md#2-password-mode-ciphertexts-pbe--aes-256-gcm)
 - **All GCM properties & derived-key cache settings:** [Configuration Reference](../reference/configuration-properties.md#authenticated-aes-256-gcm-encryption)

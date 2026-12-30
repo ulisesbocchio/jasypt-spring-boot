@@ -174,12 +174,46 @@ class JasyptGradlePluginTest {
     @Test
     void upgradesLegacyCiphertext() throws Exception {
         Files.writeString(file(), "secret=ENC(" + LEGACY_VALUE + ")\n");
+        Files.writeString(projectDir.resolve("build.gradle"), """
+                plugins {
+                    id 'com.github.ulisesbocchio.jasypt'
+                }
+
+                jasypt {
+                    password = providers.gradleProperty('fixturePassword').orElse('test-password')
+                    oldMajorVersion = 5
+                }
+                """);
 
         runner().withArguments("jasyptUpgrade", "-PfixturePassword=legacy-password").build();
 
         assertThat(Files.readString(file())).doesNotContain(LEGACY_VALUE).startsWith("secret=ENC(");
         assertThat(runner().withArguments("jasyptDecrypt", "-PfixturePassword=legacy-password").build().getOutput())
                 .contains("secret=DEC(legacy secret value)");
+    }
+
+    @Test
+    void upgradesVersion6PbeToVersion7DefaultGcm() throws Exception {
+        com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties v6Props =
+                new com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties();
+        v6Props.setPassword("v6-password");
+        v6Props.setAlgorithm("PBEWITHHMACSHA512ANDAES_256");
+        String v6Ciphertext = new com.ulisesbocchio.jasyptspringboot.configuration.StringEncryptorBuilder(v6Props, "jasypt.encryptor")
+                .build()
+                .encrypt("gradle-v6-pbe-secret");
+
+        Files.writeString(file(), "secret=ENC(" + v6Ciphertext + ")\n");
+
+        // Default oldMajorVersion is 6 in 7.0+
+        runner().withArguments("jasyptUpgrade", "-PfixturePassword=v6-password").build();
+
+        String upgraded = Files.readString(file());
+        assertThat(upgraded).doesNotContain(v6Ciphertext).startsWith("secret=ENC(");
+        String b64 = upgraded.replace("secret=ENC(", "").replace(")", "").trim();
+        assertThat(java.util.Base64.getDecoder().decode(b64))
+                .startsWith(new byte[]{'J', 'S', 'B', 2});
+        assertThat(runner().withArguments("jasyptDecrypt", "-PfixturePassword=v6-password").build().getOutput())
+                .contains("secret=DEC(gradle-v6-pbe-secret)");
     }
 
     @Test
@@ -194,18 +228,18 @@ class JasyptGradlePluginTest {
                 new com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricConfig();
         v6.setPublicKey(pubB64);
         v6.setPrivateKey(privB64);
+        v6.setAlgorithm("RSA");
+        v6.setHybrid(false);
+        v6.setStrictHybrid(false);
+        v6.setHybridAuthenticatedEnvelope(false);
+        v6.setMinKeyBits(0);
         String v6Ciphertext = new com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricStringEncryptor(v6)
                 .encrypt("gradle-rsa-secret");
 
         Path configFile = projectDir.resolve("hardened.properties");
         Files.writeString(configFile,
                 "jasypt.encryptor.public-key-string=" + pubB64 + "\n"
-                        + "jasypt.encryptor.private-key-string=" + privB64 + "\n"
-                        + "jasypt.encryptor.asymmetric-algorithm=RSA/ECB/OAEPWithSHA-256AndMGF1Padding\n"
-                        + "jasypt.encryptor.asymmetric-hybrid=true\n"
-                        + "jasypt.encryptor.asymmetric-strict-hybrid=true\n"
-                        + "jasypt.encryptor.asymmetric-hybrid-authenticated=true\n"
-                        + "jasypt.encryptor.asymmetric-min-key-bits=2048\n");
+                        + "jasypt.encryptor.private-key-string=" + privB64 + "\n");
         Files.writeString(file(), "secret=ENC(" + v6Ciphertext + ")\n");
         Files.writeString(projectDir.resolve("build.gradle"), """
                 plugins {
@@ -213,7 +247,6 @@ class JasyptGradlePluginTest {
                 }
                 jasypt {
                     config = '%s'
-                    oldMajorVersion = 6
                 }
                 """.formatted(configFile.toUri().toString()));
 
@@ -242,6 +275,8 @@ class JasyptGradlePluginTest {
         oldConfig.setPrivateKey(privB64);
         oldConfig.setAlgorithm("RSA/ECB/PKCS1Padding");
         oldConfig.setHybrid(false);
+        oldConfig.setStrictHybrid(false);
+        oldConfig.setHybridAuthenticatedEnvelope(false);
         String oldCiphertext = new com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricStringEncryptor(oldConfig)
                 .encrypt("gradle-reencrypt-rsa-secret");
 
@@ -281,25 +316,26 @@ class JasyptGradlePluginTest {
     }
 
     @Test
-    void resolvesPublishedPluginMarkerFromMavenCentral() throws Exception {
-        Files.writeString(projectDir.resolve("settings.gradle"), """
-                pluginManagement {
-                    repositories { mavenCentral() }
-                }
-                rootProject.name = 'published-jasypt-fixture'
-                """);
-        Files.writeString(projectDir.resolve("build.gradle"), """
-                plugins {
-                    id 'com.github.ulisesbocchio.jasypt' version '6.1.3'
-                }
-                jasypt { password = 'test-password' }
-                """);
+    void pluginMarkerPomMatchesGradlePluginCoordinates() throws Exception {
+        Path markerPom = Path.of("..", "jasypt-gradle-plugin-marker", "pom.xml").normalize();
+        assertThat(markerPom).isRegularFile();
+        javax.xml.parsers.DocumentBuilderFactory dbf = javax.xml.parsers.DocumentBuilderFactory.newInstance();
+        dbf.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        dbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        org.w3c.dom.Document doc = dbf.newDocumentBuilder().parse(markerPom.toFile());
+        doc.getDocumentElement().normalize();
 
-        publishedRunner().withArguments("jasyptEncrypt").build();
-
-        assertThat(Files.readString(file())).startsWith("secret=ENC(");
-        assertThat(publishedRunner().withArguments("jasyptDecrypt").build().getOutput())
-                .contains("secret=DEC(plain)");
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        assertThat(xpath.evaluate("/project/groupId", doc).trim())
+                .isEqualTo("com.github.ulisesbocchio.jasypt");
+        assertThat(xpath.evaluate("/project/artifactId", doc).trim())
+                .isEqualTo("com.github.ulisesbocchio.jasypt.gradle.plugin");
+        assertThat(xpath.evaluate("/project/dependencies/dependency[1]/groupId", doc).trim())
+                .isEqualTo("com.github.ulisesbocchio");
+        assertThat(xpath.evaluate("/project/dependencies/dependency[1]/artifactId", doc).trim())
+                .isEqualTo("jasypt-gradle-plugin");
+        assertThat(xpath.evaluate("/project/dependencies/dependency[1]/version", doc).trim())
+                .isEqualTo("${project.version}");
     }
 
     private Path file() {
@@ -319,7 +355,7 @@ class JasyptGradlePluginTest {
 
     private GradleRunner publishedRunner() {
         return GradleRunner.create()
-                .withGradleVersion(Runtime.version().feature() >= 24 ? "9.1.0" : "8.10")
+                .withGradleVersion(Runtime.version().feature() >= 24 ? "9.1.0" : "8.11.1")
                 .withTestKitDir(TEST_KIT_DIR.toFile())
                 .withProjectDir(projectDir.toFile());
     }

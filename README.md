@@ -63,7 +63,7 @@ dependencies {
 
 ### 2. Encrypt a secret
 
-Using the standalone CLI (install via `brew install ulisesbocchio/tap/jasypt` or [`install.sh`](docs/how-to/install-cli.md)):
+Using the standalone **`jasypt` CLI `7.0.0+`** (install via `brew install ulisesbocchio/tap/jasypt` or [`install.sh`](docs/how-to/install-cli.md); if upgrading from `6.2.x`, run `brew upgrade jasypt` first or pass `--algorithm AES-256-GCM`):
 
 ```bash
 export JASYPT_ENCRYPTOR_PASSWORD="change-me-in-prod"

@@ -64,11 +64,21 @@ public class DefaultLazyEncryptor implements StringEncryptor {
                 return adapted;
             }
         }
-        // Bean exists under the encryptor name with an incompatible type: fail fast with a clear diagnostic
-        // rather than silently falling back to the default encryptor.
+        // Bean exists under the encryptor name with an incompatible or ambiguous declared type: fail fast with
+        // a clear diagnostic rather than silently falling back to the default encryptor.
         Class<?> beanType = bf.getType(name);
         if (beanType != null && implementsInterfaceNamed(beanType, LEGACY_JASYPT_STRING_ENCRYPTOR)) {
             throw new IncompatibleEncryptorBeanException(name, beanType.getName(), true);
+        }
+        Optional<Object> resolved = CustomBeanLookup.find(bf, name, Object.class);
+        if (resolved.isPresent()) {
+            Object instance = resolved.get();
+            if (instance instanceof StringEncryptor nativeEncryptor) {
+                return Optional.of(nativeEncryptor);
+            }
+            if (implementsInterfaceNamed(instance.getClass(), LEGACY_JASYPT_STRING_ENCRYPTOR)) {
+                throw new IncompatibleEncryptorBeanException(name, instance.getClass().getName(), true);
+            }
         }
         return CustomBeanLookup.find(bf, name, StringEncryptor.class);
     }

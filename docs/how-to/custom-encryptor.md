@@ -57,7 +57,7 @@ public class MyEncryptor implements StringEncryptor {
 }
 ```
 
-> **Still have a legacy `org.jasypt.encryption.StringEncryptor` bean?** Add the optional [`jasypt-spring-boot-jasypt-compat`](../../jasypt-spring-boot-jasypt-compat/README.md) module and Spring Boot will bridge it automatically. Without it, `7.0+` fails fast at startup with `IncompatibleEncryptorBeanException` and an actionable migration message.
+> **Still have a legacy `org.jasypt.encryption.StringEncryptor` bean?** Add the optional [`jasypt-spring-boot-jasypt-compat`](../../jasypt-spring-boot-jasypt-compat/README.md) module and Spring Boot will bridge it automatically. Because encryptor lookup is lazy, omitting the compat module throws `IncompatibleEncryptorBeanException` (with an actionable migration message) on the first encrypted-property read — failing startup if an encrypted property is accessed during startup, or on the first runtime lookup otherwise.
 
 To use a different bean name, set `jasypt.encryptor.bean`:
 

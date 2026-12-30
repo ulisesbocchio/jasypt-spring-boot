@@ -111,10 +111,49 @@ class JasyptCompatBridgeTest {
         return encryptor;
     }
 
+    @Test
+    void autoConfigurationBridgesLegacyJasyptStringEncryptorBeanDeclaredAsObject() {
+        PooledPBEStringEncryptor oracle = createLegacyEncryptor("compat-secret-password");
+        String ciphertext = oracle.encrypt("bridged-object-value");
+
+        contextRunner
+                .withUserConfiguration(AmbiguousLegacyBeanConfig.class)
+                .withPropertyValues("demo.secret=ENC(" + ciphertext + ")")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context.getEnvironment().getProperty("demo.secret"))
+                            .isEqualTo("bridged-object-value");
+                });
+    }
+
+    @Test
+    void withoutCompatAutoConfigurationLegacyBeanDeclaredAsObjectFailsFastWithIncompatibleEncryptorBeanException() {
+        PooledPBEStringEncryptor oracle = createLegacyEncryptor("compat-secret-password");
+        String ciphertext = oracle.encrypt("bridged-object-value");
+
+        new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(
+                        com.ulisesbocchio.jasyptspringbootstarter.JasyptSpringBootAutoConfiguration.class))
+                .withUserConfiguration(AmbiguousLegacyBeanConfig.class)
+                .withPropertyValues("demo.secret=ENC(" + ciphertext + ")")
+                .run(context -> assertThatThrownBy(() -> context.getEnvironment().getProperty("demo.secret"))
+                        .isInstanceOf(com.ulisesbocchio.jasyptspringboot.exception.IncompatibleEncryptorBeanException.class)
+                        .hasMessageContaining("org.jasypt.encryption.StringEncryptor")
+                        .hasMessageContaining("jasypt-spring-boot-jasypt-compat"));
+    }
+
     @Configuration(proxyBeanMethods = false)
     static class LegacyBeanConfig {
         @Bean("jasyptStringEncryptor")
         org.jasypt.encryption.StringEncryptor legacyEncryptor() {
+            return createLegacyEncryptor("compat-secret-password");
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class AmbiguousLegacyBeanConfig {
+        @Bean("jasyptStringEncryptor")
+        Object legacyEncryptorAsObject() {
             return createLegacyEncryptor("compat-secret-password");
         }
     }

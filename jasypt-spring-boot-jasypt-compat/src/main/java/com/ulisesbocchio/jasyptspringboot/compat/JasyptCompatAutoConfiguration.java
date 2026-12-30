@@ -25,10 +25,16 @@ public class JasyptCompatAutoConfiguration {
     @ConditionalOnMissingBean(LegacyStringEncryptorBridge.class)
     public LegacyStringEncryptorBridge legacyJasyptStringEncryptorBridge() {
         return (beanFactory, beanName) -> {
-            if (!beanFactory.isTypeMatch(beanName, org.jasypt.encryption.StringEncryptor.class)) {
-                return Optional.empty();
+            if (beanFactory.isTypeMatch(beanName, org.jasypt.encryption.StringEncryptor.class)) {
+                return CustomBeanLookup.find(beanFactory, beanName, org.jasypt.encryption.StringEncryptor.class)
+                        .map(legacy -> {
+                            log.info("Bridging legacy org.jasypt.encryption.StringEncryptor bean '{}' via jasypt-spring-boot-jasypt-compat", beanName);
+                            return JasyptCompatAdapters.fromJasypt(legacy);
+                        });
             }
-            return CustomBeanLookup.find(beanFactory, beanName, org.jasypt.encryption.StringEncryptor.class)
+            return CustomBeanLookup.find(beanFactory, beanName, Object.class)
+                    .filter(org.jasypt.encryption.StringEncryptor.class::isInstance)
+                    .map(org.jasypt.encryption.StringEncryptor.class::cast)
                     .map(legacy -> {
                         log.info("Bridging legacy org.jasypt.encryption.StringEncryptor bean '{}' via jasypt-spring-boot-jasypt-compat", beanName);
                         return JasyptCompatAdapters.fromJasypt(legacy);

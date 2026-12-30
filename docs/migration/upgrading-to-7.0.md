@@ -44,7 +44,7 @@ See [How to Register a Custom `StringEncryptor`](../how-to/custom-encryptor.md).
 
 ### Option B — Keep Legacy `org.jasypt` Beans Temporarily via `jasypt-spring-boot-jasypt-compat`
 
-If your application (or a third-party library) still registers a bean implementing `org.jasypt.encryption.StringEncryptor` under `jasypt.encryptor.bean`, `7.0.0` fails fast at startup with `IncompatibleEncryptorBeanException` and an actionable Spring Boot `FailureAnalyzer` report.
+If your application (or a third-party library) still registers a bean implementing `org.jasypt.encryption.StringEncryptor` under `jasypt.encryptor.bean`, `7.0.0` throws `IncompatibleEncryptorBeanException` (with an actionable Spring Boot `FailureAnalyzer` report) the first time an encrypted property is looked up (because encryptor resolution is lazy, startup fails when startup accesses an encrypted property, or the first runtime read fails otherwise).
 
 To bridge legacy beans without rewriting them immediately, add the optional compat module:
 
@@ -66,30 +66,37 @@ In `7.0.0`, setting only `jasypt.encryptor.password` uses authenticated `AES-256
 
 ### Path A — Upgrade Files In Place *(Fastest for Single-Service Apps)*
 
-`upgrade` now defaults to `--old-major-version 6` (which reads `6.x` PBE defaults and writes `7.0` `AES-256-GCM`):
+`upgrade` now defaults to `--old-major-version 6` (which reads `6.x` PBE defaults and writes `7.0` `AES-256-GCM`). First remove any explicit PBE `jasypt.encryptor.algorithm` override from your config file (or pass `--algorithm AES-256-GCM` / `-Djasypt.encryptor.algorithm=AES-256-GCM`), otherwise `upgrade` will write PBE again instead of `AES-256-GCM`:
 
 ```bash
-# CLI
+# CLI (7.0.0+)
 jasypt upgrade --file src/main/resources/application.yml --password-env JASYPT_ENCRYPTOR_PASSWORD
 
 # Maven
 mvn jasypt:upgrade -Djasypt.plugin.path=file:src/main/resources/application.yml -Djasypt.encryptor.password="$JASYPT_ENCRYPTOR_PASSWORD"
 
-# Gradle
+# Gradle (set jasypt.file in build.gradle when targeting YAML — default is application.properties)
+# jasypt { file = layout.projectDirectory.file('src/main/resources/application.yml') }
 ./gradlew jasyptUpgrade
 ```
 
 ### Path B — Zero-Downtime Rolling Upgrade *(Shared Config Stores)*
 
-Deploy readers with `password-gcm-dual-read: true` first so they decrypt both old PBE and new `JSB\x02` AES-GCM values, then rotate secrets with `jasypt upgrade` or `jasypt reencrypt`, and finally remove `password-gcm-dual-read`:
+Deploy readers with `password-gcm-dual-read: true` first so they decrypt both old PBE and new `JSB\x02` AES-GCM values. If your `6.x` config explicitly sets `jasypt.encryptor.algorithm` to a PBE algorithm, remove that override (or set `algorithm: AES-256-GCM`) and move any non-default PBE algorithm to `password-gcm-legacy-algorithm` — dual-read is only active when the selected algorithm is AES-GCM:
 
 ```yaml
 jasypt:
   encryptor:
+    algorithm: AES-256-GCM # default in 7.0; required if an explicit 6.x PBE algorithm was set
     password-gcm-dual-read: true
-    # Optional if your legacy PBE ciphertexts used a non-default algorithm:
+    # Copy any non-default legacy PBE algorithm here (default: PBEWITHHMACSHA512ANDAES_256)
     password-gcm-legacy-algorithm: PBEWITHHMACSHA512ANDAES_256
 ```
+
+Then rotate secrets:
+- **PBE-only files:** run `jasypt upgrade` (or `jasypt reencrypt` with explicit `--old-*` settings for custom iterations/algorithms).
+- **Mixed PBE + GCM files:** `upgrade` and `reencrypt` apply a single old reader across the file (with dual-read disabled on the old side), so rotate remaining PBE entries value by value using `decrypt-value` / `encrypt-value` as described in [Preparing for 7.0: Step B](preparing-for-7.0.md#step-b--rotate-secrets-with-separate-old--new-iteration-counts).
+- Once all PBE secrets are rotated and every instance is updated, remove `password-gcm-dual-read` and `password-gcm-legacy-algorithm`.
 
 ### Path C — Keep Legacy PBE Explicitly
 

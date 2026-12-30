@@ -39,6 +39,8 @@ Developers and CI pipelines need **only `public_key.pem`** to encrypt:
 
 ### Encrypt a Single Value
 
+> **Tooling version:** The shortened commands below rely on `7.0.0+` asymmetric defaults (OAEP-SHA256 + authenticated hybrid v2). Upgrade your `jasypt` CLI (`jasypt --version` ≥ `7.0.0`) and Gradle plugin (`7.0.0+`) first — a `6.2.x` CLI writes raw RSA ciphertext that `7.0+` strict-hybrid mode rejects unless you pass `--asymmetric-algorithm RSA/ECB/OAEPWithSHA-256AndMGF1Padding --asymmetric-hybrid true --asymmetric-hybrid-authenticated true`.
+
 <details open>
 <summary><b>CLI (<code>jasypt</code>)</b></summary>
 

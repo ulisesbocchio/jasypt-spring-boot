@@ -22,6 +22,8 @@ export JASYPT_ENCRYPTOR_PASSWORD="my-strong-passphrase"
 
 ### Encrypt a Single Value
 
+> **Tooling version:** The shortened commands below omit `--algorithm AES-256-GCM` because `7.0.0+` defaults password mode to `AES-256-GCM`. Ensure your `jasypt` CLI (`jasypt --version`, upgrade via `brew upgrade jasypt` or `install.sh --version 7.0.0`) and Gradle plugin (`7.0.0+`) are updated first; if you are still on `6.2.x` tooling, pass `--algorithm AES-256-GCM` / `JASYPT_ENCRYPTOR_ALGORITHM="AES-256-GCM"` explicitly.
+
 <details open>
 <summary><b>CLI (<code>jasypt</code>)</b></summary>
 

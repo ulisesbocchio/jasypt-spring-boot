@@ -319,11 +319,23 @@ class JasyptGradlePluginTest {
     void pluginMarkerPomMatchesGradlePluginCoordinates() throws Exception {
         Path markerPom = Path.of("..", "jasypt-gradle-plugin-marker", "pom.xml").normalize();
         assertThat(markerPom).isRegularFile();
-        String xml = Files.readString(markerPom);
-        assertThat(xml)
-                .contains("<groupId>com.github.ulisesbocchio.jasypt</groupId>")
-                .contains("<artifactId>com.github.ulisesbocchio.jasypt.gradle.plugin</artifactId>")
-                .contains("<artifactId>jasypt-gradle-plugin</artifactId>");
+        javax.xml.parsers.DocumentBuilderFactory dbf = javax.xml.parsers.DocumentBuilderFactory.newInstance();
+        dbf.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        dbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        org.w3c.dom.Document doc = dbf.newDocumentBuilder().parse(markerPom.toFile());
+        doc.getDocumentElement().normalize();
+
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        assertThat(xpath.evaluate("/project/groupId", doc).trim())
+                .isEqualTo("com.github.ulisesbocchio.jasypt");
+        assertThat(xpath.evaluate("/project/artifactId", doc).trim())
+                .isEqualTo("com.github.ulisesbocchio.jasypt.gradle.plugin");
+        assertThat(xpath.evaluate("/project/dependencies/dependency[1]/groupId", doc).trim())
+                .isEqualTo("com.github.ulisesbocchio");
+        assertThat(xpath.evaluate("/project/dependencies/dependency[1]/artifactId", doc).trim())
+                .isEqualTo("jasypt-gradle-plugin");
+        assertThat(xpath.evaluate("/project/dependencies/dependency[1]/version", doc).trim())
+                .isEqualTo("${project.version}");
     }
 
     private Path file() {

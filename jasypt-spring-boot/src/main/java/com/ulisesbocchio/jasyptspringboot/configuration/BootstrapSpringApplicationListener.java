@@ -34,19 +34,6 @@ public class BootstrapSpringApplicationListener implements ApplicationListener<A
      * post-processor cannot grow memory without bound.
      */
     private static final Map<IdentityKey, ApplicationEnvironmentPreparedEvent> PENDING_EVENTS = new LinkedHashMap<>();
-    private static volatile ApplicationEnvironmentPreparedEvent lastEvent;
-
-    /**
-     * Returns the most recently observed {@link ApplicationEnvironmentPreparedEvent}.
-     *
-     * @return the last environment-prepared event, or {@code null}
-     * @deprecated Global static event access is not safe for concurrent application contexts and was replaced by
-     * per-environment tracking internally; scheduled for removal in 7.0.
-     */
-    @Deprecated(since = "6.2.0", forRemoval = true)
-    public static ApplicationEnvironmentPreparedEvent getApplicationEnvironmentPreparedEvent() {
-        return lastEvent;
-    }
 
     static ApplicationEnvironmentPreparedEvent consumeApplicationEnvironmentPreparedEvent(ConfigurableEnvironment environment) {
         if (environment == null) {
@@ -64,9 +51,6 @@ public class BootstrapSpringApplicationListener implements ApplicationListener<A
                 if (PENDING_EVENTS.get(key) == event) {
                     PENDING_EVENTS.remove(key);
                 }
-            }
-            if (event != null && lastEvent == event) {
-                lastEvent = null;
             }
         }
     }
@@ -102,7 +86,6 @@ public class BootstrapSpringApplicationListener implements ApplicationListener<A
                 it.next();
                 it.remove();
             }
-            lastEvent = event;
         }
     }
 

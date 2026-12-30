@@ -9,7 +9,7 @@ import com.ulisesbocchio.jasyptspringboot.encryptor.DefaultLazyEncryptor;
 import com.ulisesbocchio.jasyptspringboot.filter.DefaultLazyPropertyFilter;
 import com.ulisesbocchio.jasyptspringboot.resolver.DefaultLazyPropertyResolver;
 import lombok.Builder;
-import org.jasypt.encryption.StringEncryptor;
+import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
 import org.springframework.core.env.*;
 

@@ -4,14 +4,14 @@ import com.ulisesbocchio.jasyptspringboot.caching.CachingDelegateEncryptableProp
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyFilter;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyResolver;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySource;
-import org.jasypt.encryption.StringEncryptor;
+import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
 import org.springframework.core.env.PropertySource;
 
 /**
  * <p>Wrapper for {@link org.springframework.core.env.PropertySource} instances that simply delegates the {@link #getProperty} method
  * to the {@link org.springframework.core.env.PropertySource} delegate instance to retrieve properties, while checking if the resulting
  * property is encrypted or not using the Jasypt convention of surrounding encrypted values with "ENC()".</p>
- * <p>When an encrypted property is detected, it is decrypted using the provided {@link org.jasypt.encryption.StringEncryptor}</p>
+ * <p>When an encrypted property is detected, it is decrypted using the provided {@link StringEncryptor}</p>
  *
  * @author Ulises Bocchio
  * @version $Id: $Id

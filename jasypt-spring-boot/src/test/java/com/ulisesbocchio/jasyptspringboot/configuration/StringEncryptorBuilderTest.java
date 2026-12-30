@@ -1,12 +1,14 @@
 package com.ulisesbocchio.jasyptspringboot.configuration;
 
+import com.ulisesbocchio.jasyptspringboot.crypto.EncryptionException;
+import com.ulisesbocchio.jasyptspringboot.crypto.JasyptCompatiblePBEConfig;
+import com.ulisesbocchio.jasyptspringboot.crypto.JasyptCompatiblePBEStringEncryptor;
+import com.ulisesbocchio.jasyptspringboot.crypto.RandomIvGenerator;
+import com.ulisesbocchio.jasyptspringboot.crypto.RandomSaltGenerator;
+import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
 import com.ulisesbocchio.jasyptspringboot.encryptor.KeyDerivationDefaults;
 import com.ulisesbocchio.jasyptspringboot.encryptor.LegacyValues;
 import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
-import org.jasypt.encryption.StringEncryptor;
-import org.jasypt.encryption.pbe.PooledPBEStringEncryptor;
-import org.jasypt.encryption.pbe.config.SimpleStringPBEConfig;
-import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.StandardEnvironment;
@@ -46,17 +48,14 @@ public class StringEncryptorBuilderTest {
     }
 
     private static StringEncryptor pbe(String algorithm, int iterations) {
-        PooledPBEStringEncryptor encryptor = new PooledPBEStringEncryptor();
-        SimpleStringPBEConfig config = new SimpleStringPBEConfig();
+        JasyptCompatiblePBEConfig config = new JasyptCompatiblePBEConfig();
         config.setPassword(LegacyValues.PASSWORD);
         config.setAlgorithm(algorithm);
         config.setKeyObtentionIterations(iterations);
-        config.setPoolSize(1);
-        config.setSaltGeneratorClassName("org.jasypt.salt.RandomSaltGenerator");
-        config.setIvGeneratorClassName("org.jasypt.iv.RandomIvGenerator");
+        config.setSaltGenerator(new RandomSaltGenerator());
+        config.setIvGenerator(new RandomIvGenerator());
         config.setStringOutputType("base64");
-        encryptor.setConfig(config);
-        return encryptor;
+        return new JasyptCompatiblePBEStringEncryptor(config);
     }
 
     private static int gcmIterations(String encrypted) {
@@ -102,7 +101,7 @@ public class StringEncryptorBuilderTest {
     }
 
     @Test
-    public void asymmetricHybridEncryptionSupportsValuesLongerThanRsaLimitAndKeepsRawDecryptCompatibility() throws Exception {
+    public void asymmetricHybridEncryptionSupportsValuesLongerThanRsaLimitAndKeepsRawDecryptCompatibilityWhenNonStrict() throws Exception {
         KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
         generator.initialize(2048);
         KeyPair keys = generator.generateKeyPair();
@@ -111,10 +110,13 @@ public class StringEncryptorBuilderTest {
             properties.setPrivateKeyString(Base64.getEncoder().encodeToString(keys.getPrivate().getEncoded()));
             properties.setPublicKeyString(Base64.getEncoder().encodeToString(keys.getPublic().getEncoded()));
             properties.setAsymmetricHybrid(true);
+            properties.setAsymmetricStrictHybrid(false);
         });
         StringEncryptor raw = build(properties -> {
             properties.setPrivateKeyString(Base64.getEncoder().encodeToString(keys.getPrivate().getEncoded()));
             properties.setPublicKeyString(Base64.getEncoder().encodeToString(keys.getPublic().getEncoded()));
+            properties.setAsymmetricHybrid(false);
+            properties.setAsymmetricStrictHybrid(false);
         });
 
         String encrypted = hybrid.encrypt(longMessage);
@@ -151,15 +153,26 @@ public class StringEncryptorBuilderTest {
                 "jasypt.encryptor.gcm-max-decryption-iterations", "3")));
         JasyptEncryptorConfigurationProperties properties = JasyptEncryptorConfigurationProperties.bindConfigProps(environment);
         StringEncryptor limited = new StringEncryptorBuilder(properties, "jasypt.encryptor").build();
-        assertThrows(EncryptionOperationNotPossibleException.class, () -> limited.decrypt(encrypted));
+        assertThrows(EncryptionException.class, () -> limited.decrypt(encrypted));
 
         properties.setGcmMaxDecryptionIterations("4");
         assertEquals(MESSAGE, new StringEncryptorBuilder(properties, "jasypt.encryptor").build().decrypt(encrypted));
     }
 
     @Test
-    public void pbeUses210000IterationsByDefault() {
+    public void passwordDefaultUsesAuthenticatedAes256GcmWith600000Iterations() {
         String encrypted = build(p -> p.setPassword(LegacyValues.PASSWORD)).encrypt(MESSAGE);
+
+        assertEquals(600_000, gcmIterations(encrypted));
+        assertEquals(MESSAGE, build(p -> p.setPassword(LegacyValues.PASSWORD)).decrypt(encrypted));
+    }
+
+    @Test
+    public void pbeUses210000IterationsByDefault() {
+        String encrypted = build(p -> {
+            p.setPassword(LegacyValues.PASSWORD);
+            p.setAlgorithm("PBEWITHHMACSHA512ANDAES_256");
+        }).encrypt(MESSAGE);
 
         assertEquals(MESSAGE, pbe("PBEWITHHMACSHA512ANDAES_256", 210_000).decrypt(encrypted));
     }
@@ -178,6 +191,7 @@ public class StringEncryptorBuilderTest {
     public void pbeUsesConfiguredIterations() {
         String encrypted = build(p -> {
             p.setPassword(LegacyValues.PASSWORD);
+            p.setAlgorithm("PBEWITHHMACSHA512ANDAES_256");
             p.setKeyObtentionIterations("2000");
         }).encrypt(MESSAGE);
 
@@ -186,9 +200,12 @@ public class StringEncryptorBuilderTest {
 
     @Test
     public void pbeValueWrittenBefore5FailsByDefaultAndSaysHowToReadIt() {
-        StringEncryptor encryptor = build(p -> p.setPassword(LegacyValues.PASSWORD));
+        StringEncryptor encryptor = build(p -> {
+            p.setPassword(LegacyValues.PASSWORD);
+            p.setAlgorithm("PBEWITHHMACSHA512ANDAES_256");
+        });
 
-        EncryptionOperationNotPossibleException e = assertThrows(EncryptionOperationNotPossibleException.class,
+        EncryptionException e = assertThrows(EncryptionException.class,
                 () -> encryptor.decrypt(LegacyValues.PBE_DEFAULTS));
         assertTrue(message(e).contains("jasypt.encryptor.key-obtention-iterations=1000"), message(e));
     }
@@ -197,6 +214,7 @@ public class StringEncryptorBuilderTest {
     public void pbeValueWrittenBefore5IsReadWith1000Iterations() {
         StringEncryptor encryptor = build(p -> {
             p.setPassword(LegacyValues.PASSWORD);
+            p.setAlgorithm("PBEWITHHMACSHA512ANDAES_256");
             p.setKeyObtentionIterations("1000");
         });
 
@@ -224,7 +242,7 @@ public class StringEncryptorBuilderTest {
     public void gcmValueWrittenBefore5FailsByDefault() {
         StringEncryptor encryptor = build(p -> p.setGcmSecretKeyPassword(LegacyValues.PASSWORD));
 
-        EncryptionOperationNotPossibleException e = assertThrows(EncryptionOperationNotPossibleException.class,
+        EncryptionException e = assertThrows(EncryptionException.class,
                 () -> encryptor.decrypt(LegacyValues.GCM_PASSWORD_DEFAULTS));
         assertTrue(message(e).contains("jasypt.encryptor.gcm-legacy-decryption=true"), message(e));
     }
@@ -285,7 +303,7 @@ public class StringEncryptorBuilderTest {
 
         assertEquals(LegacyValues.PLAIN_TEXT, plain);
         assertEquals(LegacyValues.PLAIN_TEXT, build(settings).decrypt(upgraded));
-        assertEquals(LegacyValues.PLAIN_TEXT, pbe("PBEWITHHMACSHA512ANDAES_256", 210_000).decrypt(upgraded));
+        assertEquals(600_000, gcmIterations(upgraded));
     }
 
     /**

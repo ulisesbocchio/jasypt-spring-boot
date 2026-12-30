@@ -2,9 +2,9 @@
 
 # How to Encrypt Properties with Password-Based Encryption (PBE)
 
-Classic Jasypt password-based encryption (`PBEWITHHMACSHA512ANDAES_256`, `210,000` PBKDF2 iterations, random salt & IV) is the default in `6.x` when only `jasypt.encryptor.password` is set.
+Classic Jasypt-wire-compatible password-based encryption (`PBEWITHHMACSHA512ANDAES_256`, `210,000` PBKDF2 iterations, random salt & IV) is powered by the clean-room MIT codec in `jasypt-spring-boot-crypto` (zero `org.jasypt:jasypt` dependency) and is **explicitly opt-in** in `7.0+` via `jasypt.encryptor.algorithm: PBEWITHHMACSHA512ANDAES_256`.
 
-> **For new projects:** Consider [AES-256-GCM (256-Bit Key)](encrypt-with-aes-gcm-key.md) or [AES-256-GCM (Password)](encrypt-with-aes-gcm-password.md) for authenticated (tamper-evident) encryption. Version `7.0` will default `jasypt.encryptor.password` to `AES-256-GCM`.
+> **For new projects:** Use the `7.0` default [AES-256-GCM (Password)](encrypt-with-aes-gcm-password.md) or [AES-256-GCM (256-Bit Key)](encrypt-with-aes-gcm-key.md) for authenticated (tamper-evident) encryption.
 
 ---
 
@@ -28,6 +28,7 @@ export JASYPT_ENCRYPTOR_PASSWORD="my-master-password"
 ```bash
 jasypt encrypt-value \
   --password-env JASYPT_ENCRYPTOR_PASSWORD \
+  --algorithm PBEWITHHMACSHA512ANDAES_256 \
   --value "my-secret-value"
 # ENC(...)
 ```
@@ -38,8 +39,9 @@ jasypt encrypt-value \
 <summary><b>Maven Plugin</b></summary>
 
 ```bash
-mvn com.github.ulisesbocchio:jasypt-maven-plugin:6.2.1:encrypt-value \
+mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.0.0:encrypt-value \
   -Djasypt.encryptor.password="$JASYPT_ENCRYPTOR_PASSWORD" \
+  -Djasypt.encryptor.algorithm="PBEWITHHMACSHA512ANDAES_256" \
   -Djasypt.plugin.value="my-secret-value"
 ```
 
@@ -58,6 +60,7 @@ jasypt {
 
 ```bash
 JASYPT_ENCRYPTOR_PASSWORD="my-master-password" \
+JASYPT_ENCRYPTOR_ALGORITHM="PBEWITHHMACSHA512ANDAES_256" \
 ./gradlew jasyptEncryptValue -PjasyptValue="my-secret-value"
 ```
 
@@ -67,6 +70,10 @@ JASYPT_ENCRYPTOR_PASSWORD="my-master-password" \
 
 ```yaml
 # src/main/resources/application.yml
+jasypt:
+  encryptor:
+    algorithm: PBEWITHHMACSHA512ANDAES_256
+
 secret:
   property: DEC(my-secret-value)
 ```
@@ -74,17 +81,22 @@ secret:
 ```bash
 jasypt encrypt \
   --file src/main/resources/application.yml \
-  --password-env JASYPT_ENCRYPTOR_PASSWORD
+  --password-env JASYPT_ENCRYPTOR_PASSWORD \
+  --algorithm PBEWITHHMACSHA512ANDAES_256
 ```
 
 ---
 
 ## 3. Configure Spring Boot
 
-Add `jasypt-spring-boot-starter` (`6.2.1`) and store the `ENC(...)` value in `application.yml` (no extra `jasypt.encryptor.*` properties needed for defaults):
+Add `jasypt-spring-boot-starter` (`7.0.0`), set `jasypt.encryptor.algorithm: PBEWITHHMACSHA512ANDAES_256`, and store the `ENC(...)` value in `application.yml`:
 
 ```yaml
 # src/main/resources/application.yml
+jasypt:
+  encryptor:
+    algorithm: PBEWITHHMACSHA512ANDAES_256
+
 secret:
   property: ENC(<ciphertext-from-step-2>)
 ```
@@ -134,5 +146,5 @@ class PbeDecryptionTest {
 ## Runnable Samples & See Also
 
 - **Sample apps:** [`jasypt-spring-boot-demo-simple-starter`](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/master/jasypt-spring-boot-demo-simple-starter) · [`jasypt-spring-boot-demo-ivgenerator`](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/master/jasypt-spring-boot-demo-ivgenerator)
-- **Ready to move from PBE to authenticated AES-256-GCM?** → [Preparing for 7.0](../migration/preparing-for-7.0.md#3-opt-in-to-authenticated-password-aes-256-gcm)
+- **Ready to move from PBE to authenticated AES-256-GCM?** → [Upgrading to 7.0.0: Password-Mode Ciphertexts](../migration/upgrading-to-7.0.md#2-password-mode-ciphertexts-pbe--aes-256-gcm)
 - **All PBE properties:** [Configuration Reference](../reference/configuration-properties.md#core--password-based-encryption)

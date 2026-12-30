@@ -3,7 +3,7 @@ package com.ulisesbocchio.jasyptspringboot.caching;
 import com.ulisesbocchio.jasyptspringboot.InterceptionMode;
 import com.ulisesbocchio.jasyptspringboot.environment.StandardEncryptableEnvironment;
 import com.ulisesbocchio.jasyptspringboot.util.Iterables;
-import org.jasypt.encryption.StringEncryptor;
+import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;

@@ -4,8 +4,8 @@ import com.ulisesbocchio.jasyptspringboot.configuration.StringEncryptorBuilder;
 import com.ulisesbocchio.jasyptspringboot.crypto.EncryptionException;
 import com.ulisesbocchio.jasyptspringboot.crypto.IvGenerator;
 import com.ulisesbocchio.jasyptspringboot.crypto.SaltGenerator;
+import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
 import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
-import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.BeanNotOfRequiredTypeException;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
@@ -21,21 +21,20 @@ class CryptoSpiBridgeTest {
     @Test
     void defaultLazyEncryptorAcceptsLibraryOwnedCryptoStringEncryptorBean() {
         DefaultListableBeanFactory beanFactory = new DefaultListableBeanFactory();
-        com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor customSpi =
-                new com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor() {
-                    @Override
-                    public String encrypt(String message) {
-                        return "spi:" + message;
-                    }
+        StringEncryptor customSpi = new StringEncryptor() {
+            @Override
+            public String encrypt(String message) {
+                return "spi:" + message;
+            }
 
-                    @Override
-                    public String decrypt(String encryptedMessage) {
-                        if (!encryptedMessage.startsWith("spi:")) {
-                            throw new EncryptionException("bad spi prefix");
-                        }
-                        return encryptedMessage.substring(4);
-                    }
-                };
+            @Override
+            public String decrypt(String encryptedMessage) {
+                if (!encryptedMessage.startsWith("spi:")) {
+                    throw new EncryptionException("bad spi prefix");
+                }
+                return encryptedMessage.substring(4);
+            }
+        };
         beanFactory.registerSingleton("jasyptStringEncryptor", customSpi);
 
         DefaultLazyEncryptor lazy = new DefaultLazyEncryptor(
@@ -44,9 +43,8 @@ class CryptoSpiBridgeTest {
         assertThat(lazy.encrypt("hello")).isEqualTo("spi:hello");
         assertThat(lazy.decrypt("spi:hello")).isEqualTo("hello");
         assertThatThrownBy(() -> lazy.decrypt("invalid"))
-                .isInstanceOf(EncryptionOperationNotPossibleException.class)
-                .hasMessageContaining("bad spi prefix")
-                .hasCauseInstanceOf(EncryptionException.class);
+                .isInstanceOf(EncryptionException.class)
+                .hasMessageContaining("bad spi prefix");
     }
 
     @Test
@@ -62,49 +60,28 @@ class CryptoSpiBridgeTest {
     }
 
     @Test
-    void adaptersTranslateExceptionsBidirectionally() {
-        org.jasypt.encryption.StringEncryptor legacyFailing = new org.jasypt.encryption.StringEncryptor() {
-            @Override
-            public String encrypt(String message) {
-                throw new EncryptionOperationNotPossibleException("legacy-enc-fail");
-            }
-
-            @Override
-            public String decrypt(String encryptedMessage) {
-                throw new EncryptionOperationNotPossibleException("legacy-dec-fail");
-            }
-        };
-
-        com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor adapted = EncryptorAdapters.fromJasypt(legacyFailing);
-        assertThatThrownBy(() -> adapted.encrypt("x"))
-                .isInstanceOf(EncryptionException.class)
-                .hasMessageContaining("legacy-enc-fail");
-        assertThatThrownBy(() -> adapted.decrypt("x"))
-                .isInstanceOf(EncryptionException.class)
-                .hasMessageContaining("legacy-dec-fail");
-    }
-
-    @Test
-    void builderSupportsCustomNativeAndLegacyGeneratorsAndValidatesPoolSize() {
+    void builderSupportsCustomNativeGeneratorsAndValidatesPoolSize() {
         CustomCryptoSaltGenerator.INVOCATIONS.set(0);
-        CustomLegacyIvGenerator.INVOCATIONS.set(0);
+        CustomCryptoIvGenerator.INVOCATIONS.set(0);
 
         JasyptEncryptorConfigurationProperties props = new JasyptEncryptorConfigurationProperties();
         props.setPassword("spi-builder-pass");
+        props.setAlgorithm("PBEWITHHMACSHA512ANDAES_256");
         props.setKeyObtentionIterations("1000");
         props.setSaltGeneratorClassname(CustomCryptoSaltGenerator.class.getName());
-        props.setIvGeneratorClassname(CustomLegacyIvGenerator.class.getName());
+        props.setIvGeneratorClassname(CustomCryptoIvGenerator.class.getName());
 
-        org.jasypt.encryption.StringEncryptor encryptor = new StringEncryptorBuilder(props, "jasypt.encryptor").build();
+        StringEncryptor encryptor = new StringEncryptorBuilder(props, "jasypt.encryptor").build();
         String ct = encryptor.encrypt("builder-spi-secret");
         assertThat(CustomCryptoSaltGenerator.INVOCATIONS.get()).isGreaterThanOrEqualTo(1);
-        assertThat(CustomLegacyIvGenerator.INVOCATIONS.get()).isGreaterThanOrEqualTo(1);
+        assertThat(CustomCryptoIvGenerator.INVOCATIONS.get()).isGreaterThanOrEqualTo(1);
         assertThat(encryptor.decrypt(ct)).isEqualTo("builder-spi-secret");
         assertThat(CustomCryptoSaltGenerator.INVOCATIONS.get()).isGreaterThanOrEqualTo(2);
-        assertThat(CustomLegacyIvGenerator.INVOCATIONS.get()).isGreaterThanOrEqualTo(2);
+        assertThat(CustomCryptoIvGenerator.INVOCATIONS.get()).isGreaterThanOrEqualTo(2);
 
         JasyptEncryptorConfigurationProperties badPool = new JasyptEncryptorConfigurationProperties();
         badPool.setPassword("spi-builder-pass");
+        badPool.setAlgorithm("PBEWITHHMACSHA512ANDAES_256");
         badPool.setPoolSize("0");
         assertThatThrownBy(() -> new StringEncryptorBuilder(badPool, "jasypt.encryptor").build())
                 .isInstanceOf(IllegalArgumentException.class)
@@ -126,7 +103,7 @@ class CryptoSpiBridgeTest {
         }
     }
 
-    public static final class CustomLegacyIvGenerator implements org.jasypt.iv.IvGenerator {
+    public static final class CustomCryptoIvGenerator implements IvGenerator {
         static final java.util.concurrent.atomic.AtomicInteger INVOCATIONS = new java.util.concurrent.atomic.AtomicInteger();
 
         @Override

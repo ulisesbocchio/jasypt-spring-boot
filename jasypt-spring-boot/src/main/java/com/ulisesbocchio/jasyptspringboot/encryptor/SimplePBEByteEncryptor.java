@@ -1,9 +1,9 @@
 package com.ulisesbocchio.jasyptspringboot.encryptor;
 
+import com.ulisesbocchio.jasyptspringboot.crypto.ByteEncryptor;
+import com.ulisesbocchio.jasyptspringboot.crypto.EncryptionException;
+import com.ulisesbocchio.jasyptspringboot.crypto.SaltGenerator;
 import lombok.SneakyThrows;
-import org.jasypt.encryption.pbe.PBEByteEncryptor;
-import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
-import org.jasypt.salt.SaltGenerator;
 
 import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
@@ -22,7 +22,7 @@ import java.util.Arrays;
  * @author Sergio.U.Bocchio
  * @version $Id: $Id
  */
-public class SimplePBEByteEncryptor implements PBEByteEncryptor {
+public class SimplePBEByteEncryptor implements ByteEncryptor {
 
     private String password = null;
     private SaltGenerator saltGenerator = null;
@@ -119,23 +119,22 @@ public class SimplePBEByteEncryptor implements PBEByteEncryptor {
                 throw decryptionFailure("Invalid PBE ciphertext body", null);
             }
             return cipherDecrypt.doFinal(encryptedMessage, offset, bodyLength);
-        } catch (EncryptionOperationNotPossibleException e) {
+        } catch (EncryptionException e) {
             throw e;
         } catch (GeneralSecurityException | IOException | IllegalArgumentException e) {
             throw decryptionFailure("PBE decryption failed", e);
         }
     }
 
-    private static EncryptionOperationNotPossibleException decryptionFailure(String message, Throwable cause) {
-        EncryptionOperationNotPossibleException exception = new EncryptionOperationNotPossibleException(message);
-        if (cause != null) {
-            exception.initCause(cause);
-        }
-        return exception;
+    private static EncryptionException decryptionFailure(String message, Throwable cause) {
+        return cause == null ? new EncryptionException(message) : new EncryptionException(message, cause);
     }
 
-    /** {@inheritDoc} */
-    @Override
+    /**
+     * Sets the password used for encryption and decryption.
+     *
+     * @param password the password
+     */
     public void setPassword(String password) {
         this.password = password;
     }
@@ -143,7 +142,7 @@ public class SimplePBEByteEncryptor implements PBEByteEncryptor {
     /**
      * <p>Setter for the field <code>saltGenerator</code>.</p>
      *
-     * @param saltGenerator a {@link org.jasypt.salt.SaltGenerator} object
+     * @param saltGenerator a {@link SaltGenerator} object
      */
     public void setSaltGenerator(SaltGenerator saltGenerator) {
         this.saltGenerator = saltGenerator;

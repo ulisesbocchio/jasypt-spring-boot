@@ -1,12 +1,12 @@
 package com.ulisesbocchio.jasyptspringboot.encryptor;
 
+import com.ulisesbocchio.jasyptspringboot.crypto.ByteEncryptor;
+import com.ulisesbocchio.jasyptspringboot.crypto.EncryptionException;
+import com.ulisesbocchio.jasyptspringboot.crypto.IvGenerator;
+import com.ulisesbocchio.jasyptspringboot.crypto.SaltGenerator;
 import com.ulisesbocchio.jasyptspringboot.util.Singleton;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
-import org.jasypt.encryption.ByteEncryptor;
-import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
-import org.jasypt.iv.IvGenerator;
-import org.jasypt.salt.SaltGenerator;
 import org.springframework.core.io.Resource;
 import org.springframework.util.Assert;
 import org.springframework.util.FileCopyUtils;
@@ -155,8 +155,10 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
             throw decryptionFailure(iterations != null ?
                     "AES-GCM decryption failed: the password is wrong or the encrypted value was altered." :
                     "AES-GCM decryption failed: the value is not in the password mode format written since version 6.0. "
-                            + "If it was encrypted by an earlier version, enable legacy decryption "
-                            + "(jasypt.encryptor.gcm-legacy-decryption=true or SimpleGCMConfig.setLegacyDecryption(true)) "
+                            + "If it is a legacy PBE value from 6.x or earlier under jasypt.encryptor.password, "
+                            + "set jasypt.encryptor.algorithm=PBEWITHHMACSHA512ANDAES_256 or jasypt.encryptor.password-gcm-dual-read=true (or run 'jasypt upgrade'). "
+                            + "If it was encrypted with jasypt.encryptor.gcm-secret-key-password before version 6.0, "
+                            + "enable legacy decryption (jasypt.encryptor.gcm-legacy-decryption=true or SimpleGCMConfig.setLegacyDecryption(true)) "
                             + "to keep reading it, or re-encrypt it.", failure);
         }
         // A value written before 6.0 can start with the same bytes as the current format, so it is tried last as well.
@@ -188,12 +190,8 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
         return Arrays.equals(magic, PASSWORD_FORMAT_MAGIC) && iterations > 0 ? iterations : null;
     }
 
-    private static EncryptionOperationNotPossibleException decryptionFailure(String message, Throwable cause) {
-        EncryptionOperationNotPossibleException exception = new EncryptionOperationNotPossibleException(message);
-        if (cause != null) {
-            exception.initCause(cause);
-        }
-        return exception;
+    private static EncryptionException decryptionFailure(String message, Throwable cause) {
+        return cause == null ? new EncryptionException(message) : new EncryptionException(message, cause);
     }
 
     private KeySource loadKeySource(SimpleGCMConfig config) {

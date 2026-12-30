@@ -1,15 +1,15 @@
 package com.ulisesbocchio.jasyptspringboot.encryptor;
 
+import com.ulisesbocchio.jasyptspringboot.crypto.ByteEncryptor;
+import com.ulisesbocchio.jasyptspringboot.crypto.EncryptionException;
+import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
 import lombok.SneakyThrows;
-import org.jasypt.encryption.ByteEncryptor;
-import org.jasypt.encryption.StringEncryptor;
-import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 
 /**
- * String Encryptor that delegates always to a {@link org.jasypt.encryption.ByteEncryptor} and converts results to/from Base64 for string
+ * String Encryptor that delegates always to a {@link ByteEncryptor} and converts results to/from Base64 for string
  * representation.
  *
  * @author Ulises Bocchio
@@ -21,7 +21,7 @@ public class ByteEncryptorStringEncryptorDelegate implements StringEncryptor {
     /**
      * <p>Constructor for ByteEncryptorStringEncryptorDelegate.</p>
      *
-     * @param delegate a {@link org.jasypt.encryption.ByteEncryptor} object
+     * @param delegate a {@link ByteEncryptor} object
      */
     public ByteEncryptorStringEncryptorDelegate(ByteEncryptor delegate) {
         this.delegate = delegate;
@@ -38,15 +38,13 @@ public class ByteEncryptorStringEncryptorDelegate implements StringEncryptor {
     @Override
     public String decrypt(String encryptedMessage) {
         if (encryptedMessage == null) {
-            throw new EncryptionOperationNotPossibleException("Encrypted value cannot be null");
+            throw new EncryptionException("Encrypted value cannot be null");
         }
         final byte[] decoded;
         try {
             decoded = Base64.getDecoder().decode(stripAsciiWhitespace(encryptedMessage));
         } catch (IllegalArgumentException e) {
-            EncryptionOperationNotPossibleException failure = new EncryptionOperationNotPossibleException("Invalid Base64 ciphertext");
-            failure.initCause(e);
-            throw failure;
+            throw new EncryptionException("Invalid Base64 ciphertext", e);
         }
         return new String(delegate.decrypt(decoded), StandardCharsets.UTF_8);
     }

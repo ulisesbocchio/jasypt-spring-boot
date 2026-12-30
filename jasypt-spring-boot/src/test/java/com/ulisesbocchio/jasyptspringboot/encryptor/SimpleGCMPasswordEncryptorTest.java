@@ -1,7 +1,7 @@
 package com.ulisesbocchio.jasyptspringboot.encryptor;
 
-import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
-import org.jasypt.salt.ZeroSaltGenerator;
+import com.ulisesbocchio.jasyptspringboot.crypto.EncryptionException;
+import com.ulisesbocchio.jasyptspringboot.crypto.ZeroSaltGenerator;
 import org.junit.jupiter.api.Test;
 
 import javax.crypto.Cipher;
@@ -130,7 +130,7 @@ public class SimpleGCMPasswordEncryptorTest {
         SimpleGCMConfig other = new SimpleGCMConfig();
         other.setSecretKeyPassword("another-password");
 
-        assertThrows(EncryptionOperationNotPossibleException.class, () -> new SimpleGCMStringEncryptor(other).decrypt(encrypted));
+        assertThrows(EncryptionException.class, () -> new SimpleGCMStringEncryptor(other).decrypt(encrypted));
     }
 
     @Test
@@ -144,7 +144,7 @@ public class SimpleGCMPasswordEncryptorTest {
         for (int position : new int[]{7, 8, HEADER_LENGTH, HEADER_LENGTH + 12, encrypted.length - 1}) {
             byte[] altered = encrypted.clone();
             altered[position] ^= 1;
-            assertThrows(EncryptionOperationNotPossibleException.class, () -> encryptor.decrypt(altered), "position " + position);
+            assertThrows(EncryptionException.class, () -> encryptor.decrypt(altered), "position " + position);
         }
     }
 
@@ -160,7 +160,7 @@ public class SimpleGCMPasswordEncryptorTest {
     public void valuesWrittenBefore5AreRejectedByDefault() {
         SimpleGCMStringEncryptor encryptor = new SimpleGCMStringEncryptor(passwordConfig());
 
-        EncryptionOperationNotPossibleException e = assertThrows(EncryptionOperationNotPossibleException.class,
+        EncryptionException e = assertThrows(EncryptionException.class,
                 () -> encryptor.decrypt(LegacyValues.GCM_PASSWORD_DEFAULTS));
         assertTrue(message(e).contains("jasypt.encryptor.gcm-legacy-decryption=true"), message(e));
     }
@@ -176,7 +176,7 @@ public class SimpleGCMPasswordEncryptorTest {
         config.setSecretKeySalt(LegacyValues.SALT);
 
         assertEquals(LegacyValues.PLAIN_TEXT, new SimpleGCMStringEncryptor(config).decrypt(LegacyValues.GCM_PASSWORD_WITH_SALT));
-        assertThrows(EncryptionOperationNotPossibleException.class,
+        assertThrows(EncryptionException.class,
                 () -> new SimpleGCMStringEncryptor(legacyConfig()).decrypt(LegacyValues.GCM_PASSWORD_WITH_SALT));
     }
 
@@ -190,7 +190,7 @@ public class SimpleGCMPasswordEncryptorTest {
 
         assertEquals(LegacyValues.PLAIN_TEXT, new SimpleGCMStringEncryptor(withSalt).decrypt(LegacyValues.GCM_PASSWORD_WITH_SALT_AND_5000_ITERATIONS));
         assertEquals(LegacyValues.PLAIN_TEXT, new SimpleGCMStringEncryptor(withoutSalt).decrypt(LegacyValues.GCM_PASSWORD_WITH_5000_ITERATIONS));
-        assertThrows(EncryptionOperationNotPossibleException.class,
+        assertThrows(EncryptionException.class,
                 () -> new SimpleGCMStringEncryptor(legacyConfig()).decrypt(LegacyValues.GCM_PASSWORD_WITH_5000_ITERATIONS));
     }
 
@@ -212,9 +212,9 @@ public class SimpleGCMPasswordEncryptorTest {
         config.setSecretKeyPassword("another-password");
         config.setLegacyDecryption(true);
 
-        assertThrows(EncryptionOperationNotPossibleException.class,
+        assertThrows(EncryptionException.class,
                 () -> new SimpleGCMStringEncryptor(config).decrypt(LegacyValues.GCM_PASSWORD_DEFAULTS));
-        assertThrows(EncryptionOperationNotPossibleException.class,
+        assertThrows(EncryptionException.class,
                 () -> new SimpleGCMStringEncryptor(config).decrypt("AAAA"));
     }
 
@@ -232,7 +232,7 @@ public class SimpleGCMPasswordEncryptorTest {
         byte[] legacyValue = ByteBuffer.allocate(iv.length + cipherText.length).put(iv).put(cipherText).array();
 
         assertEquals(MESSAGE, new String(new SimpleGCMByteEncryptor(legacyConfig()).decrypt(legacyValue), StandardCharsets.UTF_8));
-        assertThrows(EncryptionOperationNotPossibleException.class, () -> new SimpleGCMByteEncryptor(passwordConfig()).decrypt(legacyValue));
+        assertThrows(EncryptionException.class, () -> new SimpleGCMByteEncryptor(passwordConfig()).decrypt(legacyValue));
     }
 
     @Test

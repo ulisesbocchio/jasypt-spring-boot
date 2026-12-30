@@ -13,14 +13,15 @@ an executable CLI, and a Gradle plugin. Keep changes focused on the requested be
 ## Toolchain and compatibility
 - Maven multi-module build; use an installed Maven (`mvn`), not an assumed wrapper.
 - Java source/release baseline is 17. CI tests Java 17, 21, and 25 on Zulu and Temurin; a successful run on one JDK is not the full matrix.
-- The 6.x line builds against Spring Boot `4.2.0`, Spring Cloud `2026.0.0`, and Jasypt `1.9.3`. Check the POM for the exact project version.
-- The 5.x and 6.x lines target Spring Boot 4; do not claim Boot 3 support. The 4.x line serves Boot 3.5.
+- The 7.x line builds against Spring Boot `4.2.1`, Spring Cloud `2026.0.1`, Gradle `8.11.1`, and Maven `3.9.16`, with **zero** `org.jasypt:jasypt` compile/runtime dependency in core modules (`org.jasypt:1.9.3` is `<scope>test</scope>` only in `jasypt-spring-boot-crypto` and an optional bridge dependency in `jasypt-spring-boot-jasypt-compat`). Check the POM for the exact project version.
+- The 5.x, 6.x, and 7.x lines target Spring Boot 4; do not claim Boot 3 support. The 4.x line serves Boot 3.5.
 - Use BOM-managed dependencies and existing test utilities. Preserve Java 17 compatibility and the explicit annotation-processor configuration for newer JDKs.
 
 ## Repository map
 - `jasypt-spring-boot-crypto/`: zero-Spring, zero-`org.jasypt` pure-JDK JCA crypto SPI (`com.ulisesbocchio.jasyptspringboot.crypto`), generators, and clean-room MIT Jasypt-wire-compatible PBE codec (`org.jasypt:1.9.3` is `<scope>test</scope>` only as an interop oracle).
-- `jasypt-spring-boot/`: core package `com.ulisesbocchio.jasyptspringboot`; annotations, property-source conversion, wrappers/proxies, lazy resolution, caching, encryption, SPI adapters, and environment initialization.
+- `jasypt-spring-boot/`: core package `com.ulisesbocchio.jasyptspringboot`; annotations, property-source conversion, wrappers/proxies, lazy resolution, caching, encryption, `LegacyStringEncryptorBridge` SPI + `IncompatibleEncryptorBeanFailureAnalyzer`, and environment initialization. Zero `org.jasypt` compile/runtime dependency.
 - `jasypt-spring-boot-starter/`: package `com.ulisesbocchio.jasyptspringbootstarter`; Spring Boot auto-configuration and Spring Cloud bootstrap wiring.
+- `jasypt-spring-boot-jasypt-compat/`: optional `7.0+` bridge module auto-configuring `LegacyStringEncryptorBridge` for legacy `org.jasypt.encryption.StringEncryptor` beans.
 - `jasypt-maven-plugin/`: package `com.ulisesbocchio.jasyptmavenplugin`; Maven goals and their isolated Spring context. See its `README.md`.
 - `jasypt-cli/`: standalone executable and shared operations used by the Gradle plugin; its executable jar uses the `exec` classifier.
 - `jasypt-gradle-plugin/` and `jasypt-gradle-plugin-marker/`: Gradle tasks, extension, and plugin marker for Maven Central resolution. See the Gradle plugin README.
@@ -73,7 +74,7 @@ mvn -B -ntp verify
 ```
 
 - Use focused tests while iterating, then validate all affected modules. Tests use JUnit 5 and AssertJ; follow nearby conventions.
-- The Gradle TestKit suite exercises all six tasks against the current reactor classes via `runner()` (including value-only tasks without `application.properties` and `passwordEnv`/old-encryptor parity), and separately runs a published-marker test via `publishedRunner()` that resolves pinned version `6.1.3` from Maven Central without the reactor plugin classpath. It uses Gradle 8.10 on Java 17/21 and Gradle 9.1 on Java 25; CI verifies that at least five tests ran with none skipped on each JDK. Gradle supplies its own API and Groovy, so the injected plugin classpath must not include Maven's Gradle API, TestKit, or Groovy jars.
+- The Gradle TestKit suite exercises all six tasks against the current reactor classes via `runner()` (including value-only tasks without `application.properties`, `passwordEnv`/old-encryptor parity, and `6 → 7` upgrades) plus a hermetic plugin-marker POM check (`pluginMarkerPomMatchesGradlePluginCoordinates`). The live Maven Central lookup test (`resolvesPublishedPluginMarkerFromMavenCentral`) is gated behind `-Djasypt.test.liveCentral=true` to avoid CI network flakes. It uses Gradle 8.10 on Java 17/21 and Gradle 9.1 on Java 25; CI verifies that at least five tests ran with none skipped on each JDK. Gradle supplies its own API and Groovy, so the injected plugin classpath must not include Maven's Gradle API, TestKit, or Groovy jars.
 - CI also checks that the Maven goal test suites and every configured Maven Invoker fixture ran successfully on each JDK. Keep coverage for all seven Maven goals and update the CI gate when intentionally changing the fixture inventory.
 - `verify` runs the plugin's Maven Invoker fixtures in addition to unit tests. `test` and `package` do not provide that coverage. `install` also runs them; `-DskipTests` alone does not skip Invoker. Library CI runs them explicitly through `verify` on every matrix leg.
 - Invoker keeps an isolated `target/local-repo`, cached separately from `~/.m2/repository`. Never cache this build's installed `com.github.ulisesbocchio` artifacts or fixture workspaces. Nested Maven invocations have a 180-second timeout; investigate rate limits/timeouts rather than deleting fixtures or silently retrying.

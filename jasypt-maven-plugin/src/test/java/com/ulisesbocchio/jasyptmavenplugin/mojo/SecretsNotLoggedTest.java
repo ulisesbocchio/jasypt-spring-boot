@@ -2,7 +2,7 @@ package com.ulisesbocchio.jasyptmavenplugin.mojo;
 
 import com.ulisesbocchio.jasyptmavenplugin.TestEncryptors;
 import org.apache.maven.project.MavenProject;
-import org.jasypt.encryption.StringEncryptor;
+import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Path;
@@ -135,9 +135,16 @@ class SecretsNotLoggedTest extends MojoTestSupport {
 
     @Test
     void upgradeDoesNotLogTheValues() throws Exception {
-        Path file = file("application.properties", "password=ENC(" + TestEncryptors.withVersion2Defaults(PASSWORD).encrypt(SECRET) + ")\n");
+        com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties v6 =
+                new com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties();
+        v6.setPassword(PASSWORD);
+        v6.applyDefaultsBeforeVersion7();
+        String v6Ciphertext = new com.ulisesbocchio.jasyptspringboot.configuration.StringEncryptorBuilder(v6, "jasypt.test")
+                .build()
+                .encrypt(SECRET);
+        Path file = file("application.properties", "password=ENC(" + v6Ciphertext + ")\n");
 
-        String log = execute(set(set(new UpgradeMojo(), "path", location(file)), "oldMajorVersion", 2));
+        String log = execute(set(new UpgradeMojo(), "path", location(file)));
 
         assertThat(conversions(log)).containsExactly("Converting the value of 'password' on line 1");
         assertThat(log).doesNotContain(SECRET);

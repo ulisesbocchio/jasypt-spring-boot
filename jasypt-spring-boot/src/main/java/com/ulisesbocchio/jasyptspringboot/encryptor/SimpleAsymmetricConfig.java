@@ -42,23 +42,23 @@ public class SimpleAsymmetricConfig {
     private ResourceLoader resourceLoader = new DefaultResourceLoader();
     private KeyFormat privateKeyFormat = KeyFormat.DER;
     private KeyFormat publicKeyFormat = KeyFormat.DER;
-    private String algorithm = "RSA";
-    private boolean hybrid = false;
+    private String algorithm = "RSA/ECB/OAEPWithSHA-256AndMGF1Padding";
+    private boolean hybrid = true;
     /**
      * When {@code true}, decryption rejects ciphertexts whose format does not match {@link #hybrid}
-     * (preventing hybrid-to-raw-RSA downgrade attacks). Defaults to {@code false} in 6.x for backwards compatibility.
+     * (preventing hybrid-to-raw-RSA downgrade attacks). Defaults to {@code true} in 7.0+.
      */
-    private boolean strictHybrid = false;
+    private boolean strictHybrid = true;
     /**
      * When {@code true} and {@link #hybrid} is enabled, writes the v2 hybrid envelope with a 256-bit AES DEK and
-     * GCM AAD authenticating the envelope header and wrapped key. Defaults to {@code false} in 6.x for compatibility
-     * with older readers; decryption always accepts both v1 and v2 envelopes.
+     * GCM AAD authenticating the envelope header and wrapped key. Defaults to {@code true} in 7.0+;
+     * decryption accepts both v1 and v2 hybrid envelopes.
      */
-    private boolean hybridAuthenticatedEnvelope = false;
+    private boolean hybridAuthenticatedEnvelope = true;
     /**
-     * Optional minimum RSA key size in bits (for example {@code 2048}). {@code 0} disables enforcement in 6.x.
+     * Minimum RSA key size in bits. Defaults to {@code 2048} in 7.0+ ({@code 0} disables enforcement).
      */
-    private int minKeyBits = 0;
+    private int minKeyBits = 2048;
     private String providerName;
     private String providerClassName;
 

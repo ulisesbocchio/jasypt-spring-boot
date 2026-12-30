@@ -1,7 +1,7 @@
 package com.ulisesbocchio.jasyptspringboot.encryptor;
 
-import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
-import org.jasypt.salt.SaltGenerator;
+import com.ulisesbocchio.jasyptspringboot.crypto.EncryptionException;
+import com.ulisesbocchio.jasyptspringboot.crypto.SaltGenerator;
 import org.junit.jupiter.api.Test;
 
 import javax.crypto.Cipher;
@@ -61,7 +61,7 @@ class SimplePBEByteEncryptorParametersTest {
         SimplePBEByteEncryptor encryptor = encryptor(ALGORITHMS[1], 18);
         byte[] ciphertext = encryptor.encrypt(MESSAGE);
         encryptor.setMaxDecryptionIterations(17);
-        assertThrows(EncryptionOperationNotPossibleException.class, () -> encryptor.decrypt(ciphertext));
+        assertThrows(EncryptionException.class, () -> encryptor.decrypt(ciphertext));
         encryptor.setMaxDecryptionIterations(18);
         assertArrayEquals(MESSAGE, encryptor.decrypt(ciphertext));
         assertThrows(IllegalArgumentException.class, () -> encryptor.setMaxDecryptionIterations(0));
@@ -70,7 +70,7 @@ class SimplePBEByteEncryptorParametersTest {
         AlgorithmParameters excessive = AlgorithmParameters.getInstance(ALGORITHMS[1]);
         excessive.init(new PBEParameterSpec(SALT, 1_000_001));
         byte[] untrusted = frame(excessive.getEncoded(), new byte[] {0});
-        assertThrows(EncryptionOperationNotPossibleException.class, () -> encryptor(ALGORITHMS[1], 17).decrypt(untrusted));
+        assertThrows(EncryptionException.class, () -> encryptor(ALGORITHMS[1], 17).decrypt(untrusted));
     }
 
     @Test
@@ -105,7 +105,7 @@ class SimplePBEByteEncryptorParametersTest {
             AlgorithmParameters parameters = AlgorithmParameters.getInstance(ALGORITHMS[1]);
             parameters.init(new PBEParameterSpec(SALT, count));
             byte[] ciphertext = frame(parameters.getEncoded(), new byte[] {0});
-            assertThrows(EncryptionOperationNotPossibleException.class, () -> encryptor.decrypt(ciphertext));
+            assertThrows(EncryptionException.class, () -> encryptor.decrypt(ciphertext));
         }
     }
 
@@ -116,33 +116,33 @@ class SimplePBEByteEncryptorParametersTest {
         SimplePBEByteEncryptor encryptor = new SimplePBEByteEncryptor();
         encryptor.setAlgorithm("AES");
         byte[] ciphertext = frame(aes.getEncoded(), new byte[] {0});
-        assertThrows(EncryptionOperationNotPossibleException.class, () -> encryptor.decrypt(ciphertext));
+        assertThrows(EncryptionException.class, () -> encryptor.decrypt(ciphertext));
     }
 
     @Test
     void rejectsMalformedFramesWrongPasswordAndInvalidBase64AsEncryptionOperationNotPossible() throws Exception {
         SimplePBEByteEncryptor encryptor = encryptor(ALGORITHMS[0], 17);
-        assertThrows(EncryptionOperationNotPossibleException.class, () -> encryptor.decrypt(null));
-        assertThrows(EncryptionOperationNotPossibleException.class, () -> encryptor.decrypt(new byte[0]));
-        assertThrows(EncryptionOperationNotPossibleException.class, () -> encryptor.decrypt(new byte[] {0, 1}));
-        assertThrows(EncryptionOperationNotPossibleException.class, () -> encryptor.decrypt(new byte[] {3, 1, 2}));
+        assertThrows(EncryptionException.class, () -> encryptor.decrypt(null));
+        assertThrows(EncryptionException.class, () -> encryptor.decrypt(new byte[0]));
+        assertThrows(EncryptionException.class, () -> encryptor.decrypt(new byte[] {0, 1}));
+        assertThrows(EncryptionException.class, () -> encryptor.decrypt(new byte[] {3, 1, 2}));
 
         // Reject valid parameters with zero ciphertext body bytes
         AlgorithmParameters validParams = AlgorithmParameters.getInstance(ALGORITHMS[1]);
         validParams.init(new PBEParameterSpec(SALT, 17));
         byte[] emptyBodyFrame = frame(validParams.getEncoded(), new byte[0]);
-        assertThrows(EncryptionOperationNotPossibleException.class, () -> encryptor(ALGORITHMS[1], 17).decrypt(emptyBodyFrame));
+        assertThrows(EncryptionException.class, () -> encryptor(ALGORITHMS[1], 17).decrypt(emptyBodyFrame));
 
         // Deterministic PBEWithMD5AndDES fixture (fixed salt/iterations, no random IV) fails padding deterministically
         SimplePBEByteEncryptor deterministicEncryptor = encryptor(ALGORITHMS[1], 17);
         byte[] deterministicCiphertext = deterministicEncryptor.encrypt(MESSAGE);
         SimplePBEByteEncryptor wrongPassword = encryptor(ALGORITHMS[1], 17);
         wrongPassword.setPassword("wrong-password");
-        assertThrows(EncryptionOperationNotPossibleException.class, () -> wrongPassword.decrypt(deterministicCiphertext));
+        assertThrows(EncryptionException.class, () -> wrongPassword.decrypt(deterministicCiphertext));
 
         SimplePBEStringEncryptor stringEncryptor = new SimplePBEStringEncryptor(encryptor);
-        assertThrows(EncryptionOperationNotPossibleException.class, () -> stringEncryptor.decrypt("not!valid!base64"));
-        assertThrows(EncryptionOperationNotPossibleException.class, () -> stringEncryptor.decrypt(null));
+        assertThrows(EncryptionException.class, () -> stringEncryptor.decrypt("not!valid!base64"));
+        assertThrows(EncryptionException.class, () -> stringEncryptor.decrypt(null));
     }
 
     @Test

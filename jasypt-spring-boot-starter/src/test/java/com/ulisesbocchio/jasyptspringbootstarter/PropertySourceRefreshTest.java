@@ -5,8 +5,8 @@ import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySourceConverter;
 import com.ulisesbocchio.jasyptspringboot.InterceptionMode;
 import com.ulisesbocchio.jasyptspringboot.encryptor.DefaultLazyEncryptor;
 import com.ulisesbocchio.jasyptspringboot.exception.DecryptionException;
-import org.jasypt.encryption.StringEncryptor;
-import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
+import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
+import com.ulisesbocchio.jasyptspringboot.crypto.EncryptionException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -165,7 +165,7 @@ class PropertySourceRefreshTest {
             String encrypted = writer.encrypt("for another password");
             try {
                 reader.decrypt(encrypted);
-            } catch (EncryptionOperationNotPossibleException rejected) {
+            } catch (EncryptionException rejected) {
                 return "ENC(" + encrypted + ")";
             }
         }

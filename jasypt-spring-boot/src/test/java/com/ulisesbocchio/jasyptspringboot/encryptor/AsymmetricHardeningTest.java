@@ -4,8 +4,8 @@ import com.ulisesbocchio.jasyptspringboot.configuration.StringEncryptorBuilder;
 import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
 import com.ulisesbocchio.jasyptspringboot.util.AsymmetricCryptography;
 import com.ulisesbocchio.jasyptspringboot.util.KeyResourceLocations;
-import org.jasypt.encryption.StringEncryptor;
-import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
+import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
+import com.ulisesbocchio.jasyptspringboot.crypto.EncryptionException;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.DefaultResourceLoader;
@@ -57,13 +57,13 @@ class AsymmetricHardeningTest {
         assertThat(encryptor.decrypt(ciphertext)).isEqualTo("synthetic-secret");
 
         assertThatThrownBy(() -> encryptor.decrypt("not!valid!base64"))
-                .isInstanceOf(EncryptionOperationNotPossibleException.class);
+                .isInstanceOf(EncryptionException.class);
         assertThatThrownBy(() -> encryptor.decrypt(null))
-                .isInstanceOf(EncryptionOperationNotPossibleException.class);
+                .isInstanceOf(EncryptionException.class);
         assertThatThrownBy(() -> wrongKey.decrypt(ciphertext))
-                .isInstanceOf(EncryptionOperationNotPossibleException.class);
+                .isInstanceOf(EncryptionException.class);
         assertThatThrownBy(() -> encryptor.decrypt(Base64.getEncoder().encodeToString(new byte[]{1, 2, 3})))
-                .isInstanceOf(EncryptionOperationNotPossibleException.class);
+                .isInstanceOf(EncryptionException.class);
     }
 
     @Test
@@ -81,12 +81,12 @@ class AsymmetricHardeningTest {
         SimpleAsymmetricStringEncryptor strictHybrid = new SimpleAsymmetricStringEncryptor(config(keys2048, true, true, false, 0));
         assertThat(strictHybrid.decrypt(hybridCiphertext)).isEqualTo("hybrid-secret");
         assertThatThrownBy(() -> strictHybrid.decrypt(rawCiphertext))
-                .isInstanceOf(EncryptionOperationNotPossibleException.class);
+                .isInstanceOf(EncryptionException.class);
 
         SimpleAsymmetricStringEncryptor strictRaw = new SimpleAsymmetricStringEncryptor(config(keys2048, false, true, false, 0));
         assertThat(strictRaw.decrypt(rawCiphertext)).isEqualTo("raw-secret");
         assertThatThrownBy(() -> strictRaw.decrypt(hybridCiphertext))
-                .isInstanceOf(EncryptionOperationNotPossibleException.class);
+                .isInstanceOf(EncryptionException.class);
     }
 
     @Test
@@ -105,7 +105,7 @@ class AsymmetricHardeningTest {
         byte[] tampered = bytes.clone();
         tampered[tampered.length - 1] ^= 0x01;
         assertThatThrownBy(() -> encryptor.decrypt(Base64.getEncoder().encodeToString(tampered)))
-                .isInstanceOf(EncryptionOperationNotPossibleException.class);
+                .isInstanceOf(EncryptionException.class);
     }
 
     @Test

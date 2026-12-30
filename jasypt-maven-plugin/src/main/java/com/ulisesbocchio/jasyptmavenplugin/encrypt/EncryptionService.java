@@ -1,9 +1,8 @@
 package com.ulisesbocchio.jasyptmavenplugin.encrypt;
 
+import com.ulisesbocchio.jasyptspringboot.crypto.EncryptionException;
+import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
 import lombok.extern.slf4j.Slf4j;
-import org.jasypt.encryption.StringEncryptor;
-import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
-import org.jasypt.properties.EncryptableProperties;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -31,7 +30,7 @@ public class EncryptionService {
     /**
      * <p>Constructor for EncryptionService.</p>
      *
-     * @param encryptor a {@link org.jasypt.encryption.StringEncryptor} object
+     * @param encryptor a {@link StringEncryptor} object
      */
     public EncryptionService(final StringEncryptor encryptor) {
         this.encryptor = encryptor;
@@ -185,7 +184,7 @@ public class EncryptionService {
     public String decryptValue(String value) {
         try {
             return encryptor.decrypt(value);
-        } catch (EncryptionOperationNotPossibleException e) {
+        } catch (EncryptionException e) {
             throw new IllegalStateException("could not decrypt value. Check that the password, the algorithm"
                     + " and the other jasypt.encryptor.* settings are the ones the value was encrypted with", e);
         }
@@ -265,17 +264,5 @@ public class EncryptionService {
      */
     public java.util.Properties createDecryptingProperties(String encryptPrefix, String encryptSuffix) {
         return new DecryptingProperties(this::decryptValue, encryptPrefix, encryptSuffix);
-    }
-
-    /**
-     * <p>getEncryptableProperties.</p>
-     *
-     * @return a {@link org.jasypt.properties.EncryptableProperties} object
-     * @deprecated use {@link #createDecryptingProperties()} or {@link #createDecryptingProperties(String, String)} instead;
-     * scheduled for removal in 7.0 when {@code org.jasypt:jasypt} is dropped from core.
-     */
-    @Deprecated(since = "6.2.0", forRemoval = true)
-    public EncryptableProperties getEncryptableProperties() {
-        return new EncryptableProperties(encryptor);
     }
 }

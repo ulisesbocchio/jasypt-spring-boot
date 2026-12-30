@@ -8,7 +8,7 @@ import com.ulisesbocchio.jasyptmavenplugin.mojo.PluginApplicationBuilder;
 import com.ulisesbocchio.jasyptspringboot.configuration.StringEncryptorBuilder;
 import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
 import com.ulisesbocchio.jasyptspringboot.util.AsymmetricCryptography;
-import org.jasypt.encryption.StringEncryptor;
+import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
 import org.springframework.boot.Banner;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -378,12 +378,15 @@ public final class JasyptCli {
     private static EncryptionService upgradeService(Arguments arguments, ConfigurableApplicationContext context) {
         int majorVersion;
         try {
-            majorVersion = Integer.parseInt(arguments.get("old-major-version", "5"));
+            majorVersion = Integer.parseInt(arguments.get("old-major-version", "6"));
         } catch (NumberFormatException e) {
-            throw new CliException("--old-major-version must be 2, 3, 4, 5, or 6", e);
+            throw new CliException("--old-major-version must be 3, 4, 5, or 6", e);
         }
-        if (majorVersion < 2 || majorVersion > 6) {
-            throw new CliException("--old-major-version must be 2, 3, 4, 5, or 6");
+        if (majorVersion == 2) {
+            throw new CliException("--old-major-version=2 was removed in 7.0; use 'reencrypt' with explicit --old-* settings");
+        }
+        if (majorVersion < 3 || majorVersion > 6) {
+            throw new CliException("--old-major-version must be 3, 4, 5, or 6");
         }
         ConfigurableEnvironment environment = (ConfigurableEnvironment) context.getEnvironment();
         JasyptEncryptorConfigurationProperties properties = UpgradePresets.forMajorVersion(majorVersion, environment);
@@ -622,7 +625,7 @@ public final class JasyptCli {
                       --provider-class-name <class>         JCA provider class name
 
                     Reencrypt / Upgrade Options:
-                      --old-major-version <n>               Previous major version for upgrade (default 5)
+                      --old-major-version <n>               Previous major version for upgrade (default 6)
                       --old-password-env <name>             Env var with previous password
                       --old-password <value>                Previous password (literal; legacy option)
                       --old-algorithm <value>               Previous algorithm

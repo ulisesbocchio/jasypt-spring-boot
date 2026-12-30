@@ -1,8 +1,8 @@
 package com.ulisesbocchio.jasyptmavenplugin.encrypt;
 
 import com.ulisesbocchio.jasyptmavenplugin.TestEncryptors;
-import org.jasypt.encryption.StringEncryptor;
-import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
+import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
+import com.ulisesbocchio.jasyptspringboot.crypto.EncryptionException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -270,7 +270,7 @@ class EncryptionServiceTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageNotContaining(foreign)
                 .hasMessageContaining("jasypt.encryptor.*")
-                .hasCauseInstanceOf(org.jasypt.exceptions.EncryptionOperationNotPossibleException.class);
+                .hasCauseInstanceOf(com.ulisesbocchio.jasyptspringboot.crypto.EncryptionException.class);
         assertThatThrownBy(() -> service.decryptValue(foreign)).isInstanceOf(IllegalStateException.class);
     }
 
@@ -291,7 +291,7 @@ class EncryptionServiceTest {
             }
 
             public String decrypt(String value) {
-                throw new EncryptionOperationNotPossibleException();
+                throw new EncryptionException();
             }
         };
         String input = "synthetic-ciphertext\ninjected\u001b[31m";
@@ -302,7 +302,7 @@ class EncryptionServiceTest {
                 .hasMessageNotContaining("\n")
                 .hasMessageNotContaining("\u001b")
                 .hasMessageContaining("jasypt.encryptor.*")
-                .hasCauseInstanceOf(EncryptionOperationNotPossibleException.class);
+                .hasCauseInstanceOf(EncryptionException.class);
     }
 
     @Test
@@ -333,7 +333,7 @@ class EncryptionServiceTest {
         assertThat(encrypted).doesNotContain("DEC(").doesNotContain("s3cret");
         assertThat(TestEncryptors.encryptedValues(encrypted)).hasSize(2);
         assertThat(real.decrypt(encrypted, "ENC(", ")", "DEC(", ")")).isEqualTo(input);
-        assertThat(real.getEncryptableProperties()).isNotNull();
+        assertThat(real.createDecryptingProperties()).isNotNull();
     }
 
     @Test

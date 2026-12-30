@@ -3,7 +3,7 @@ package com.ulisesbocchio.jasyptspringboot;
 import com.ulisesbocchio.jasyptspringboot.encryptor.*;
 import com.ulisesbocchio.jasyptspringboot.util.AsymmetricCryptography;
 import lombok.SneakyThrows;
-import org.jasypt.salt.RandomSaltGenerator;
+import com.ulisesbocchio.jasyptspringboot.crypto.RandomSaltGenerator;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

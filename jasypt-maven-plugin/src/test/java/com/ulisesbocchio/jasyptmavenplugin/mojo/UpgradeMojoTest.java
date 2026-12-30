@@ -6,7 +6,7 @@ import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricConfig;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricStringEncryptor;
 import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
 import org.apache.maven.plugin.MojoExecutionException;
-import org.jasypt.encryption.StringEncryptor;
+import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Path;
@@ -42,30 +42,35 @@ class UpgradeMojoTest extends MojoTestSupport {
     }
 
     @Test
-    void reencryptsVersion2DefaultsWithTheCurrentDefaults() throws Exception {
+    void rejectsRemovedVersion2MajorVersion() throws Exception {
         String oldValue = version2Encryptor.encrypt("s3cret");
         Path file = file("application.properties", "user=demo\npassword=ENC(" + oldValue + ")\n");
-        assertThatThrownBy(() -> currentEncryptor.decrypt(oldValue)).isNotNull();
+        String before = contents(file);
 
-        execute(set(set(new UpgradeMojo(), "path", location(file)), "oldMajorVersion", 2));
-
-        List<String> encrypted = TestEncryptors.encryptedValues(contents(file));
-        assertThat(contents(file)).isEqualTo("user=demo\npassword=ENC(" + encrypted.get(0) + ")\n");
-        assertThat(currentEncryptor.decrypt(encrypted.get(0))).isEqualTo("s3cret");
+        assertThatThrownBy(() -> execute(set(set(new UpgradeMojo(), "path", location(file)), "oldMajorVersion", 2)))
+                .isInstanceOf(MojoExecutionException.class)
+                .hasMessageContaining("old-major-version=2 was removed in 7.0");
+        assertThat(contents(file)).isEqualTo(before);
     }
 
     @Test
-    void reencryptsValuesOfTheDefaultsBeforeVersion5WithoutNamingAVersion() throws Exception {
+    void reencryptsValuesOfVersion6DefaultsWithoutNamingAVersion() throws Exception {
+        JasyptEncryptorConfigurationProperties v6Props = new JasyptEncryptorConfigurationProperties();
+        v6Props.setPassword(OLD_PASSWORD);
+        v6Props.applyDefaultsBeforeVersion7();
+        String v6Value = new StringEncryptorBuilder(v6Props, "jasypt.test").build().encrypt(OLD_PLAIN_TEXT);
+
         systemProperty("jasypt.encryptor.password", OLD_PASSWORD);
-        Path file = file("application.properties", "user=demo\npassword=ENC(" + PBE_VALUE_BEFORE_VERSION_5 + ")\n");
+        Path file = file("application.properties", "user=demo\npassword=ENC(" + v6Value + ")\n");
         StringEncryptor current = TestEncryptors.withPassword(OLD_PASSWORD);
-        assertThatThrownBy(() -> current.decrypt(PBE_VALUE_BEFORE_VERSION_5)).isNotNull();
+        assertThatThrownBy(() -> current.decrypt(v6Value)).isNotNull();
 
         execute(set(new UpgradeMojo(), "path", location(file)));
 
         List<String> encrypted = TestEncryptors.encryptedValues(contents(file));
         assertThat(contents(file)).isEqualTo("user=demo\npassword=ENC(" + encrypted.get(0) + ")\n");
-        assertThat(encrypted.get(0)).isNotEqualTo(PBE_VALUE_BEFORE_VERSION_5);
+        assertThat(encrypted.get(0)).isNotEqualTo(v6Value);
+        assertThat(Base64.getDecoder().decode(encrypted.get(0))).startsWith(new byte[]{'J', 'S', 'B', 2});
         assertThat(current.decrypt(encrypted.get(0))).isEqualTo(OLD_PLAIN_TEXT);
     }
 
@@ -101,7 +106,7 @@ class UpgradeMojoTest extends MojoTestSupport {
         StringEncryptor current = currentGcmEncryptor();
         assertThatThrownBy(() -> current.decrypt(GCM_VALUE_BEFORE_VERSION_5)).isNotNull();
 
-        execute(set(new UpgradeMojo(), "path", location(file)));
+        execute(set(set(new UpgradeMojo(), "path", location(file)), "oldMajorVersion", 5));
 
         List<String> encrypted = TestEncryptors.encryptedValues(contents(file));
         assertThat(encrypted.get(0)).startsWith("SlNCA");
@@ -119,19 +124,19 @@ class UpgradeMojoTest extends MojoTestSupport {
         SimpleAsymmetricConfig v6Config = new SimpleAsymmetricConfig();
         v6Config.setPublicKey(pubB64);
         v6Config.setPrivateKey(privB64);
+        v6Config.setAlgorithm("RSA");
+        v6Config.setHybrid(false);
+        v6Config.setStrictHybrid(false);
+        v6Config.setHybridAuthenticatedEnvelope(false);
+        v6Config.setMinKeyBits(0);
         String v6Ciphertext = new SimpleAsymmetricStringEncryptor(v6Config).encrypt("v6-rsa-secret");
 
         systemProperty("jasypt.encryptor.password", null);
         systemProperty("jasypt.encryptor.public-key-string", pubB64);
         systemProperty("jasypt.encryptor.private-key-string", privB64);
-        systemProperty("jasypt.encryptor.asymmetric-algorithm", "RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
-        systemProperty("jasypt.encryptor.asymmetric-hybrid", "true");
-        systemProperty("jasypt.encryptor.asymmetric-strict-hybrid", "true");
-        systemProperty("jasypt.encryptor.asymmetric-hybrid-authenticated", "true");
-        systemProperty("jasypt.encryptor.asymmetric-min-key-bits", "2048");
 
         Path file = file("application.properties", "password=ENC(" + v6Ciphertext + ")\n");
-        execute(set(set(new UpgradeMojo(), "path", location(file)), "oldMajorVersion", 6));
+        execute(set(new UpgradeMojo(), "path", location(file)));
 
         List<String> encrypted = TestEncryptors.encryptedValues(contents(file));
         assertThat(encrypted).hasSize(1);
@@ -139,32 +144,27 @@ class UpgradeMojoTest extends MojoTestSupport {
         assertThat(decoded).startsWith("JASYPT-HYBRID-GCM2\0".getBytes(java.nio.charset.StandardCharsets.UTF_8));
         SimpleAsymmetricConfig hardened = new SimpleAsymmetricConfig();
         hardened.setPrivateKey(privB64);
-        hardened.setAlgorithm("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
-        hardened.setHybrid(true);
-        hardened.setStrictHybrid(true);
-        hardened.setHybridAuthenticatedEnvelope(true);
-        hardened.setMinKeyBits(2048);
         assertThat(new SimpleAsymmetricStringEncryptor(hardened).decrypt(encrypted.get(0)))
                 .isEqualTo("v6-rsa-secret");
     }
 
     @Test
-    void upgradesVersion6PbeToOptInPasswordAesGcmAndPreservesExplicitLegacyPbe() throws Exception {
-        // 1) Upgrading v6 PBE-CBC to target algorithm=AES-256-GCM reads old PBE and writes JSB\x02 GCM
+    void upgradesVersion6PbeToDefaultPasswordAesGcmAndPreservesExplicitLegacyPbe() throws Exception {
+        // 1) Upgrading v6 PBE-CBC to target default AES-256-GCM reads old PBE and writes JSB\x02 GCM
         com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties v6Pbe =
                 new com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties();
         v6Pbe.setPassword(PASSWORD);
+        v6Pbe.setAlgorithm("PBEWITHHMACSHA512ANDAES_256");
         v6Pbe.setKeyObtentionIterations("1000");
         String oldPbeCiphertext = new com.ulisesbocchio.jasyptspringboot.configuration.StringEncryptorBuilder(v6Pbe, "jasypt.test")
                 .build()
                 .encrypt("pbe-to-gcm-secret");
 
         systemProperty("jasypt.encryptor.password", PASSWORD);
-        systemProperty("jasypt.encryptor.algorithm", "AES-256-GCM");
         systemProperty("jasypt.encryptor.key-obtention-iterations", "1000");
 
         Path file = file("pbe-to-gcm.properties", "password=ENC(" + oldPbeCiphertext + ")\n");
-        execute(set(set(new UpgradeMojo(), "path", location(file)), "oldMajorVersion", 6));
+        execute(set(new UpgradeMojo(), "path", location(file)));
 
         List<String> encrypted = TestEncryptors.encryptedValues(contents(file));
         assertThat(encrypted).hasSize(1);

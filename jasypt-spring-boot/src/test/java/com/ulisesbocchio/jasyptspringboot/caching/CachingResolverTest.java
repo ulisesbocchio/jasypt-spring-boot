@@ -3,7 +3,7 @@ package com.ulisesbocchio.jasyptspringboot.caching;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyFilter;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyResolver;
 import com.ulisesbocchio.jasyptspringboot.exception.DecryptionException;
-import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
+import com.ulisesbocchio.jasyptspringboot.crypto.EncryptionException;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.PropertySource;
@@ -208,7 +208,7 @@ class CachingResolverTest {
             if ("ENC(good)".equals(value)) {
                 return "decrypted";
             }
-            throw new DecryptionException("Unable to decrypt property", new EncryptionOperationNotPossibleException());
+            throw new DecryptionException("Unable to decrypt property", new EncryptionException());
         }
 
         @Override

@@ -2,8 +2,8 @@ package com.ulisesbocchio.jasyptmavenplugin;
 
 import com.ulisesbocchio.jasyptspringboot.configuration.StringEncryptorBuilder;
 import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
-import org.jasypt.encryption.StringEncryptor;
-import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
+import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
+import com.ulisesbocchio.jasyptspringboot.crypto.EncryptionException;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -55,7 +55,7 @@ public final class TestEncryptors {
             String encrypted = writer.encrypt(plain);
             try {
                 reader.decrypt(encrypted);
-            } catch (EncryptionOperationNotPossibleException rejected) {
+            } catch (EncryptionException rejected) {
                 return encrypted;
             }
         }
@@ -77,7 +77,7 @@ public final class TestEncryptors {
             public String decrypt(String encryptedMessage) {
                 String decoded = new String(Base64.getDecoder().decode(encryptedMessage), StandardCharsets.UTF_8);
                 if (!decoded.startsWith(key + ":")) {
-                    throw new EncryptionOperationNotPossibleException();
+                    throw new EncryptionException();
                 }
                 return decoded.substring(key.length() + 1);
             }

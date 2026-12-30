@@ -1,15 +1,13 @@
 package com.ulisesbocchio.jasyptspringboot.encryptor;
 
-import org.jasypt.iv.IvGenerator;
+import com.ulisesbocchio.jasyptspringboot.crypto.IvGenerator;
 
 import java.security.SecureRandom;
 
 /**
- * IV generator that uses the platform's default {@link SecureRandom} implementation,
- * implementing both {@link org.jasypt.iv.IvGenerator} and
- * {@link com.ulisesbocchio.jasyptspringboot.crypto.IvGenerator}.
+ * IV generator that uses the platform's default {@link SecureRandom} implementation.
  */
-public class SecureRandomIvGenerator implements IvGenerator, com.ulisesbocchio.jasyptspringboot.crypto.IvGenerator {
+public class SecureRandomIvGenerator implements IvGenerator {
 
     private static final class SecureRandomHolder {
         private static final SecureRandom INSTANCE = new SecureRandom();

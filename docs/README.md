@@ -18,13 +18,13 @@ Documentation is organized by **what you are trying to do** (following [Diátaxi
 
 ### Encryption Modes *(Key Setup → Encrypt → Configure → Retrieve & Decrypt)*
 - [Encrypt with AES-256-GCM (256-Bit Key)](how-to/encrypt-with-aes-gcm-key.md) — **Recommended** for production & CI/CD.
-- [Encrypt with AES-256-GCM (Password)](how-to/encrypt-with-aes-gcm-password.md) — Authenticated encryption from a passphrase (`gcm-secret-key-password` and `6.2+` opt-in `password` + `AES-256-GCM`).
-- [Encrypt with Asymmetric RSA & Hybrid Keys (PEM / DER)](how-to/encrypt-with-asymmetric-rsa.md) — Public-key encryption in dev/CI, private-key decryption in production.
-- [Encrypt with Password-Based Encryption (PBE)](how-to/encrypt-with-pbe-password.md) — Classic Jasypt password mode (`PBEWITHHMACSHA512ANDAES_256`).
+- [Encrypt with AES-256-GCM (Password)](how-to/encrypt-with-aes-gcm-password.md) — **Default in `7.0+`** for `jasypt.encryptor.password` (authenticated encryption from a passphrase).
+- [Encrypt with Asymmetric RSA & Hybrid Keys (PEM / DER)](how-to/encrypt-with-asymmetric-rsa.md) — Public-key encryption in dev/CI, private-key decryption in production (OAEP-SHA256 + authenticated hybrid v2 by default in `7.0+`).
+- [Encrypt with Password-Based Encryption (PBE)](how-to/encrypt-with-pbe-password.md) — Classic Jasypt-compatible password mode (`algorithm: PBEWITHHMACSHA512ANDAES_256`, opt-in in `7.0+`).
 
 ### Spring Boot Integration & Customization
 - [Choose an Integration Mode](how-to/integration-modes.md) — Starter vs `@EnableEncryptableProperties` vs `@EncryptablePropertySource` vs `StandardEncryptableEnvironment`.
-- [Register a Custom `StringEncryptor`](how-to/custom-encryptor.md) — Zero-Spring crypto SPI (`6.2+`), legacy `org.jasypt`, and early-lifecycle rules.
+- [Register a Custom `StringEncryptor`](how-to/custom-encryptor.md) — Zero-Spring crypto SPI (`com.ulisesbocchio.jasyptspringboot.crypto`), optional legacy `jasypt-spring-boot-jasypt-compat` bridge, and early-lifecycle rules.
 - [Custom Delimiters, Embedded YAML (`decrypt-embedded`), Detector & Resolver](how-to/custom-delimiters-and-resolvers.md) — Custom prefix/suffix, Redisson multi-line YAML fragments, and custom SPI beans.
 - [Filter Properties, Skip Sources, Proxy Mode & `early=true`](how-to/filtering-and-proxy-mode.md) — Controlling which properties and sources get decrypted.
 - [Spring Cloud & Kubernetes Runtime Refresh](how-to/spring-cloud-and-kubernetes-refresh.md) — `/actuator/refresh`, `@RefreshScope`, Spring Cloud Config, and Kubernetes ConfigMaps.
@@ -41,7 +41,8 @@ Documentation is organized by **what you are trying to do** (following [Diátaxi
 
 ## Migration & Upgrading
 
-- [Preparing for `7.0.0` (Starting in `6.2+`)](migration/preparing-for-7.0.md) — Crypto SPI, hardened RSA defaults, dual-read PBE→GCM zero-downtime rollout, generator renames, and deprecations.
+- [Upgrading to `7.0.0` (From `6.x`)](migration/upgrading-to-7.0.md) — Zero `org.jasypt` core dependency, `jasypt-spring-boot-jasypt-compat` bridge, `AES-256-GCM` & hardened RSA defaults, and removed `6.2.0` deprecations.
+- [Preparing for `7.0.0` (Starting in `6.2+`)](migration/preparing-for-7.0.md) — Incremental preparation steps for teams still on `6.2.x`.
 - [Upgrading to `6.x` (From `5.x` or `4.x`)](migration/upgrading-to-6.x.md) — Handling `CVE-2026-9370` iteration changes and Spring Boot 4 migration.
 
 ---
@@ -58,6 +59,7 @@ Documentation is organized by **what you are trying to do** (following [Diátaxi
 - [`jasypt-maven-plugin`](../jasypt-maven-plugin/README.md) — Maven plugin goals & `jasypt:load`
 - [`jasypt-gradle-plugin`](../jasypt-gradle-plugin/README.md) — Gradle plugin DSL & tasks
 - [`jasypt-spring-boot-crypto`](../jasypt-spring-boot-crypto/README.md) — Standalone zero-Spring Java crypto library
+- [`jasypt-spring-boot-jasypt-compat`](../jasypt-spring-boot-jasypt-compat/README.md) — Optional `7.0+` bridge for legacy `org.jasypt.encryption.StringEncryptor` beans
 
 ---
 

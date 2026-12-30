@@ -24,11 +24,7 @@ public class JasyptRuntimeHints implements RuntimeHintsRegistrar {
                 .registerType(NoIvGenerator.class, MemberCategory.INVOKE_PUBLIC_CONSTRUCTORS)
                 .registerType(SecureRandomSaltGenerator.class, MemberCategory.INVOKE_PUBLIC_CONSTRUCTORS)
                 .registerType(SecureRandomIvGenerator.class, MemberCategory.INVOKE_PUBLIC_CONSTRUCTORS)
-                .registerType(org.jasypt.salt.RandomSaltGenerator.class, MemberCategory.INVOKE_PUBLIC_CONSTRUCTORS)
-                .registerType(org.jasypt.iv.RandomIvGenerator.class, MemberCategory.INVOKE_PUBLIC_CONSTRUCTORS)
-                .registerType(org.jasypt.iv.NoIvGenerator.class, MemberCategory.INVOKE_PUBLIC_CONSTRUCTORS)
                 .registerType(java.text.Normalizer.class, MemberCategory.INVOKE_PUBLIC_METHODS)
-                .registerType(java.text.Normalizer.Form.class)
-                .registerType(org.jasypt.normalization.Normalizer.class, MemberCategory.INVOKE_PUBLIC_CONSTRUCTORS, MemberCategory.INVOKE_PUBLIC_METHODS);
+                .registerType(java.text.Normalizer.Form.class);
     }
 }

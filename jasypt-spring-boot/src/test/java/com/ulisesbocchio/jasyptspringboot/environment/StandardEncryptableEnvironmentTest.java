@@ -1,7 +1,7 @@
 package com.ulisesbocchio.jasyptspringboot.environment;
 
 import com.ulisesbocchio.jasyptspringboot.InterceptionMode;
-import org.jasypt.encryption.StringEncryptor;
+import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;

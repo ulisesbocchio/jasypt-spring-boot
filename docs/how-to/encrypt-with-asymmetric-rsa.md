@@ -4,7 +4,7 @@
 
 Asymmetric encryption separates write access from read access: developers and CI encrypt secrets using a **public key** (safe to share or commit), while only the target runtime holds the **private key** needed to decrypt.
 
-> **Recommended settings (`6.2+` / `7.0`-ready):** Always enable OAEP-SHA256 padding, authenticated v2 hybrid envelopes (supports arbitrary-length secrets with AES-256-GCM), strict hybrid validation, and a 2048-bit key floor.
+> **Hardened defaults in `7.0+`:** OAEP-SHA256 (`RSA/ECB/OAEPWithSHA-256AndMGF1Padding`), authenticated v2 hybrid envelopes (`AES-256-GCM` for arbitrary-length secrets), strict hybrid validation, and a `2048`-bit key floor are all enabled **automatically** — no extra algorithm flags needed.
 
 ---
 
@@ -46,9 +46,6 @@ Developers and CI pipelines need **only `public_key.pem`** to encrypt:
 jasypt encrypt-value \
   --public-key-location file:src/main/resources/public_key.pem \
   --public-key-format PEM \
-  --asymmetric-algorithm RSA/ECB/OAEPWithSHA-256AndMGF1Padding \
-  --asymmetric-hybrid true \
-  --asymmetric-hybrid-authenticated true \
   --value "my-prod-secret"
 # ENC(...)
 ```
@@ -59,12 +56,9 @@ jasypt encrypt-value \
 <summary><b>Maven Plugin</b></summary>
 
 ```bash
-mvn com.github.ulisesbocchio:jasypt-maven-plugin:6.2.1:encrypt-value \
+mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.0.0:encrypt-value \
   -Djasypt.encryptor.public-key-location="file:src/main/resources/public_key.pem" \
   -Djasypt.encryptor.public-key-format="PEM" \
-  -Djasypt.encryptor.asymmetric-algorithm="RSA/ECB/OAEPWithSHA-256AndMGF1Padding" \
-  -Djasypt.encryptor.asymmetric-hybrid=true \
-  -Djasypt.encryptor.asymmetric-hybrid-authenticated=true \
   -Djasypt.plugin.value="my-prod-secret"
 ```
 
@@ -84,9 +78,6 @@ jasypt {
 ```bash
 JASYPT_ENCRYPTOR_PUBLIC_KEY_LOCATION="file:src/main/resources/public_key.pem" \
 JASYPT_ENCRYPTOR_PUBLIC_KEY_FORMAT="PEM" \
-JASYPT_ENCRYPTOR_ASYMMETRIC_ALGORITHM="RSA/ECB/OAEPWithSHA-256AndMGF1Padding" \
-JASYPT_ENCRYPTOR_ASYMMETRIC_HYBRID=true \
-JASYPT_ENCRYPTOR_ASYMMETRIC_HYBRID_AUTHENTICATED=true \
 ./gradlew jasyptEncryptValue -PjasyptValue="my-prod-secret"
 ```
 
@@ -98,28 +89,20 @@ JASYPT_ENCRYPTOR_ASYMMETRIC_HYBRID_AUTHENTICATED=true \
 jasypt encrypt \
   --file src/main/resources/application.yml \
   --public-key-location file:src/main/resources/public_key.pem \
-  --public-key-format PEM \
-  --asymmetric-algorithm RSA/ECB/OAEPWithSHA-256AndMGF1Padding \
-  --asymmetric-hybrid true \
-  --asymmetric-hybrid-authenticated true
+  --public-key-format PEM
 ```
 
 ---
 
 ## 3. Configure Spring Boot (Runtime Uses the Private Key)
 
-Add `jasypt-spring-boot-starter` (`6.2.1`) and put the non-secret algorithm settings + `ENC(...)` values in `application.yml`:
+Add `jasypt-spring-boot-starter` (`7.0.0`) and put `private-key-format: PEM` + `ENC(...)` values in `application.yml` (hardened OAEP-SHA256 + strict authenticated v2 hybrid + 2048-bit minimum key size are enabled by default in `7.0+`):
 
 ```yaml
 # src/main/resources/application.yml
 jasypt:
   encryptor:
     private-key-format: PEM
-    asymmetric-algorithm: RSA/ECB/OAEPWithSHA-256AndMGF1Padding
-    asymmetric-hybrid: true
-    asymmetric-strict-hybrid: true
-    asymmetric-hybrid-authenticated: true
-    asymmetric-min-key-bits: 2048
 
 payment:
   api-key: ENC(<ciphertext-from-step-2>)
@@ -168,5 +151,5 @@ class AsymmetricDecryptionTest {
 ## Runnable Samples & See Also
 
 - **Sample apps:** [`jasypt-spring-boot-demo-simple-asymmetric`](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/master/jasypt-spring-boot-demo-simple-asymmetric) (PEM) · [`jasypt-spring-boot-demo-simple-asymmetric-der`](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/master/jasypt-spring-boot-demo-simple-asymmetric-der) (DER)
-- **Upgrading legacy raw-RSA secrets?** → [Preparing for 7.0: Hardened Asymmetric Defaults](../migration/preparing-for-7.0.md#2-opt-in-to-hardened-asymmetric-defaults)
+- **Upgrading legacy `6.x` raw-RSA secrets?** → [Upgrading to 7.0.0: Asymmetric RSA Ciphertexts](../migration/upgrading-to-7.0.md#3-asymmetric-rsa-ciphertexts-raw-rsa--hardened-oaep--authenticated-hybrid-v2)
 - **All asymmetric properties:** [Configuration Reference](../reference/configuration-properties.md#asymmetric-rsa--hybrid-encryption)

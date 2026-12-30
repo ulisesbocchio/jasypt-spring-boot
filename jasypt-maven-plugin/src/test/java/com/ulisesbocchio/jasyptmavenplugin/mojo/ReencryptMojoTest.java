@@ -6,7 +6,7 @@ import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricStringEncryp
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMConfig;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMStringEncryptor;
 import org.apache.maven.plugin.MojoExecutionException;
-import org.jasypt.encryption.StringEncryptor;
+import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;

@@ -66,7 +66,7 @@ In `7.0.0`, setting only `jasypt.encryptor.password` uses authenticated `AES-256
 
 ### Path A — Upgrade Files In Place *(Fastest for Single-Service Apps)*
 
-`upgrade` now defaults to `--old-major-version 6` (which reads `6.x` PBE defaults and writes `7.0` `AES-256-GCM`). First remove any explicit PBE `jasypt.encryptor.algorithm` override from your config file (or pass `--algorithm AES-256-GCM` / `-Djasypt.encryptor.algorithm=AES-256-GCM`), otherwise `upgrade` will write PBE again instead of `AES-256-GCM`:
+`upgrade` now defaults to `--old-major-version 6` (which reads implicit `6.x` PBE defaults and writes `7.0` `AES-256-GCM`). First remove any explicit PBE `jasypt.encryptor.algorithm` override from your config file (or pass `--algorithm AES-256-GCM` / `-Djasypt.encryptor.algorithm=AES-256-GCM`), otherwise `upgrade` will write PBE again instead of `AES-256-GCM`. If your config explicitly sets a lower legacy `key-obtention-iterations` (such as `1000` from `5.x`), use `jasypt reencrypt` with separate `--old-key-obtention-iterations` and `--key-obtention-iterations 600000` instead of `upgrade` so the legacy count is not embedded into the new GCM ciphertexts:
 
 ```bash
 # CLI (7.0.0+)

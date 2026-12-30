@@ -153,6 +153,7 @@ class JasyptCompatBridgeTest {
     @Configuration(proxyBeanMethods = false)
     static class AmbiguousLegacyBeanConfig {
         @Bean("jasyptStringEncryptor")
+        @org.springframework.context.annotation.Lazy
         Object legacyEncryptorAsObject() {
             return createLegacyEncryptor("compat-secret-password");
         }

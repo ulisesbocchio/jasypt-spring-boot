@@ -72,10 +72,10 @@ In `7.0.0`, setting only `jasypt.encryptor.password` uses authenticated `AES-256
 # CLI (7.0.0+)
 jasypt upgrade --file src/main/resources/application.yml --password-env JASYPT_ENCRYPTOR_PASSWORD
 
-# Maven
+# Maven (requires jasypt-maven-plugin 7.0.0+; on 6.2.x pass -Djasypt.plugin.old.major-version=6 -Djasypt.encryptor.algorithm=AES-256-GCM)
 mvn jasypt:upgrade -Djasypt.plugin.path=file:src/main/resources/application.yml -Djasypt.encryptor.password="$JASYPT_ENCRYPTOR_PASSWORD"
 
-# Gradle (set jasypt.file in build.gradle when targeting YAML — default is application.properties)
+# Gradle (requires jasypt-gradle-plugin 7.0.0+; set jasypt.file in build.gradle when targeting YAML — default is application.properties)
 # jasypt { file = layout.projectDirectory.file('src/main/resources/application.yml') }
 ./gradlew jasyptUpgrade
 ```
@@ -94,9 +94,10 @@ jasypt:
 ```
 
 Then rotate secrets:
-- **PBE-only files:** run `jasypt upgrade` (or `jasypt reencrypt` with explicit `--old-*` settings for custom iterations/algorithms).
+- **Implicit `6.x` PBE-only files (no explicit `key-obtention-iterations` override):** run `jasypt upgrade` (with `7.0.0+` CLI/plugin).
+- **Explicit legacy `key-obtention-iterations` (for example `1000` from `5.x`) or custom PBE algorithms:** use `jasypt reencrypt` with separate `--old-key-obtention-iterations` and `--key-obtention-iterations 600000` so the lower legacy count is not embedded into the new `JSB\x02` AES-GCM ciphertexts (removing the property later does not re-encrypt existing ciphertexts).
 - **Mixed PBE + GCM files:** `upgrade` and `reencrypt` apply a single old reader across the file (with dual-read disabled on the old side), so rotate remaining PBE entries value by value using `decrypt-value` / `encrypt-value` as described in [Preparing for 7.0: Step B](preparing-for-7.0.md#step-b--rotate-secrets-with-separate-old--new-iteration-counts).
-- Once all PBE secrets are rotated and every instance is updated, remove `password-gcm-dual-read` and `password-gcm-legacy-algorithm`.
+- Once all PBE secrets are rotated and every instance is updated, remove `password-gcm-dual-read`, `password-gcm-legacy-algorithm`, and any temporary legacy PBE settings.
 
 ### Path C — Keep Legacy PBE Explicitly
 

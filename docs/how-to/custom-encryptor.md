@@ -1,6 +1,6 @@
 [← Documentation Index](../README.md) · [Configuration Reference](../reference/configuration-properties.md#custom-beans-detection--filtering)
 
-> **Applies to:** `7.0.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/how-to/custom-encryptor.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** Custom bean 1.5 · Native crypto SPI 6.2.0 · jasypt-compat bridge 7.0.0
+> **Applies to:** `7.2.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/how-to/custom-encryptor.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** Custom bean 1.5 · Native crypto SPI 6.2.0 · jasypt-compat bridge 7.0.0
 
 # How to Register a Custom `StringEncryptor`
 

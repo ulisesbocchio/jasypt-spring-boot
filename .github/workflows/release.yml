@@ -199,6 +199,25 @@ jobs:
               *) echo "::warning::Could not check the Central credentials (HTTP $status); continuing." ;;
             esac
           fi
+      # Sync CHANGELOG.md and current-version README/docs snippets to $VERSION locally before release:prepare cuts
+      # the tag. Changes are committed locally only (not pushed yet), so if release:prepare fails nothing is pushed;
+      # on success, release:prepare pushes this commit together with the release commit and tag.
+      - name: Sync documentation versions
+        if: inputs.resume_tag == ''
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          python3 scripts/sync-doc-versions.py --version "$VERSION" --promote-changelog
+          python3 scripts/verify-docs.py
+          if ! git diff --quiet; then
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "Dry run: doc-version & changelog sync verified; restoring clean working tree for release:prepare dryRun."
+              git checkout -- .
+            else
+              git add -u
+              git commit -m "chore(docs): sync documentation version snippets to ${VERSION}"
+            fi
+          fi
       # The whole build, the tests, the javadoc and sources jars and the signing run here, before the release commit and
       # the tag are pushed. A failure in this step leaves nothing behind.
       - name: Prepare release

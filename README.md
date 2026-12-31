@@ -46,7 +46,7 @@ Complete loop in under 60 seconds: **add starter → encrypt a secret → config
 <dependency>
     <groupId>com.github.ulisesbocchio</groupId>
     <artifactId>jasypt-spring-boot-starter</artifactId>
-    <version>7.0.0</version>
+    <version>7.2.0</version>
 </dependency>
 ```
 
@@ -57,7 +57,7 @@ Complete loop in under 60 seconds: **add starter → encrypt a secret → config
 
 ```groovy
 dependencies {
-    implementation 'com.github.ulisesbocchio:jasypt-spring-boot-starter:7.0.0'
+    implementation 'com.github.ulisesbocchio:jasypt-spring-boot-starter:7.2.0'
 }
 ```
 
@@ -77,7 +77,7 @@ jasypt encrypt-value --password-env JASYPT_ENCRYPTOR_PASSWORD --value "my-db-sec
 <summary><b>Or encrypt with Maven without installing the CLI</b></summary>
 
 ```bash
-mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.0.0:encrypt-value \
+mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.2.0:encrypt-value \
   -Djasypt.encryptor.password="change-me-in-prod" \
   -Djasypt.plugin.value="my-db-secret"
 ```

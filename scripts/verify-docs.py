@@ -304,8 +304,35 @@ def check_changelog_and_since_metadata() -> list[str]:
     return errors
 
 
+def check_doc_versions(version: str | None = None) -> list[str]:
+    sync_script = ROOT / "scripts" / "sync-doc-versions.py"
+    if not sync_script.is_file():
+        return []
+    import subprocess
+    cmd = [sys.executable, str(sync_script), "--check"]
+    if version:
+        cmd.extend(["--version", version])
+    res = subprocess.run(cmd, capture_output=True, text=True)
+    if res.returncode != 0:
+        msg = res.stderr.strip() or "Documentation version check failed"
+        return [line.lstrip(" -") for line in msg.splitlines() if line.strip()]
+    if res.stdout.strip():
+        print(res.stdout.strip())
+    return []
+
+
 def main() -> int:
-    errors = check_markdown_links() + check_cli_flags_in_docs() + check_changelog_and_since_metadata()
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version", help="Expected release version for doc snippet verification (defaults to CHANGELOG.md latest).")
+    args = parser.parse_args()
+
+    errors = (
+        check_markdown_links()
+        + check_cli_flags_in_docs()
+        + check_changelog_and_since_metadata()
+        + check_doc_versions(args.version)
+    )
     if errors:
         print("Documentation verification FAILED:", file=sys.stderr)
         for err in errors:

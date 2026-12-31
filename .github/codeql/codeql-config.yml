@@ -1,0 +1,8 @@
+name: "CodeQL Config"
+
+# Exclude test sources and Maven Invoker integration test fixtures from CodeQL alerts so
+# intentional negative-security test fixtures (e.g., 1024-bit RSA rejection tests, legacy
+# PKCS1Padding migration fixtures, and invalid-IV tests) do not generate recurring alerts.
+paths-ignore:
+  - "**/src/test/**"
+  - "**/src/it/**"

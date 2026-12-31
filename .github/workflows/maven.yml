@@ -38,27 +38,14 @@ jobs:
         # Downloads should be rare now that the Maven repository is cached, so log each one.
         show-download-progress: true
 
-    # Test against the samples branch with the same name as this one when it exists, otherwise against master.
-    # The samples repo is public, so neither the lookup nor the checkout needs a token and this also works
-    # for forks and Dependabot.
-    - name: Pick jasypt-spring-boot-samples branch
-      id: samples_ref
-      working-directory: ${{ runner.temp }}
-      env:
-        BRANCH: ${{ github.head_ref || github.ref_name }}
-      run: |
-        if git ls-remote --exit-code --heads https://github.com/ulisesbocchio/jasypt-spring-boot-samples.git "refs/heads/$BRANCH" > /dev/null; then
-          echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
-        else
-          echo "ref=master" >> "$GITHUB_OUTPUT"
-        fi
-
-    - name: Checkout jasypt-spring-boot-samples on branch ${{ steps.samples_ref.outputs.ref }}
+    # Test against the matching samples branch (master). Using a static literal ref rather than a dynamic
+    # expression derived from github.head_ref avoids untrusted checkout / cache-poisoning risks (CodeQL CWE-349).
+    - name: Checkout jasypt-spring-boot-samples
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       with:
         repository: ulisesbocchio/jasypt-spring-boot-samples
         path: jasypt-spring-boot-samples
-        ref: ${{ steps.samples_ref.outputs.ref }}
+        ref: master
         persist-credentials: false
 
     # Runs after both checkouts so the key covers the POMs of both repos. When a POM changes, the newest older cache

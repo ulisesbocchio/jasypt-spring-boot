@@ -39,6 +39,8 @@ def target_markdown_files(root: pathlib.Path) -> list[pathlib.Path]:
     files: list[pathlib.Path] = []
     if (root / "README.md").is_file():
         files.append(root / "README.md")
+    if (root / "SECURITY.md").is_file():
+        files.append(root / "SECURITY.md")
     for p in sorted(root.glob("*/README.md")):
         if p.parent.name not in (".git", "target", ".mvn", "node_modules"):
             files.append(p)

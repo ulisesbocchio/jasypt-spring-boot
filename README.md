@@ -201,6 +201,7 @@ Explore **28 runnable Spring Boot sample applications** (also executed as our CI
 
 ## Support & License
 
+- **Security:** [Security Policy](SECURITY.md)
 - **Issues & Discussions:** [GitHub Issues](https://github.com/ulisesbocchio/jasypt-spring-boot/issues)
 - **Sponsor:** [Buy me a beer](https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=H8W3W8V7G474J) · [GitHub Sponsors](https://github.com/sponsors/ulisesbocchio)
 - **License:** [MIT License](LICENSE)

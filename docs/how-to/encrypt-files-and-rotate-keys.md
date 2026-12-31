@@ -62,7 +62,7 @@ mvn -N jasypt:encrypt \
 ```groovy
 // build.gradle
 plugins {
-    id 'com.github.ulisesbocchio.jasypt' version '6.2.1'
+    id 'com.github.ulisesbocchio.jasypt' version '7.2.0'
 }
 
 jasypt {
@@ -160,7 +160,7 @@ Maven plugins such as Flyway, Liquibase, or MyBatis can consume decrypted proper
 <plugin>
     <groupId>com.github.ulisesbocchio</groupId>
     <artifactId>jasypt-maven-plugin</artifactId>
-    <version>6.2.1</version>
+    <version>7.2.0</version>
     <executions>
         <execution>
             <phase>initialize</phase>

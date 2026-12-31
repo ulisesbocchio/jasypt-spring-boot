@@ -14,6 +14,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import datetime
 import pathlib
 import re
 import sys
@@ -57,10 +58,10 @@ def target_markdown_files(root: pathlib.Path) -> list[pathlib.Path]:
     return unique
 
 
-def build_rules(major: str, version: str, minor_line: str) -> list[tuple[re.Pattern[str], str]]:
-    """Build exact regex replacement rules scoped to the active major line."""
-    v = rf"{re.escape(major)}\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?"
-    mx = rf"{re.escape(major)}\.\d+\.x"
+def build_rules(version: str, minor_line: str) -> list[tuple[re.Pattern[str], str]]:
+    """Build exact regex replacement rules for current-release snippets (any prior major)."""
+    v = r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?"
+    mx = r"\d+\.\d+\.x"
     return [
         # 1. Maven XML <artifactId>jasypt-...</artifactId>\n    <version>X.Y.Z</version>
         (
@@ -160,13 +161,52 @@ def diff_lines(rel_path: str, old: str, new: str) -> list[str]:
     return out
 
 
+def promote_changelog_if_needed(root: pathlib.Path, version: str) -> bool:
+    """Promote ## [Unreleased] into ## [<version>] - YYYY-MM-DD when not already present."""
+    changelog = root / "CHANGELOG.md"
+    if not changelog.is_file():
+        return False
+    text = changelog.read_text(encoding="utf-8")
+    if re.search(rf"^## \[{re.escape(version)}\]", text, re.MULTILINE):
+        return False
+    unreleased_match = re.search(r"^## \[Unreleased\]\s*$", text, re.MULTILINE)
+    if not unreleased_match:
+        raise SystemExit("CHANGELOG.md is missing '## [Unreleased]' section; cannot promote for " + version)
+    prev_match = CHANGELOG_RELEASE_RE.search(text, unreleased_match.end())
+    prev_version = prev_match.group(1) if prev_match else None
+    today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+
+    # Insert separator + new release heading right below '## [Unreleased]'
+    insert_at = unreleased_match.end()
+    updated = text[:insert_at] + f"\n\n---\n\n## [{version}] - {today}" + text[insert_at:]
+
+    # Update bottom [Unreleased] compare link and insert [<version>] link when present
+    unrel_link_re = re.compile(
+        r"^(\[Unreleased\]:\s+https://github\.com/[^/\s]+/[^/\s]+/compare/jasypt-spring-boot-parent-)[^\s.]+(\.\.\.)(\S+)\s*$",
+        re.MULTILINE,
+    )
+    m_link = unrel_link_re.search(updated)
+    if m_link and prev_version:
+        prefix, dots, branch_ref = m_link.group(1), m_link.group(2), m_link.group(3)
+        base_url = prefix[len("[Unreleased]: "):]
+        replacement = (
+            f"[Unreleased]: {base_url}{version}{dots}{branch_ref}\n"
+            f"[{version}]: {base_url}{prev_version}{dots}jasypt-spring-boot-parent-{version}"
+        )
+        updated = updated[: m_link.start()] + replacement + updated[m_link.end() :]
+
+    changelog.write_text(updated, encoding="utf-8")
+    print(f"Promoted CHANGELOG.md [Unreleased] -> [{version}] - {today}")
+    return True
+
+
 def check_or_sync(root: pathlib.Path, version: str, check_only: bool) -> list[str]:
     m = SEMVER_RE.match(version.strip())
     if not m:
         raise SystemExit(f"Invalid SemVer version: {version!r}")
     major, minor = m.group(1), m.group(2)
     minor_line = f"{major}.{minor}.x"
-    rules = build_rules(major, version.strip(), minor_line)
+    rules = build_rules(version.strip(), minor_line)
 
     issues: list[str] = []
     changed_files: list[str] = []
@@ -195,9 +235,19 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", help="Target release version (e.g., 7.2.0). Defaults to latest release in CHANGELOG.md.")
     parser.add_argument("--check", action="store_true", help="Check only without modifying files; exit non-zero on drift.")
+    parser.add_argument(
+        "--promote-changelog",
+        action="store_true",
+        help="Promote CHANGELOG.md '## [Unreleased]' to '## [<version>] - YYYY-MM-DD' if not already present.",
+    )
     args = parser.parse_args()
 
+    if args.check and args.promote_changelog:
+        raise SystemExit("--check and --promote-changelog cannot be used together.")
+
     version = args.version or infer_latest_release_version(ROOT)
+    if args.promote_changelog:
+        promote_changelog_if_needed(ROOT, version)
     issues = check_or_sync(ROOT, version, check_only=args.check)
     if args.check:
         if issues:

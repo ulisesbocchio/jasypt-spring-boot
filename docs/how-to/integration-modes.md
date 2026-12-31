@@ -17,13 +17,13 @@
 
 ## 1. Spring Boot Starter *(Recommended)*
 
-Add `jasypt-spring-boot-starter` (`6.2.1`) — no annotations needed:
+Add `jasypt-spring-boot-starter` (`7.2.0`) — no annotations needed:
 
 ```xml
 <dependency>
     <groupId>com.github.ulisesbocchio</groupId>
     <artifactId>jasypt-spring-boot-starter</artifactId>
-    <version>6.2.1</version>
+    <version>7.2.0</version>
 </dependency>
 ```
 
@@ -41,7 +41,7 @@ Add the core `jasypt-spring-boot` artifact and annotate a `@Configuration` or `@
 <dependency>
     <groupId>com.github.ulisesbocchio</groupId>
     <artifactId>jasypt-spring-boot</artifactId>
-    <version>6.2.1</version>
+    <version>7.2.0</version>
 </dependency>
 ```
 

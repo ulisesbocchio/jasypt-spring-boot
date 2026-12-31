@@ -72,7 +72,7 @@ Every AEAD encryption needs a unique random **nonce** (IV) per message under the
 Asymmetric algorithms cannot directly encrypt arbitrarily large values (and RSA/ECC are vulnerable to future cryptographically relevant quantum computers under "harvest now, decrypt later" attacks):
 - **RSA Hybrid v2:** Encrypts your property with a fresh random `AES-256-GCM` key and wraps that key with `RSA-OAEP-SHA256` (binding the envelope header via AAD).
 - **Post-Quantum KEM (`ML-KEM`):** NIST FIPS 203 Key Encapsulation Mechanism derives a shared secret resistant to quantum attacks (`ML-KEM-1024`), or combines it with a classical elliptic curve (`X25519 + ML-KEM-768` or `P-384 + ML-KEM-1024`) so security holds as long as **either** classical or post-quantum math remains unbroken.
-- **Java runtime note:** `ML-KEM` runs **natively with zero external dependencies on Java 24/25+** (OpenJDK JEP 496). On Java 17/21, an ML-KEM JCA provider such as `org.bouncycastle:bcprov-jdk18on` (`>= 1.79`) is **required** on the classpath (`KemBridge` detects and routes to it automatically; without one, ML-KEM operations fail).
+- **Java runtime note:** `ML-KEM` runs **natively with zero external dependencies on Java 24/25+** (OpenJDK JEP 496). On **Java 17/21**, `org.bouncycastle:bcprov-jdk18on` (`>= 1.79`) is **required** on the classpath (`KemBridge` auto-loads Bouncy Castle from the classpath; on Java 21 another JCA `KEM` provider also works if registered or explicitly configured, while Java 17 specifically requires Bouncy Castle because Java 17 lacks `javax.crypto.KEM`).
 
 ---
 
@@ -116,9 +116,9 @@ A common source of confusion is when to use **`jasypt.encryptor.suite`** (CLI `-
 | `xaes-256-gcm` | `xaes`, `xaes256gcm` | `0x01` | **Symmetric** (raw key) | C2SP `XAES-256-GCM` | 192-bit | Level 5 *(symmetric)* | Pure JDK 17+ (zero deps) |
 | `argon2id-xaes-256-gcm` | `argon2id` | `0x02` | **Symmetric** (password) | RFC 9106 `Argon2id` + `XAES-256-GCM` | 192-bit | Level 5 *(symmetric)* | Pure JDK 17+ (zero deps) |
 | `pbkdf2-xaes-256-gcm` | `pbkdf2-xaes` | `0x03` | **Symmetric** (password) | `PBKDF2-HMAC-SHA256/512` + `XAES-256-GCM` | 192-bit | Level 5 *(symmetric)* | Pure JDK 17+ (zero deps) |
-| `ml-kem-1024` | `mlkem1024`, `ml-kem-1024-aes-256-gcm` | `0x10` | **Asymmetric** (PQC KEM) | `ML-KEM-1024` + `HKDF-SHA-384` + `AES-256-GCM` | 96-bit *(ephemeral key)* | Level 5 | Native on Java 24/25+; requires `bcprov-jdk18on >= 1.79` (or another ML-KEM provider) on Java 17/21 |
-| `x25519-ml-kem-768` | `xwing`, `x-wing`, `ml-kem-768-x25519` | `0x11` | **Asymmetric** (PQ/T Hybrid) | `X25519` + `ML-KEM-768` + `HKDF-SHA-256` + `AES-256-GCM` | 96-bit *(ephemeral key)* | Level 3 | Native on Java 24/25+; requires `bcprov-jdk18on >= 1.79` (or another ML-KEM provider) on Java 17/21 |
-| `p384-ml-kem-1024` | `p-384-ml-kem-1024`, `ml-kem-1024-p384` | `0x12` | **Asymmetric** (PQ/T Hybrid) | `P-384` + `ML-KEM-1024` + `HKDF-SHA-384` + `AES-256-GCM` | 96-bit *(ephemeral key)* | Level 5 | Native on Java 24/25+; requires `bcprov-jdk18on >= 1.79` (or another ML-KEM provider) on Java 17/21 |
+| `ml-kem-1024` | `mlkem1024`, `ml-kem-1024-aes-256-gcm` | `0x10` | **Asymmetric** (PQC KEM) | `ML-KEM-1024` + `HKDF-SHA-384` + `AES-256-GCM` | 96-bit *(ephemeral key)* | Level 5 | Native on Java 24/25+; requires `bcprov-jdk18on >= 1.79` on Java 17/21 (or a registered/configured `KEM` provider on Java 21) |
+| `x25519-ml-kem-768` | `xwing`, `x-wing`, `ml-kem-768-x25519` | `0x11` | **Asymmetric** (PQ/T Hybrid) | `X25519` + `ML-KEM-768` + `HKDF-SHA-256` + `AES-256-GCM` | 96-bit *(ephemeral key)* | Level 3 | Native on Java 24/25+; requires `bcprov-jdk18on >= 1.79` on Java 17/21 (or a registered/configured `KEM` provider on Java 21) |
+| `p384-ml-kem-1024` | `p-384-ml-kem-1024`, `ml-kem-1024-p384` | `0x12` | **Asymmetric** (PQ/T Hybrid) | `P-384` + `ML-KEM-1024` + `HKDF-SHA-384` + `AES-256-GCM` | 96-bit *(ephemeral key)* | Level 5 | Native on Java 24/25+; requires `bcprov-jdk18on >= 1.79` on Java 17/21 (or a registered/configured `KEM` provider on Java 21) |
 
 > **Note on `jasypt keygen --suite`:** `keygen` generates raw key material, so it accepts `aes-256-gcm`, `xaes-256-gcm`, `ml-kem-1024`, `x25519-ml-kem-768`, and `p384-ml-kem-1024` (password suites `argon2id-xaes-256-gcm` and `pbkdf2-xaes-256-gcm` use a passphrase instead of a generated key file).
 
@@ -244,7 +244,7 @@ All direct asymmetric modes separate **encryption (public key)** from **decrypti
   - **`x25519-ml-kem-768`** (`0x11`, alias `xwing`): Classical `X25519` + `ML-KEM-768` + `HKDF-SHA-256` + `AES-256-GCM` (NIST Level 3 — recommended general-purpose PQ/T hybrid).
   - **`p384-ml-kem-1024`** (`0x12`): Classical `P-384` + `ML-KEM-1024` + `HKDF-SHA-384` + `AES-256-GCM` (CNSA 2.0 / FIPS-aligned PQ/T hybrid, NIST Level 5).
 - **Activated by:** `jasypt.encryptor.suite=<suite>` + `pq-public-key-location` / `pq-public-key-string` (encrypt) and `pq-private-key-location` / `pq-private-key-string` (decrypt)
-- **Java runtime note:** Native zero-dependency `javax.crypto.KEM` on **Java 24/25+**. On **Java 17/21**, an ML-KEM provider such as `org.bouncycastle:bcprov-jdk18on` (`>= 1.79`) is **required** on the runtime classpath (for the CLI exec JAR, launch via `PropertiesLauncher` with `-Dloader.path=...` — see the guide below).
+- **Java runtime note:** Native zero-dependency `javax.crypto.KEM` on **Java 24/25+**. On **Java 17/21**, `org.bouncycastle:bcprov-jdk18on` (`>= 1.79`) is **required** on the runtime classpath (on Java 21 a registered/explicitly configured `KEM` provider also works; Java 17 specifically requires Bouncy Castle). For the CLI exec JAR on Java 17/21, launch via `PropertiesLauncher` with `-Dloader.path=...` — see the guide below.
 - **CLI example:**
   ```bash
   # Generate a hybrid PQ/T key pair (private key written 0600)

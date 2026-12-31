@@ -1,6 +1,8 @@
 # jasypt-spring-boot
 **[Jasypt](http://www.jasypt.org)** integration for Spring Boot 3.5+
 
+> **Maintenance Trunk (`4.0.x` — Spring Boot 3.5):** You are viewing docs for the `4.0.x` maintenance branch (`support/4.x`). Using Spring Boot 4? Switch to **[`7.0.x` (Current)](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/master)** or [`6.2.x`](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x) · [`4.0.x` Samples](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/support/4.x) · [Changelog](CHANGELOG.md).
+
 **Requirements:** Java 17+ and Spring Boot 3.5+
 
 [![Build Status](https://app.travis-ci.com/ulisesbocchio/jasypt-spring-boot.svg?branch=master)](https://app.travis-ci.com/ulisesbocchio/jasypt-spring-boot)

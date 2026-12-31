@@ -1,61 +1,449 @@
 name: Publish package to the Maven Central Repository
+
 on:
-  release:
-    types: [created]
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Rehearsal: run the checks, build, test and sign, and simulate the version change. Pushes and publishes nothing.'
+        type: boolean
+        default: false
+      resume_tag:
+        description: 'Recovery only: publish this existing release tag (for example jasypt-spring-boot-parent-5.0.0) instead of preparing a new release.'
+        type: string
+        default: ''
+      sync_distribution_only:
+        description: 'Recovery only (requires resume_tag): re-upload GitHub Release CLI assets and/or update Homebrew tap without publishing to Maven Central.'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+# One release at a time. A second dispatch waits; it never cancels a release that is halfway.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  SCM_URL: git@github.com:ulisesbocchio/jasypt-spring-boot.git
+  CENTRAL_URL: https://central.sonatype.com
+  DRY_RUN: ${{ inputs.dry_run }}
+  RESUME_TAG: ${{ inputs.resume_tag }}
+  SYNC_DISTRIBUTION_ONLY: ${{ inputs.sync_distribution_only }}
 
 jobs:
 
   publish:
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      #        with:
-      #          token: ${{ secrets.ACTIONS_PAT }}
+      - name: Require a supported release trunk (master or support/*.x)
+        run: |
+          if [[ ! "$GITHUB_REF" =~ ^refs/heads/(master|support/[0-9]+\.x)$ ]]; then
+            echo "::error::Releases run from master or support/<major>.x trunks only, not from $GITHUB_REF."
+            exit 1
+          fi
+          echo "Releasing from trunk: ${GITHUB_REF_NAME}"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Setup Git Client
         run: |
           git config --global user.name 'Github Actions Bot'
           git config --global user.email 'actions@users.noreply.github.com'
       - name: Setup Git Credentials
-        uses: webfactory/ssh-agent@v0.7.0
+        uses: webfactory/ssh-agent@e83874834305fe9a4a2997156cb26c5de65a8555 # v0.10.0
         with:
           ssh-private-key: ${{ secrets.SSH_KEY }}
       - name: Set up Java and Maven settings
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           java-version: '17'
           distribution: 'temurin'
-          cache: 'maven'
           server-id: ossrh
-          server-username: MAVEN_USERNAME
-          server-password: MAVEN_PASSWORD
+          server-username-env-var: MAVEN_USERNAME
+          server-password-env-var: MAVEN_PASSWORD
           gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
-          gpg-passphrase: MAVEN_GPG_PASSPHRASE
-      - name: Publish package
-        run: mvn --no-transfer-progress --batch-mode release:prepare release:perform
-#        run: mvn --no-transfer-progress --batch-mode release:prepare release:perform -Darguments="-Dgpg.passphrase=${{ secrets.OSSRH_GPG_SECRET_KEY_PASSWORD }} -Dgpg.keyname=${{ steps.import_gpg.outputs.keyid }}"
+          gpg-passphrase-env-var: MAVEN_GPG_PASSPHRASE
+          show-download-progress: true
+      # Everything here runs before the first push, so a missing secret, a key without write access or rejected
+      # Central credentials stop the release while there is still nothing to undo.
+      - name: Check the release can complete
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_SSH_KEY: ${{ secrets.SSH_KEY != '' }}
+          HAS_GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY != '' }}
+          HAS_OSSRH_GPG_SECRET_KEY_PASSWORD: ${{ secrets.OSSRH_GPG_SECRET_KEY_PASSWORD != '' }}
+          HAS_SONATYPE_USERNANE: ${{ secrets.SONATYPE_USERNANE != '' }}
+          HAS_SONATYPE_PASSWORD: ${{ secrets.SONATYPE_PASSWORD != '' }}
+          MAVEN_USERNAME: ${{ secrets.SONATYPE_USERNANE }}
+          MAVEN_PASSWORD: ${{ secrets.SONATYPE_PASSWORD }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+
+          missing=""
+          for name in SSH_KEY GPG_PRIVATE_KEY OSSRH_GPG_SECRET_KEY_PASSWORD SONATYPE_USERNANE SONATYPE_PASSWORD; do
+            has="HAS_$name"
+            [ "${!has}" = "true" ] || missing="$missing $name"
+          done
+          [ -z "$missing" ] || fail "Repository secrets not set:$missing"
+
+          if [ "$SYNC_DISTRIBUTION_ONLY" = "true" ]; then
+            [ -n "$RESUME_TAG" ] || fail "sync_distribution_only requires resume_tag."
+            [ "$DRY_RUN" != "true" ] || fail "sync_distribution_only and dry_run cannot be combined."
+          fi
+
+          if [ -n "$RESUME_TAG" ]; then
+            [ "$DRY_RUN" != "true" ] || fail "dry_run and resume_tag cannot be combined."
+            tag="$RESUME_TAG"
+            version="${tag#jasypt-spring-boot-parent-}"
+            [ "$version" != "$tag" ] || fail "resume_tag must look like jasypt-spring-boot-parent-<version>."
+          else
+            pom_version=$(mvn --batch-mode -q help:evaluate -Dexpression=project.version -DforceStdout)
+            version="${pom_version%-SNAPSHOT}"
+            [ "$version" != "$pom_version" ] || fail "The version on master is $pom_version, which is not a snapshot."
+            tag="jasypt-spring-boot-parent-$version"
+          fi
+          [[ "$version" =~ ^[0-9A-Za-z][0-9A-Za-z._-]*$ ]] \
+            || fail "Release version contains invalid characters."
+          git check-ref-format "refs/tags/$tag" \
+            || fail "Release tag is not a valid Git ref."
+          echo "Version $version, tag $tag"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+          if [ -z "$RESUME_TAG" ]; then
+            [ -f scripts/extract-release-notes.py ] && [ -f CHANGELOG.md ] \
+              || fail "A new release requires scripts/extract-release-notes.py and CHANGELOG.md on ${GITHUB_REF_NAME}."
+            curated_notes=$(python3 scripts/extract-release-notes.py --changelog CHANGELOG.md --version "$version" --fallback-unreleased) \
+              || fail "Could not extract curated release notes for $version from CHANGELOG.md."
+            [ -n "$curated_notes" ] || fail "CHANGELOG.md has no curated release notes for $version."
+          fi
+
+          tag_status=0
+          tag_refs=$(git ls-remote --exit-code --refs --tags "$SCM_URL" "refs/tags/$tag") || tag_status=$?
+          case "$tag_status" in
+            0)
+              printf '%s\n' "$tag_refs" | awk -v ref="refs/tags/$tag" '$2 == ref { found = 1 } END { exit !found }' \
+                || fail "Remote did not return the exact tag $tag."
+              [ -n "$RESUME_TAG" ] || fail "Tag $tag already exists. If it was never published, run again with resume_tag=$tag."
+              ;;
+            2) [ -z "$RESUME_TAG" ] || fail "Tag $tag does not exist." ;;
+            *) fail "Could not read tags over SSH with SSH_KEY (git ls-remote exit code $tag_status)." ;;
+          esac
+
+          # A dry-run push opens the same connection a real one does, so it fails for a read-only key and when the
+          # release trunk has moved since this run was checked out.
+          BRANCH_NAME="${GITHUB_REF_NAME}"
+          git push --dry-run "$SCM_URL" "HEAD:refs/heads/${BRANCH_NAME}" \
+            || fail "SSH_KEY cannot push to ${BRANCH_NAME}, or ${BRANCH_NAME} has moved since this run started."
+          echo "branch=${BRANCH_NAME}" >> "$GITHUB_OUTPUT"
+
+          # Determine whether this version is the highest published stable SemVer release (controls GitHub Release
+          # --latest) and compute the previous published tag on the same major line for accurate multi-trunk auto-notes.
+          PUBLISHED_STABLE_TAGS=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name') \
+            || fail "Could not list published stable GitHub Releases for ${GITHUB_REPOSITORY}."
+          PUBLISHED_ALL_TAGS=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" --jq '.[] | select(.draft == false) | .tag_name') \
+            || fail "Could not list published GitHub Releases for ${GITHUB_REPOSITORY}."
+          PUBLISHED_STABLE_VERS=$(printf '%s\n' "$PUBLISHED_STABLE_TAGS" | sed -n 's|^jasypt-spring-boot-parent-||p')
+          PUBLISHED_ALL_VERS=$(printf '%s\n' "$PUBLISHED_ALL_TAGS" | sed -n 's|^jasypt-spring-boot-parent-||p')
+          SEMVER_PY='
+          import sys
+          def parse(v):
+              v = v.strip().partition("+")[0]
+              core_s, sep, pre_s = v.partition("-")
+              parts = core_s.split(".")
+              if not parts or not all(p.isdigit() for p in parts):
+                  return None
+              core = tuple(int(p) for p in parts)
+              core = core + (0,) * max(0, 3 - len(core))
+              if not sep:
+                  return (core, 1, ())
+              pre = tuple((0, int(p)) if p.isdigit() else (1, p) for p in pre_s.split("."))
+              return (core, 0, pre)
+          mode, target, raw = sys.argv[1], sys.argv[2], sys.argv[3]
+          tkey = parse(target)
+          if tkey is None:
+              sys.exit(f"Invalid SemVer target: {target}")
+          vers = [v.strip() for v in raw.splitlines() if v.strip() and parse(v) is not None]
+          if mode == "is_latest":
+              print("false" if "-" in target else ("true" if all(parse(v) <= tkey for v in vers if "-" not in v) else "false"))
+          elif mode == "prev_tag":
+              major = target.split(".")[0]
+              lower = [v for v in vers if v != target and v.split(".")[0] == major and parse(v) < tkey]
+              print("jasypt-spring-boot-parent-" + max(lower, key=parse) if lower else "")
+          '
+          IS_LATEST=$(python3 -c "$SEMVER_PY" is_latest "$version" "$PUBLISHED_STABLE_VERS") \
+            || fail "Could not compute GitHub Release --latest status for $version."
+          PREV_TAG=$(python3 -c "$SEMVER_PY" prev_tag "$version" "$PUBLISHED_ALL_VERS") \
+            || fail "Could not compute previous release tag for $version."
+          echo "is_latest=${IS_LATEST}" >> "$GITHUB_OUTPUT"
+          echo "previous_tag=${PREV_TAG}" >> "$GITHUB_OUTPUT"
+          echo "Trunk ${BRANCH_NAME}, version ${version}, GitHub Release latest=${IS_LATEST}, previous_tag=${PREV_TAG:-auto}"
+
+          if [ "$SYNC_DISTRIBUTION_ONLY" != "true" ]; then
+            status=$(printf 'header = "Authorization: Bearer %s"\n' "$(printf '%s:%s' "$MAVEN_USERNAME" "$MAVEN_PASSWORD" | base64 -w0)" \
+              | curl --silent --show-error --max-time 60 --output "$RUNNER_TEMP/central.json" --write-out '%{http_code}' \
+                --config - \
+                "$CENTRAL_URL/api/v1/publisher/published?namespace=com.github.ulisesbocchio&name=jasypt-spring-boot&version=$version") || status=000
+            case "$status" in
+              200)
+                if grep -q '"published" *: *true' "$RUNNER_TEMP/central.json"; then
+                  fail "Version $version is already on Maven Central."
+                fi
+                echo "Central accepted the credentials; $version is not published yet."
+                ;;
+              401|403) fail "Central rejected SONATYPE_USERNANE / SONATYPE_PASSWORD (HTTP $status)." ;;
+              *) echo "::warning::Could not check the Central credentials (HTTP $status); continuing." ;;
+            esac
+          fi
+      # The whole build, the tests, the javadoc and sources jars and the signing run here, before the release commit and
+      # the tag are pushed. A failure in this step leaves nothing behind.
+      - name: Prepare release
+        if: inputs.resume_tag == ''
         env:
           MAVEN_USERNAME: ${{ secrets.SONATYPE_USERNANE }}
           MAVEN_PASSWORD: ${{ secrets.SONATYPE_PASSWORD }}
           MAVEN_GPG_PASSPHRASE: ${{ secrets.OSSRH_GPG_SECRET_KEY_PASSWORD }}
-      - name: Extract version and find previous tag
-        id: version
+          VERSION: ${{ steps.release.outputs.version }}
+          TAG: ${{ steps.release.outputs.tag }}
         run: |
-          # Get current version from released tag
-          CURRENT_TAG=$(git describe --tags --abbrev=0)
-          VERSION=${CURRENT_TAG#jasypt-spring-boot-parent-}
-          
-          # Find previous tag
-          PREVIOUS_TAG=$(git tag --sort=-version:refname | grep "^jasypt-spring-boot-parent-" | grep -v "${CURRENT_TAG}" | head -1)
-          
-          echo "current_tag=${CURRENT_TAG}" >> $GITHUB_OUTPUT
-          echo "version=${VERSION}" >> $GITHUB_OUTPUT
-          echo "previous_tag=${PREVIOUS_TAG:-}" >> $GITHUB_OUTPUT
-      - name: Create GitHub Release
-        if: success()
+          attribution=$(printf '\n\nCo-Authored-By: Warp <agent@warp.dev>')
+          mvn --batch-mode release:prepare \
+          -DdryRun="$DRY_RUN" -DreleaseVersion="$VERSION" -Dtag="$TAG" \
+          -Darguments="-Prelease -Dinvoker.offline=true" \
+          -DscmReleaseCommitComment="[maven-release-plugin] prepare release @{releaseLabel}$attribution" \
+          -DscmDevelopmentCommitComment="[maven-release-plugin] prepare for next development iteration$attribution"
+      # Builds the tag and uploads it. The tests already passed in the step above on the same commit, so they are not
+      # run again: a failure here would leave a tag with nothing published.
+      - name: Publish package
+        if: ${{ !inputs.dry_run && !inputs.sync_distribution_only }}
+        env:
+          MAVEN_USERNAME: ${{ secrets.SONATYPE_USERNANE }}
+          MAVEN_PASSWORD: ${{ secrets.SONATYPE_PASSWORD }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.OSSRH_GPG_SECRET_KEY_PASSWORD }}
+        run: |
+          if [ -n "$RESUME_TAG" ]; then
+            printf 'scm.url=scm:git:%s\nscm.tag=%s\n' "$SCM_URL" "$RESUME_TAG" > release.properties
+          fi
+          mvn --batch-mode release:perform -Darguments="-DskipTests -Dinvoker.skip=true"
+      - name: Package CLI release assets and create GitHub Release
+        if: ${{ !inputs.dry_run }}
+        id: gh_release
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.release.outputs.version }}
+          TAG: ${{ steps.release.outputs.tag }}
+          IS_LATEST: ${{ steps.release.outputs.is_latest }}
+          PREVIOUS_TAG: ${{ steps.release.outputs.previous_tag }}
         run: |
-          gh release create "${{ steps.version.outputs.current_tag }}" \
-            --title "v${{ steps.version.outputs.version }}" \
-            --generate-notes
+          set -euo pipefail
+          JAR_NAME="jasypt-cli-${VERSION}-exec.jar"
+          ASSETS_DIR="$RUNNER_TEMP/release-assets"
+          rm -rf "$ASSETS_DIR"
+          mkdir -p "$ASSETS_DIR"
+
+          if [ "$SYNC_DISTRIBUTION_ONLY" = "true" ]; then
+            git fetch origin "refs/tags/${TAG}:refs/tags/${TAG}"
+            git checkout --force "refs/tags/${TAG}"
+            CHECKOUT_DIR="."
+          else
+            CHECKOUT_DIR="target/checkout"
+          fi
+
+          ASSET_FILES=()
+          if [ -d "${CHECKOUT_DIR}/jasypt-cli" ]; then
+            if [ "$SYNC_DISTRIBUTION_ONLY" = "true" ]; then
+              if gh release download "$TAG" --pattern "$JAR_NAME" --dir "$ASSETS_DIR" && [ -f "$ASSETS_DIR/$JAR_NAME" ]; then
+                echo "Reusing existing GitHub Release CLI JAR for $TAG."
+                if ! gh release download "$TAG" --pattern "${JAR_NAME}.sha256" --dir "$ASSETS_DIR" || [ ! -f "$ASSETS_DIR/${JAR_NAME}.sha256" ]; then
+                  rm -f "$ASSETS_DIR/${JAR_NAME}.sha256"
+                  (cd "$ASSETS_DIR" && sha256sum "$JAR_NAME" > "${JAR_NAME}.sha256")
+                fi
+              else
+                rm -f "$ASSETS_DIR/$JAR_NAME" "$ASSETS_DIR/${JAR_NAME}.sha256"
+                mvn --batch-mode -ntp -pl jasypt-cli -am package -DskipTests -Dinvoker.skip=true
+                cp "jasypt-cli/target/${JAR_NAME}" "$ASSETS_DIR/$JAR_NAME"
+                (cd "$ASSETS_DIR" && sha256sum "$JAR_NAME" > "${JAR_NAME}.sha256")
+              fi
+              JAR_SRC="$ASSETS_DIR/$JAR_NAME"
+            else
+              JAR_SRC="${CHECKOUT_DIR}/jasypt-cli/target/${JAR_NAME}"
+              [ -f "$JAR_SRC" ] || { echo "::error::Expected CLI JAR at $JAR_SRC"; exit 1; }
+              cp "$JAR_SRC" "$ASSETS_DIR/$JAR_NAME"
+              (cd "$ASSETS_DIR" && sha256sum "$JAR_NAME" > "${JAR_NAME}.sha256")
+            fi
+
+            # Build portable tarball with bin/jasypt launcher + lib JAR + LICENSE
+            TAR_ROOT="$RUNNER_TEMP/jasypt-cli-${VERSION}"
+            rm -rf "$TAR_ROOT"
+            mkdir -p "$TAR_ROOT/bin" "$TAR_ROOT/lib"
+            cp "$JAR_SRC" "$TAR_ROOT/lib/$JAR_NAME"
+            if [ -f "${CHECKOUT_DIR}/LICENSE" ]; then
+              cp "${CHECKOUT_DIR}/LICENSE" "$TAR_ROOT/LICENSE"
+            fi
+            cat > "$TAR_ROOT/bin/jasypt" <<EOF
+          #!/usr/bin/env sh
+          set -eu
+          SCRIPT_DIR="\$(CDPATH='' cd -- "\$(dirname -- "\$0")" && pwd)"
+          if [ -n "\${JAVA_HOME:-}" ] && [ -x "\$JAVA_HOME/bin/java" ]; then
+            JAVA_CMD="\$JAVA_HOME/bin/java"
+          else
+            JAVA_CMD="java"
+          fi
+          exec "\$JAVA_CMD" -jar "\${SCRIPT_DIR}/../lib/${JAR_NAME}" "\$@"
+          EOF
+            chmod 0755 "$TAR_ROOT/bin/jasypt"
+            TAR_NAME="jasypt-cli-${VERSION}.tar.gz"
+            tar -czf "$ASSETS_DIR/$TAR_NAME" -C "$RUNNER_TEMP" "jasypt-cli-${VERSION}"
+            (cd "$ASSETS_DIR" && sha256sum "$TAR_NAME" > "${TAR_NAME}.sha256")
+
+            # Include install.sh pinned to this release
+            if [ -f "${CHECKOUT_DIR}/scripts/install.sh" ]; then
+              cp "${CHECKOUT_DIR}/scripts/install.sh" "$ASSETS_DIR/install.sh"
+              chmod 0755 "$ASSETS_DIR/install.sh"
+              (cd "$ASSETS_DIR" && sha256sum install.sh > install.sh.sha256)
+            fi
+
+            JAR_SHA="$(awk '{print $1}' "$ASSETS_DIR/${JAR_NAME}.sha256")"
+            echo "has_cli=true" >> "$GITHUB_OUTPUT"
+            echo "jar_sha=${JAR_SHA}" >> "$GITHUB_OUTPUT"
+            echo "jar_name=${JAR_NAME}" >> "$GITHUB_OUTPUT"
+            ASSET_FILES=("$ASSETS_DIR"/*)
+          else
+            echo "No jasypt-cli module in ${CHECKOUT_DIR}; skipping CLI asset packaging."
+            echo "has_cli=false" >> "$GITHUB_OUTPUT"
+            echo "jar_sha=" >> "$GITHUB_OUTPUT"
+            echo "jar_name=" >> "$GITHUB_OUTPUT"
+          fi
+
+          # Compose release notes: curated CHANGELOG.md section (with explicit Breaking Changes) + GitHub PR list
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+          : > "$NOTES_FILE"
+          if [ -f "${CHECKOUT_DIR}/scripts/extract-release-notes.py" ] && [ -f "${CHECKOUT_DIR}/CHANGELOG.md" ]; then
+            python3 "${CHECKOUT_DIR}/scripts/extract-release-notes.py" \
+              --changelog "${CHECKOUT_DIR}/CHANGELOG.md" \
+              --version "$VERSION" \
+              --fallback-unreleased > "$NOTES_FILE" || {
+                echo "::warning::Could not extract curated notes for $VERSION from CHANGELOG.md; publishing generated notes only."
+                : > "$NOTES_FILE"
+              }
+          else
+            echo "::warning::No curated notes for $VERSION: scripts/extract-release-notes.py or CHANGELOG.md is missing from ${CHECKOUT_DIR}; publishing generated notes only."
+          fi
+          GEN_ARGS=(-f "tag_name=$TAG" -f "target_commitish=${GITHUB_REF_NAME}")
+          if [ -n "${PREVIOUS_TAG:-}" ]; then
+            GEN_ARGS+=(-f "previous_tag_name=$PREVIOUS_TAG")
+          fi
+          AUTO_NOTES=""
+          for attempt in 1 2 3; do
+            if AUTO_NOTES="$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" "${GEN_ARGS[@]}" --jq .body)"; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Failed to generate categorized PR release notes via GitHub API for ${TAG}."
+              exit 1
+            fi
+            echo "::warning::generate-notes API attempt ${attempt} failed; retrying in 5s..."
+            sleep 5
+          done
+          if [ -s "$NOTES_FILE" ] && [ -n "$AUTO_NOTES" ]; then
+            printf '\n\n---\n\n%s\n' "$AUTO_NOTES" >> "$NOTES_FILE"
+          elif [ -n "$AUTO_NOTES" ]; then
+            printf '%s\n' "$AUTO_NOTES" > "$NOTES_FILE"
+          fi
+
+          RELEASE_FLAGS=(--verify-tag --title "v$VERSION")
+          if [ "${IS_LATEST:-false}" = "true" ]; then
+            RELEASE_FLAGS+=(--latest=true)
+          else
+            RELEASE_FLAGS+=(--latest=false)
+          fi
+          if [[ "$VERSION" == *-* ]]; then
+            RELEASE_FLAGS+=(--prerelease)
+          fi
+
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            if [ "${#ASSET_FILES[@]}" -gt 0 ]; then
+              echo "GitHub Release for $TAG already exists; uploading/updating assets."
+              gh release upload "$TAG" "${ASSET_FILES[@]}" --clobber
+            else
+              echo "GitHub Release for $TAG already exists and no CLI assets apply to this trunk."
+            fi
+          elif [ -s "$NOTES_FILE" ]; then
+            gh release create "$TAG" ${ASSET_FILES[@]+"${ASSET_FILES[@]}"} "${RELEASE_FLAGS[@]}" --notes-file "$NOTES_FILE"
+          else
+            gh release create "$TAG" ${ASSET_FILES[@]+"${ASSET_FILES[@]}"} "${RELEASE_FLAGS[@]}" --generate-notes
+          fi
+      - name: Update Homebrew tap
+        if: ${{ !inputs.dry_run && steps.gh_release.outputs.has_cli == 'true' }}
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          VERSION: ${{ steps.release.outputs.version }}
+          TAG: ${{ steps.release.outputs.tag }}
+          JAR_NAME: ${{ steps.gh_release.outputs.jar_name }}
+          JAR_SHA: ${{ steps.gh_release.outputs.jar_sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$VERSION" == *-* ]]; then
+            echo "Prerelease version ${VERSION}; skipping Homebrew tap update."
+            exit 0
+          fi
+          if [ -z "${HOMEBREW_TAP_TOKEN:-}" ]; then
+            echo "::warning::HOMEBREW_TAP_TOKEN is not configured; skipping automated ulisesbocchio/homebrew-tap update."
+            exit 0
+          fi
+          TMPL="target/checkout/packaging/homebrew/jasypt.rb.tmpl"
+          if [ "$SYNC_DISTRIBUTION_ONLY" = "true" ]; then
+            TMPL="packaging/homebrew/jasypt.rb.tmpl"
+          fi
+          [ -f "$TMPL" ] || { echo "::warning::Formula template not found at $TMPL; skipping Homebrew tap update."; exit 0; }
+
+          TAP_DIR="$RUNNER_TEMP/homebrew-tap"
+          rm -rf "$TAP_DIR"
+          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/ulisesbocchio/homebrew-tap.git" "$TAP_DIR"
+          mkdir -p "$TAP_DIR/Formula"
+
+          if [ -f "$TAP_DIR/Formula/jasypt.rb" ]; then
+            EXISTING_VER="$(sed -nE 's/^[[:space:]]*version[[:space:]]+"([^"]+)".*/\1/p' "$TAP_DIR/Formula/jasypt.rb" | head -n 1)"
+            if [ -n "$EXISTING_VER" ] && [ "$EXISTING_VER" != "$VERSION" ]; then
+              IS_NEWER="$(python3 -c '
+          import sys
+          def parse(v):
+              v = v.strip().partition("+")[0]
+              core_s, sep, pre_s = v.partition("-")
+              parts = core_s.split(".")
+              core = tuple(int(p) if p.isdigit() else 0 for p in parts)
+              core = core + (0,) * max(0, 3 - len(core))
+              if not sep:
+                  return (core, 1, ())
+              pre = tuple((0, int(p)) if p.isdigit() else (1, p) for p in pre_s.split("."))
+              return (core, 0, pre)
+          print("yes" if parse(sys.argv[1]) > parse(sys.argv[2]) else "no")
+          ' "$EXISTING_VER" "$VERSION")"
+              if [ "$IS_NEWER" = "yes" ]; then
+                echo "Tap already has newer version ${EXISTING_VER} (> ${VERSION}); skipping Homebrew formula downgrade."
+                exit 0
+              fi
+            fi
+          fi
+
+          JAR_URL="https://github.com/ulisesbocchio/jasypt-spring-boot/releases/download/${TAG}/${JAR_NAME}"
+          sed \
+            -e "s|{{URL}}|${JAR_URL}|g" \
+            -e "s|{{VERSION}}|${VERSION}|g" \
+            -e "s|{{SHA256}}|${JAR_SHA}|g" \
+            "$TMPL" > "$TAP_DIR/Formula/jasypt.rb"
+
+          cd "$TAP_DIR"
+          git config user.name 'Github Actions Bot'
+          git config user.email 'actions@users.noreply.github.com'
+          git add Formula/jasypt.rb
+          if git diff --cached --quiet; then
+            echo "Homebrew formula is already up to date for ${VERSION}."
+          else
+            git commit -m "jasypt ${VERSION}"
+            git push origin HEAD:main
+          fi

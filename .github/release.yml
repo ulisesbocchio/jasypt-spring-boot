@@ -1,0 +1,38 @@
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+      - duplicate
+      - invalid
+      - wontfix
+    authors:
+      - dependabot
+  categories:
+    - title: "⚠️ Breaking Changes"
+      labels:
+        - breaking-change
+        - breaking
+    - title: "🔒 Security"
+      labels:
+        - security
+    - title: "🚀 New Features & Enhancements"
+      labels:
+        - feature
+        - enhancement
+    - title: "🐛 Bug Fixes"
+      labels:
+        - bug
+        - spring cloud refresh
+    - title: "⚡ Performance"
+      labels:
+        - performance
+    - title: "📚 Documentation"
+      labels:
+        - doc update
+    - title: "🧰 CI & Build"
+      labels:
+        - ci
+        - dependencies
+    - title: Other Changes
+      labels:
+        - "*"

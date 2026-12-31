@@ -10,6 +10,14 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Security
+- **Embedded-fragment boundary placeholder hardening (`GHSA-24pg-x5hq-7v4j`, #519):** Fixed cross-boundary placeholder collisions in `DefaultPropertyResolver` under `jasypt.encryptor.property.decrypt-embedded=true` when decrypted values end with `\` or `$`, contain unclosed `${`, or collapse via empty secrets adjacent to template placeholders; chained encrypted lookups across trailing escapes decrypt cleanly. Thanks to `@harshkumarse92-ship-it` for the responsible disclosure.
+- **AES-GCM IV generator hardening (#521):** `SimpleGCMByteEncryptor` now explicitly rejects `FixedByteArrayIvGenerator`, `NoIvGenerator`, and any non-plain-IV `IvGenerator` before encryption.
+- **Security policy & CodeQL workflow hardening (#518, #521):** Added `SECURITY.md`, migrated CodeQL to `.github/workflows/codeql.yml` + `.github/codeql/codeql-config.yml` (manual production-only Java build + test exclusions), and hardened `jasypt-spring-boot-samples` CI checkout against cache poisoning (`CWE-349`).
+
+### Changed
+- **Automated documentation version parity (#516):** Synced all documentation version snippets and added `scripts/sync-doc-versions.py` verification + release-time promotion to `verify-docs.py` and `release.yml`.
+
 ---
 
 ## [7.2.0] - 2026-12-30

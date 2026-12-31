@@ -77,6 +77,16 @@ public class WrappedDekStringEncryptor implements StringEncryptor {
     }
 
     /**
+     * Returns the unwrapped Base64 wrapped-DEK token managed by this encryptor.
+     *
+     * @return unwrapped wrapped-DEK ciphertext token
+     * @since 7.2.0
+     */
+    public String wrappedDek() {
+        return wrappedDek;
+    }
+
+    /**
      * Returns {@code true} if {@code candidate} matches the wrapped-DEK ciphertext managed by this encryptor
      * (with or without {@code ENC(...)} delimiters), allowing file-level tooling to preserve
      * {@code jasypt.encryptor.wrapped-dek} metadata rather than treating it as a DEK-encrypted property.

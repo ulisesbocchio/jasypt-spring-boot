@@ -132,6 +132,7 @@ Objective command and option reference for `jasypt` CLI (`6.1.0+`, Homebrew/inst
 | `--old-password-env <name>` / `--old-password-stdin` / `--old-password-file <path>` / `--old-password <val>` | `6.1.4` / `7.1.0` / `6.1.0` | Previous password for `reencrypt` |
 | `--old-gcm-secret-key-password-env <name>` / `--old-gcm-secret-key-password-stdin` / `--old-gcm-secret-key-password-file <path>` / `--old-gcm-secret-key-password <val>` | `6.1.4` / `7.1.0` | Previous GCM password for `reencrypt` |
 | `--old-gcm-secret-key-location` / `--old-gcm-secret-key-string` / `--old-gcm-secret-key-salt` / `--old-gcm-secret-key-algorithm` / `--old-gcm-legacy-decryption` / `--old-gcm-min-key-bits` | `6.1.4` / `7.1.0` | Previous GCM settings for `reencrypt` |
+| `--old-suite` / `--old-pq-private-key-location` / `--old-pq-private-key-string` / `--old-wrapped-dek` | `7.2.0` | Previous `JSB\x03`, Post-Quantum KEM, or wrapped-DEK settings for `reencrypt` |
 | `--old-private-key-location` / `--old-private-key-string` / `--old-private-key-format` / `--old-asymmetric-*` | `6.1.4` *(hardened `6.2.0`; `reject-v1-hybrid` `7.1.0`)* | Previous asymmetric settings for `reencrypt` |
 | `--old-algorithm` / `--old-key-obtention-iterations` / `--old-salt-generator-classname` / `--old-iv-generator-classname` / `--old-string-output-type` / `--old-provider-name` / `--old-provider-class-name` / `--old-pool-size` | `6.1.0` | Previous PBE settings for `reencrypt` |
 

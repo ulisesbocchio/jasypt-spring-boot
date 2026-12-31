@@ -135,6 +135,60 @@ public final class AtomicFileWriter {
         }
     }
 
+    /**
+     * Returns {@code true} when {@code a} and {@code b} refer to the same destination path, resolving any existing
+     * intermediate symbolic links before processing {@code ..} segments so symlinked parent directories never trigger
+     * false-positive collisions.
+     *
+     * @param a first output path
+     * @param b second output path
+     * @return {@code true} if both paths identify the same output file
+     * @since 7.2.0
+     */
+    public static boolean isSameOutputPath(final Path a, final Path b) {
+        Path canonA = canonicalizePreservingSymlinks(a);
+        Path canonB = canonicalizePreservingSymlinks(b);
+        if (canonA.equals(canonB)) {
+            return true;
+        }
+        if (Files.exists(canonA) && Files.exists(canonB)) {
+            try {
+                return Files.isSameFile(canonA, canonB);
+            } catch (IOException ignored) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    private static Path canonicalizePreservingSymlinks(final Path path) {
+        Path abs = path.toAbsolutePath();
+        Path cur = abs.getRoot();
+        if (cur == null) {
+            return abs.normalize();
+        }
+        for (Path part : abs) {
+            String name = part.toString();
+            if (".".equals(name)) {
+                continue;
+            }
+            if ("..".equals(name)) {
+                Path parent = cur.getParent();
+                cur = parent != null ? parent : cur;
+            } else {
+                cur = cur.resolve(part);
+            }
+            if (Files.exists(cur)) {
+                try {
+                    cur = cur.toRealPath();
+                } catch (IOException ignored) {
+                    // Keep best-effort resolved path
+                }
+            }
+        }
+        return cur;
+    }
+
     private static void restrictNonPosixOwnerOnly(final Path tempFile) throws IOException {
         AclFileAttributeView aclView = Files.getFileAttributeView(tempFile, AclFileAttributeView.class);
         if (aclView != null) {

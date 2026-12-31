@@ -64,6 +64,19 @@ class KeygenMojoTest {
         assertThatThrownBy(sameOut::execute)
                 .isInstanceOf(MojoExecutionException.class)
                 .hasMessageContaining("different files");
+
+        // Distinct files across a symlinked parent + ".." must NOT be treated as colliding
+        Path realParent = Files.createDirectories(tempDir.resolve("real/sub"));
+        Path symlink = tempDir.resolve("link");
+        try {
+            Files.createSymbolicLink(symlink, realParent);
+            Path viaLinkParent = symlink.resolve("../pub.pem"); // resolves to tempDir/real/pub.pem
+            Path direct = tempDir.resolve("pub.pem");            // resolves to tempDir/pub.pem
+            assertThat(com.ulisesbocchio.jasyptmavenplugin.encrypt.AtomicFileWriter.isSameOutputPath(viaLinkParent, direct))
+                    .isFalse();
+        } catch (UnsupportedOperationException | java.io.IOException ignored) {
+            // Symlinks unavailable on this filesystem
+        }
     }
 
     private static void setField(Object target, String name, Object value) throws Exception {

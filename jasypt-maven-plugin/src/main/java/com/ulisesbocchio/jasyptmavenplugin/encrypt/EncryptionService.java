@@ -292,8 +292,25 @@ public class EncryptionService {
      * @return the input with re-encrypted placeholders.
      */
     public String reencrypt(final String input, final EncryptionService oldService, String encryptPrefix, String encryptSuffix) {
+        WrappedDekStringEncryptor destDek = unwrapWrappedDek(this.encryptor);
+        WrappedDekStringEncryptor oldDek = unwrapWrappedDek(oldService.encryptor);
         return replaceAll(input, encryptPrefix, encryptSuffix, encryptPrefix, encryptSuffix,
-                value -> encryptor.encrypt(oldService.decryptValue(value)), this.encryptor, oldService.encryptor);
+                value -> {
+                    if (destDek != null && destDek.isWrappedDekValue(value)) {
+                        return destDek.wrappedDek();
+                    }
+                    if (oldDek != null && oldDek.isWrappedDekValue(value)) {
+                        return destDek != null ? destDek.wrappedDek() : value;
+                    }
+                    return encryptor.encrypt(oldService.decryptValue(value));
+                });
+    }
+
+    private static WrappedDekStringEncryptor unwrapWrappedDek(StringEncryptor candidate) {
+        StringEncryptor resolved = candidate instanceof DefaultLazyEncryptor lazy
+                ? lazy.unwrap()
+                : candidate;
+        return resolved instanceof WrappedDekStringEncryptor wde ? wde : null;
     }
 
     /**

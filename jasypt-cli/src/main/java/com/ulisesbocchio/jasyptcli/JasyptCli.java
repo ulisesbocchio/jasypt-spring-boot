@@ -332,7 +332,7 @@ public final class JasyptCli {
         Provider provider = resolveCliProvider(arguments);
         String pubOut = arguments.get("public-out", null);
         String privOut = arguments.get("private-out", null);
-        if (pubOut != null && privOut != null && isSameOutputPath(Path.of(pubOut), Path.of(privOut))) {
+        if (pubOut != null && privOut != null && AtomicFileWriter.isSameOutputPath(Path.of(pubOut), Path.of(privOut))) {
             throw new CliException("--public-out and --private-out must refer to different files");
         }
         PostQuantumKeys.GeneratedKeyPair kp = PostQuantumKeys.generateKeyPair(suite, provider);
@@ -350,22 +350,6 @@ public final class JasyptCli {
             output.print(kp.privateKeyPem());
         }
         return 0;
-    }
-
-    private static boolean isSameOutputPath(Path a, Path b) {
-        Path normA = a.toAbsolutePath().normalize();
-        Path normB = b.toAbsolutePath().normalize();
-        if (normA.equals(normB)) {
-            return true;
-        }
-        if (Files.exists(normA) && Files.exists(normB)) {
-            try {
-                return Files.isSameFile(normA, normB);
-            } catch (IOException ignored) {
-                return false;
-            }
-        }
-        return false;
     }
 
     private static Provider resolveCliProvider(Arguments arguments) {
@@ -626,6 +610,10 @@ public final class JasyptCli {
         setIfPresent(properties::setSaltGeneratorClassname, arguments.get("old-salt-generator-classname", null));
         setIfPresent(properties::setIvGeneratorClassname, arguments.get("old-iv-generator-classname", null));
         setIfPresent(properties::setStringOutputType, arguments.get("old-string-output-type", null));
+        setIfPresent(properties::setSuite, arguments.get("old-suite", null));
+        setIfPresent(properties::setPqPrivateKeyString, arguments.get("old-pq-private-key-string", null));
+        setIfPresent(properties::setPqPrivateKeyLocation, arguments.get("old-pq-private-key-location", null));
+        setIfPresent(properties::setWrappedDek, arguments.get("old-wrapped-dek", null));
         return new EncryptionService(new StringEncryptorBuilder(properties, "jasypt.cli.old").build());
     }
 
@@ -1126,6 +1114,10 @@ public final class JasyptCli {
                       --old-gcm-secret-key-algorithm <v>    Previous GCM key algorithm
                       --old-gcm-legacy-decryption <bool>    Allow legacy pre-6.0 GCM decryption
                       --old-gcm-min-key-bits <n>            Previous GCM min key bits
+                      --old-suite <name>                    Previous JSB3 suite for reencrypt
+                      --old-pq-private-key-location <loc>   Previous PQ private key location for reencrypt
+                      --old-pq-private-key-string <pem>     Previous PQ private key string for reencrypt
+                      --old-wrapped-dek <ENC(...)>          Previous wrapped-DEK for reencrypt
 
                     Tip: Use --option=value when passing values that begin with '--'.
                     """;

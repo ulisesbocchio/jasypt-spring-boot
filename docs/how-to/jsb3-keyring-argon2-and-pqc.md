@@ -71,8 +71,9 @@ mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.2.0:encrypt-value \
 ```
 
 ```groovy
-// Gradle (place `jasypt.encryptor.gcm-secret-key-location: file:./secrets/xaes-2026-q1.key`
-// in src/main/resources/application.yml, or point `config` at your config directory)
+// Gradle (place `jasypt.encryptor.gcm-secret-key-location: file:/run/secrets/xaes-2026-q1.key`
+// in src/main/resources/application.yml, or point `config` at your config directory;
+// use an absolute path in multi-project builds so all subprojects resolve the same key file)
 jasypt {
     suite = 'xaes-256-gcm'
     keyId = '2026-q1'

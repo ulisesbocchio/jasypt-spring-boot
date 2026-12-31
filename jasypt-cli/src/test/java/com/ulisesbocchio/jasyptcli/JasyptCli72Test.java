@@ -202,6 +202,38 @@ class JasyptCli72Test {
         assertThat(decMigrated.stdout)
                 .contains("wrapped-dek: " + gcmDestDek)
                 .contains("secret: DEC(migrated-gcm-to-wrapped-dek)");
+
+        // 10. reencrypt rotates JSB3 wrapped-dek file to a new wrapped-dek using --old-suite/--old-wrapped-dek
+        RunResult newXaesDek = runCli(Map.of(), "",
+                "wrap-dek", "--suite", "xaes-256-gcm", "--gcm-secret-key-location", "file:" + xaesKey);
+        assertThat(newXaesDek.code).isZero();
+        String newDekStr = newXaesDek.stdout.trim();
+        Path rotateDekFile = tempDir.resolve("rotate-dek.yml");
+        Files.writeString(rotateDekFile,
+                "jasypt:\n  encryptor:\n    wrapped-dek: " + wrappedDek + "\napp:\n  secret: " + compactCt + "\n",
+                StandardCharsets.UTF_8);
+        RunResult rotatedFile = runCli(Map.of(), "",
+                "reencrypt",
+                "--file", rotateDekFile.toString(),
+                "--suite", "xaes-256-gcm",
+                "--gcm-secret-key-location", "file:" + xaesKey,
+                "--wrapped-dek", newDekStr,
+                "--old-pq-private-key-location", "file:" + privPem,
+                "--old-wrapped-dek", wrappedDek);
+        assertThat(rotatedFile.code).isZero();
+        assertThat(Files.readString(rotateDekFile))
+                .contains("wrapped-dek: " + newDekStr)
+                .doesNotContain(wrappedDek);
+        RunResult decRotatedDek = runCli(Map.of(), "",
+                "decrypt",
+                "--file", rotateDekFile.toString(),
+                "--suite", "xaes-256-gcm",
+                "--gcm-secret-key-location", "file:" + xaesKey,
+                "--wrapped-dek", newDekStr);
+        assertThat(decRotatedDek.code).isZero();
+        assertThat(decRotatedDek.stdout)
+                .contains("wrapped-dek: " + newDekStr)
+                .contains("secret: DEC(compact-pq-cli-secret)");
     }
 
     private record RunResult(int code, String stdout, String stderr) {

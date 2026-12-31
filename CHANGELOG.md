@@ -10,6 +10,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+---
+
+## [7.1.0] - 2026-12-30
+
 ### Security
 - **Zero-key cryptographic inspection & CycloneDX 1.6 CBOM (`jasypt inspect`, `mvn jasypt:inspect`, `./gradlew jasyptInspect`):** Inspects `ENC(...)` wire headers without keys or plaintext decryption, emits text/JSON/CycloneDX 1.6 CBOM reports, and enforces CI policy gates (`--fail-on legacy,quantum-vulnerable,unauthenticated,weak-kdf,weak-key,invalid,any`).
 - **Actuator `ENC(...)` & encryption-config sanitization (`jasypt.encryptor.sanitize-actuator=true` by default):** Auto-configures `EncryptablePropertySanitizingFunction` when Spring Boot Actuator is present to mask every `ENC(...)`-backed property (including `${...}` placeholder aliases and relaxed `/actuator/configprops` bindings) as well as all `jasypt.encryptor.*` encryption settings and master secrets in `/actuator/env` and `/actuator/configprops` regardless of property name.
@@ -129,7 +133,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ### Legacy Line
 - Final Spring Boot `2.x` release. See [`jasypt-spring-boot-parent-3.0.5` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/jasypt-spring-boot-parent-3.0.5).
 
-[Unreleased]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-7.0.0...master
+[Unreleased]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-7.1.0...master
+[7.1.0]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-7.0.0...jasypt-spring-boot-parent-7.1.0
 [7.0.0]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-6.2.1...jasypt-spring-boot-parent-7.0.0
 [6.2.1]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-6.2.0...jasypt-spring-boot-parent-6.2.1
 [6.2.0]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-6.1.4...jasypt-spring-boot-parent-6.2.0

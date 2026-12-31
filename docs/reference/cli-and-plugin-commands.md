@@ -1,6 +1,6 @@
 [← Documentation Index](../README.md) · [Install the CLI](../how-to/install-cli.md)
 
-> **Version:** **`7.0.x` *(current)*** · [Previous Version Docs: `6.2.x`](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/reference/cli-and-plugin-commands.md)
+> **Version:** **`7.1.x` *(current)*** · [Previous Version Docs: `6.2.x`](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/reference/cli-and-plugin-commands.md)
 
 # CLI, Maven Plugin & Gradle Plugin Reference
 

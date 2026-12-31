@@ -31,6 +31,19 @@ public class CachingDelegateEncryptablePropertySource<T> extends PropertySource<
      * @param filter a {@link com.ulisesbocchio.jasyptspringboot.EncryptablePropertyFilter} object
      */
     public CachingDelegateEncryptablePropertySource(PropertySource<T> delegate, EncryptablePropertyResolver resolver, EncryptablePropertyFilter filter) {
+        this(delegate, resolver, filter, CachePolicy.memory());
+    }
+
+    /**
+     * Creates a {@link CachingDelegateEncryptablePropertySource} with an explicit {@link CachePolicy}.
+     *
+     * @param delegate    delegate property source
+     * @param resolver    property value resolver
+     * @param filter      property filter
+     * @param cachePolicy cache retention policy
+     * @since 7.1.0
+     */
+    public CachingDelegateEncryptablePropertySource(PropertySource<T> delegate, EncryptablePropertyResolver resolver, EncryptablePropertyFilter filter, CachePolicy cachePolicy) {
         super(delegate.getName(), delegate.getSource());
         Assert.notNull(delegate, "PropertySource delegate cannot be null");
         Assert.notNull(resolver, "EncryptablePropertyResolver cannot be null");
@@ -39,7 +52,8 @@ public class CachingDelegateEncryptablePropertySource<T> extends PropertySource<
         this.cachingResolver = new CachingResolver(
             resolver,
             filter,
-            delegate
+            delegate,
+            cachePolicy
         );
     }
 

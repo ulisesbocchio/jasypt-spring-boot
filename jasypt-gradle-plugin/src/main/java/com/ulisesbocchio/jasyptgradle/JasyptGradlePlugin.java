@@ -19,10 +19,12 @@ public final class JasyptGradlePlugin implements Plugin<Project> {
         register(project, extension, "jasyptDecryptValue", "decrypt-value");
         register(project, extension, "jasyptReencrypt", "reencrypt");
         register(project, extension, "jasyptUpgrade", "upgrade");
+        register(project, extension, "jasyptInspect", "inspect");
     }
 
     private static void register(Project project, JasyptExtension extension, String name, String command) {
-        boolean fileCommand = !"encrypt-value".equals(command) && !"decrypt-value".equals(command);
+        boolean inspectCommand = "inspect".equals(command);
+        boolean fileCommand = !inspectCommand && !"encrypt-value".equals(command) && !"decrypt-value".equals(command);
         TaskProvider<JasyptTask> task = project.getTasks().register(name, JasyptTask.class);
         task.configure(configured -> {
             configured.setGroup("jasypt");
@@ -30,10 +32,28 @@ public final class JasyptGradlePlugin implements Plugin<Project> {
             configured.getCommand().set(command);
             if (fileCommand) {
                 configured.getFile().set(extension.getFile());
+            } else if (inspectCommand) {
+                configured.getFile().set(project.provider(() ->
+                        (extension.getInspectDir().isPresent()
+                                || extension.getValue().isPresent()
+                                || extension.getValueEnv().isPresent())
+                                ? null
+                                : extension.getFile().getOrNull()));
+                configured.getInspectDir().set(extension.getInspectDir());
+                configured.getInspectFormat().set(extension.getInspectFormat());
+                configured.getInspectFailOn().set(extension.getInspectFailOn());
             }
             configured.getValue().set(extension.getValue());
+            configured.getValueEnv().set(extension.getValueEnv());
             configured.getPassword().set(extension.getPassword());
             configured.getPasswordEnv().set(extension.getPasswordEnv());
+            configured.getPasswordFile().set(extension.getPasswordFile());
+            configured.getGcmSecretKeyPasswordEnv().set(extension.getGcmSecretKeyPasswordEnv());
+            configured.getGcmSecretKeyPasswordFile().set(extension.getGcmSecretKeyPasswordFile());
+            configured.getGcmMinKeyBits().set(extension.getGcmMinKeyBits());
+            configured.getGcmPerEncryptionSalt().set(extension.getGcmPerEncryptionSalt());
+            configured.getAsymmetricRejectV1Hybrid().set(extension.getAsymmetricRejectV1Hybrid());
+            configured.getQuantumSafeOnly().set(extension.getQuantumSafeOnly());
             configured.getAlgorithm().set(extension.getAlgorithm());
             configured.getConfig().set(extension.getConfig());
             configured.getProfile().set(extension.getProfile());
@@ -44,6 +64,7 @@ public final class JasyptGradlePlugin implements Plugin<Project> {
             configured.getDecryptSuffix().set(extension.getDecryptSuffix());
             configured.getOldPassword().set(extension.getOldPassword());
             configured.getOldPasswordEnv().set(extension.getOldPasswordEnv());
+            configured.getOldPasswordFile().set(extension.getOldPasswordFile());
             configured.getOldAlgorithm().set(extension.getOldAlgorithm());
             configured.getOldPrivateKeyString().set(extension.getOldPrivateKeyString());
             configured.getOldPrivateKeyLocation().set(extension.getOldPrivateKeyLocation());

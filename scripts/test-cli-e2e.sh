@@ -223,6 +223,31 @@ DEC_ROTATED="$(JASYPT_ENCRYPTOR_PASSWORD="pbe-new-pass" "$JASYPT" decrypt \
   --password-env JASYPT_ENCRYPTOR_PASSWORD)"
 assert_eq "db.password=DEC(rotated-secret)" "$(printf '%s' "$DEC_ROTATED" | tr -d '\r\n')" "PBE reencrypt rotation"
 
+# 3E. 7.1.0 Secret-safe stdin/file inputs & zero-key inspect + CycloneDX 1.6 CBOM
+printf '%s\n' 'stdin-pass-e2e' > "$WORK_DIR/pw.txt"
+ENC_STDIN="$(printf '%s' 'stdin-value-secret' | "$JASYPT" encrypt-value \
+  --password-file "$WORK_DIR/pw.txt" \
+  --value-stdin)"
+DEC_STDIN="$(printf '%s\n' 'stdin-pass-e2e' | SECRET_TOKEN="$ENC_STDIN" "$JASYPT" decrypt-value \
+  --password-stdin \
+  --value-env SECRET_TOKEN)"
+assert_eq "stdin-value-secret" "$DEC_STDIN" "Secret-safe --password-file/--value-stdin/--password-stdin/--value-env round-trip"
+
+INSPECT_DIR="$WORK_DIR/inspect-test"
+mkdir -p "$INSPECT_DIR"
+printf 'db.password=%s\napi.token=%s\n' "$ENC_STDIN" "$ENC_RSA_PEM" > "$INSPECT_DIR/application.properties"
+CBOM_OUT="$("$JASYPT" inspect --dir "$INSPECT_DIR" --format cbom)"
+grep -q '"bomFormat": "CycloneDX"' <<< "$CBOM_OUT" || { printf 'FAIL [inspect CBOM missing bomFormat]\n' >&2; exit 1; }
+grep -q '"specVersion": "1.6"' <<< "$CBOM_OUT" || { printf 'FAIL [inspect CBOM missing specVersion 1.6]\n' >&2; exit 1; }
+grep -q 'JSB_V2_AES_256_GCM' <<< "$CBOM_OUT" || { printf 'FAIL [inspect CBOM missing JSB_V2_AES_256_GCM]\n' >&2; exit 1; }
+grep -q 'ASYMMETRIC_HYBRID_V2' <<< "$CBOM_OUT" || { printf 'FAIL [inspect CBOM missing ASYMMETRIC_HYBRID_V2]\n' >&2; exit 1; }
+set +e
+"$JASYPT" inspect --file "$INSPECT_DIR/application.properties" --fail-on quantum-vulnerable >/dev/null 2>&1
+INSPECT_RC=$?
+set -e
+assert_eq "3" "$INSPECT_RC" "jasypt inspect --fail-on quantum-vulnerable exits with code 3"
+printf 'PASS [jasypt inspect zero-key CBOM & --fail-on gate]\n'
+
 # 4. Uninstall (verifies launcher & JAR removed while unrelated user file is preserved)
 bash "$ROOT_DIR/scripts/install.sh" --uninstall --bin-dir "$TEST_BIN" --data-dir "$TEST_DATA"
 if [ -e "$TEST_BIN/jasypt" ] || [ -e "$TEST_DATA/$JAR_NAME" ]; then

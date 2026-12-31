@@ -1,6 +1,8 @@
 package com.ulisesbocchio.jasyptspringboot.configuration;
 
 import com.ulisesbocchio.jasyptspringboot.*;
+import com.ulisesbocchio.jasyptspringboot.caching.CacheMode;
+import com.ulisesbocchio.jasyptspringboot.caching.CachePolicy;
 import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
 import com.ulisesbocchio.jasyptspringboot.detector.DefaultLazyPropertyDetector;
 import com.ulisesbocchio.jasyptspringboot.encryptor.DefaultLazyEncryptor;
@@ -18,6 +20,7 @@ import org.springframework.context.annotation.Fallback;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.PropertySource;
 
+import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -63,7 +66,10 @@ public class EncryptablePropertyResolverConfiguration {
                 .orElseGet(Collections::emptyList);
         final List<Class<PropertySource<?>>> skipPropertySourceClasses = skipPropertySources.stream().map(EncryptablePropertySourceConverter::getPropertiesClass).collect(Collectors.toList());
         final InterceptionMode interceptionMode = proxyPropertySources ? InterceptionMode.PROXY : InterceptionMode.WRAPPER;
-        return new EncryptablePropertySourceConverter(interceptionMode, skipPropertySourceClasses, propertyResolver, propertyFilter);
+        final CacheMode cacheMode = binder.bind("jasypt.encryptor.cache-mode", CacheMode.class).orElse(CacheMode.MEMORY);
+        final Duration cacheTtl = binder.bind("jasypt.encryptor.cache-ttl", Duration.class).orElse(CachePolicy.DEFAULT_TTL);
+        final CachePolicy cachePolicy = CachePolicy.of(cacheMode, cacheTtl);
+        return new EncryptablePropertySourceConverter(interceptionMode, skipPropertySourceClasses, propertyResolver, propertyFilter, cachePolicy);
     }
 
     /**

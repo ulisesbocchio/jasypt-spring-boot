@@ -10,6 +10,7 @@ import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
 import com.ulisesbocchio.jasyptspringboot.encryptor.KeyDerivationDefaults;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricConfig;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricStringEncryptor;
+import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMByteEncryptor;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMConfig;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMStringEncryptor;
 import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
@@ -90,6 +91,17 @@ public class StringEncryptorBuilder {
         config.setSecretKeyAlgorithm(get(configProps::getGcmSecretKeyAlgorithm, propertyPrefix + ".gcm-secret-key-algorithm", "PBKDF2WithHmacSHA256"));
         config.setProviderName(get(configProps::getProviderName, propertyPrefix + ".provider-name", null));
         config.setProviderClassName(get(configProps::getProviderClassName, propertyPrefix + ".provider-class-name", null));
+        config.setMinKeyBits(get(configProps::getGcmMinKeyBits, propertyPrefix + ".gcm-min-key-bits", 0));
+        config.setPerEncryptionSalt(get(configProps::isGcmPerEncryptionSalt, propertyPrefix + ".gcm-per-encryption-salt", false));
+        if (configProps.isQuantumSafeOnly()) {
+            if (config.getMinKeyBits() > 0 && config.getMinKeyBits() < SimpleGCMByteEncryptor.AES_KEY_SIZE) {
+                throw new IllegalStateException(propertyPrefix + ".quantum-safe-only=true requires "
+                        + propertyPrefix + ".gcm-min-key-bits >= 256 (AES-256 retains 128-bit post-quantum security)");
+            }
+            if (config.getMinKeyBits() == 0) {
+                config.setMinKeyBits(SimpleGCMByteEncryptor.AES_KEY_SIZE);
+            }
+        }
         Integer iterations = configProps.getKeyObtentionIterationsInt();
         if (config.getSecretKeyPassword() != null) {
             if (configProps.getGcmMaxDecryptionIterations() != null && !configProps.getGcmMaxDecryptionIterations().trim().isEmpty()) {
@@ -100,6 +112,10 @@ public class StringEncryptorBuilder {
             }
             config.setSecretKeyIterations(getIterations(iterations, config.getSecretKeyAlgorithm()));
             if (Boolean.TRUE.equals(configProps.getGcmLegacyDecryption())) {
+                if (configProps.isQuantumSafeOnly()) {
+                    throw new IllegalStateException(propertyPrefix + ".quantum-safe-only=true rejects "
+                            + propertyPrefix + ".gcm-legacy-decryption=true (legacy pre-6.0 password GCM format lacks authenticated headers)");
+                }
                 config.setLegacyDecryption(true);
                 config.setLegacySecretKeyIterations(iterations != null ? iterations : KeyDerivationDefaults.LEGACY_ITERATIONS);
                 log.warn("{}.gcm-legacy-decryption is enabled: values encrypted before version 6.0 are decrypted with {} and {} iterations. Re-encrypt them and remove this setting",
@@ -113,6 +129,12 @@ public class StringEncryptorBuilder {
     }
 
     private StringEncryptor createAsymmetricDefault() {
+        if (configProps.isQuantumSafeOnly()) {
+            throw new IllegalStateException(propertyPrefix + ".quantum-safe-only=true rejects classical RSA asymmetric encryption "
+                    + "(vulnerable to quantum Shor and AI-accelerated cryptanalysis). "
+                    + "Use raw 256-bit AES-GCM (" + propertyPrefix + ".gcm-secret-key-*) or password AES-256-GCM ("
+                    + propertyPrefix + ".password with algorithm=AES-256-GCM).");
+        }
         SimpleAsymmetricConfig config = new SimpleAsymmetricConfig();
         config.setPrivateKey(get(configProps::getPrivateKeyString, propertyPrefix + ".private-key-string", null));
         config.setPrivateKeyLocation(get(configProps::getPrivateKeyLocation, propertyPrefix + ".private-key-location", null));
@@ -124,6 +146,7 @@ public class StringEncryptorBuilder {
         config.setHybrid(get(configProps::isAsymmetricHybrid, propertyPrefix + ".asymmetric-hybrid", true));
         config.setStrictHybrid(get(configProps::isAsymmetricStrictHybrid, propertyPrefix + ".asymmetric-strict-hybrid", true));
         config.setHybridAuthenticatedEnvelope(get(configProps::isAsymmetricHybridAuthenticated, propertyPrefix + ".asymmetric-hybrid-authenticated", true));
+        config.setRejectV1Hybrid(get(configProps::isAsymmetricRejectV1Hybrid, propertyPrefix + ".asymmetric-reject-v1-hybrid", false));
         config.setMinKeyBits(get(configProps::getAsymmetricMinKeyBits, propertyPrefix + ".asymmetric-min-key-bits", 2048));
         config.setProviderName(get(configProps::getProviderName, propertyPrefix + ".provider-name", null));
         config.setProviderClassName(get(configProps::getProviderClassName, propertyPrefix + ".provider-class-name", null));
@@ -136,15 +159,24 @@ public class StringEncryptorBuilder {
         if (isPasswordGcmAlgorithm(algorithm)) {
             return createPasswordGcmDefault();
         }
+        if (configProps.isQuantumSafeOnly()) {
+            throw new IllegalStateException(propertyPrefix + ".quantum-safe-only=true rejects legacy unauthenticated PBE algorithm '"
+                    + algorithm + "'. Use " + propertyPrefix + ".algorithm=AES-256-GCM or a raw 256-bit AES-GCM key.");
+        }
         warnUnauthenticatedPbeOptIn(algorithm);
         return buildCleanRoomPbeEncryptor(algorithm);
     }
 
     private StringEncryptor createPasswordGcmDefault() {
+        if (configProps.isQuantumSafeOnly() && configProps.isPasswordGcmDualRead()) {
+            throw new IllegalStateException(propertyPrefix + ".quantum-safe-only=true rejects "
+                    + propertyPrefix + ".password-gcm-dual-read=true because legacy PBE fallback is unauthenticated.");
+        }
         SimpleGCMConfig config = new SimpleGCMConfig();
         config.setSecretKeyPassword(getRequired(configProps::getPassword, propertyPrefix + ".password"));
         config.setSecretKeySalt(get(configProps::getGcmSecretKeySalt, propertyPrefix + ".gcm-secret-key-salt", null));
         config.setSecretKeyAlgorithm(get(configProps::getGcmSecretKeyAlgorithm, propertyPrefix + ".gcm-secret-key-algorithm", "PBKDF2WithHmacSHA256"));
+        config.setPerEncryptionSalt(get(configProps::isGcmPerEncryptionSalt, propertyPrefix + ".gcm-per-encryption-salt", false));
         config.setProviderName(get(configProps::getProviderName, propertyPrefix + ".provider-name", null));
         config.setProviderClassName(get(configProps::getProviderClassName, propertyPrefix + ".provider-class-name", null));
         if (configProps.getGcmMaxDecryptionIterations() != null && !configProps.getGcmMaxDecryptionIterations().trim().isEmpty()) {

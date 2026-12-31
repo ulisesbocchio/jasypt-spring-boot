@@ -149,6 +149,7 @@ Every flavor guide is self-contained and walks through **Key Setup → Encryptin
 | **Spring Boot Wiring** | [Choose an Integration Mode (Starter, `@EnableEncryptableProperties`, `@EncryptablePropertySource`, Custom `Environment`)](docs/how-to/integration-modes.md) |
 | **Customizing Decryption** | [Register a Custom `StringEncryptor`](docs/how-to/custom-encryptor.md) · [Custom Delimiters, Embedded YAML (`decrypt-embedded`), Detector & Resolver](docs/how-to/custom-delimiters-and-resolvers.md) |
 | **Filtering & Lifecycle** | [Filter Properties, Skip Sources, Proxy Mode & `early=true`](docs/how-to/filtering-and-proxy-mode.md) · [Spring Cloud & Kubernetes Runtime Refresh](docs/how-to/spring-cloud-and-kubernetes-refresh.md) · [Logging Reset & GraalVM Native Image](docs/how-to/logging-and-native-image.md) |
+| **Auditing, Hygiene & CBOM** | [Audit Ciphertexts, Generate CycloneDX 1.6 CBOM & Harden Secret Hygiene (`7.1.0+`)](docs/how-to/audit-and-cbom-inspection.md) |
 
 Browse the complete index in [docs/README.md](docs/README.md).
 

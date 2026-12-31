@@ -221,7 +221,15 @@ def check_cli_flags_in_docs() -> list[str]:
                                 errors.append(
                                     f"{md.relative_to(ROOT)}: unknown jasypt CLI flag '--{flag_name}' in: {line}"
                                 )
-                            if "=" not in tok and flag_name not in ("help", "version"):
+                            if "=" not in tok and flag_name not in (
+                                "help",
+                                "version",
+                                "value-stdin",
+                                "password-stdin",
+                                "old-password-stdin",
+                                "gcm-secret-key-password-stdin",
+                                "old-gcm-secret-key-password-stdin",
+                            ):
                                 skip_next = True
     print(f"Checked {commands_checked} documented jasypt CLI invocations against JasyptCli.java.")
     return errors
@@ -288,7 +296,7 @@ def check_changelog_and_since_metadata() -> list[str]:
         ROOT / "jasypt-spring-boot-jasypt-compat/src/main/java/com/ulisesbocchio/jasyptspringboot/compat",
     ):
         if pkg_dir.is_dir():
-            for jf in sorted(pkg_dir.glob("*.java")):
+            for jf in sorted(pkg_dir.rglob("*.java")):
                 checked_java += 1
                 if "@since " not in jf.read_text(encoding="utf-8"):
                     errors.append(f"{jf.relative_to(ROOT)}: missing @since Javadoc tag")

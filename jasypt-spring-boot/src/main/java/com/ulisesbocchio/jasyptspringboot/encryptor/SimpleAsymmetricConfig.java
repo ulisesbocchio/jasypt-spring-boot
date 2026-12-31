@@ -5,6 +5,7 @@ import com.ulisesbocchio.jasyptspringboot.util.KeyResourceLocations;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.SneakyThrows;
+import lombok.ToString;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.core.io.Resource;
@@ -34,6 +35,7 @@ import java.util.Optional;
 @NoArgsConstructor
 public class SimpleAsymmetricConfig {
 
+    @ToString.Exclude
     private String privateKey = null;
     private String publicKey = null;
     private String privateKeyLocation = null;
@@ -56,6 +58,14 @@ public class SimpleAsymmetricConfig {
      * decryption accepts both v1 and v2 hybrid envelopes.
      */
     private boolean hybridAuthenticatedEnvelope = true;
+    /**
+     * When {@code true}, decryption rejects legacy v1 hybrid envelopes ({@code JASYPT-HYBRID-GCM\0}, which use a
+     * 128-bit AES DEK without GCM AAD) and accepts only authenticated v2 hybrid envelopes ({@code JASYPT-HYBRID-GCM2\0}).
+     * Defaults to {@code false} in 7.1.x for backwards compatibility.
+     *
+     * @since 7.1.0
+     */
+    private boolean rejectV1Hybrid = false;
     /**
      * Minimum RSA key size in bits. Defaults to {@code 2048} in 7.0+ ({@code 0} disables enforcement).
      */

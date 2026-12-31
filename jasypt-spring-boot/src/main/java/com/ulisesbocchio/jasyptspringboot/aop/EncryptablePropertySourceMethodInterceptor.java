@@ -1,5 +1,6 @@
 package com.ulisesbocchio.jasyptspringboot.aop;
 
+import com.ulisesbocchio.jasyptspringboot.caching.CachePolicy;
 import com.ulisesbocchio.jasyptspringboot.caching.CachingDelegateEncryptablePropertySource;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyFilter;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyResolver;
@@ -28,7 +29,16 @@ public class EncryptablePropertySourceMethodInterceptor<T> extends CachingDelega
      * @param filter a {@link com.ulisesbocchio.jasyptspringboot.EncryptablePropertyFilter} object
      */
     public EncryptablePropertySourceMethodInterceptor(PropertySource<T> delegate, EncryptablePropertyResolver resolver, EncryptablePropertyFilter filter) {
-        super(delegate, resolver, filter);
+        this(delegate, resolver, filter, CachePolicy.memory());
+    }
+
+    /**
+     * Creates an {@link EncryptablePropertySourceMethodInterceptor} with an explicit {@link CachePolicy}.
+     *
+     * @since 7.1.0
+     */
+    public EncryptablePropertySourceMethodInterceptor(PropertySource<T> delegate, EncryptablePropertyResolver resolver, EncryptablePropertyFilter filter, CachePolicy cachePolicy) {
+        super(delegate, resolver, filter, cachePolicy);
         setWrapGetSource(isSystemEnvironmentRebuiltBySpringBoot(delegate));
     }
 

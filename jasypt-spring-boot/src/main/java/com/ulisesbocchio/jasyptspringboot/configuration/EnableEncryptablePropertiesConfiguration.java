@@ -1,6 +1,7 @@
 package com.ulisesbocchio.jasyptspringboot.configuration;
 
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySourceConverter;
+import com.ulisesbocchio.jasyptspringboot.actuator.JasyptActuatorSanitizerConfiguration;
 import com.ulisesbocchio.jasyptspringboot.caching.NewPropertySourcesListener;
 import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
 import lombok.extern.slf4j.Slf4j;
@@ -51,7 +52,7 @@ import org.springframework.core.env.ConfigurableEnvironment;
  * @version $Id: $Id
  */
 @Configuration
-@Import({EncryptablePropertyResolverConfiguration.class, CachingConfiguration.class})
+@Import({EncryptablePropertyResolverConfiguration.class, CachingConfiguration.class, JasyptActuatorSanitizerConfiguration.class})
 @ImportRuntimeHints(JasyptRuntimeHints.class)
 @Slf4j
 public class EnableEncryptablePropertiesConfiguration {

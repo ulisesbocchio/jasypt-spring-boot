@@ -3,6 +3,7 @@ package com.ulisesbocchio.jasyptspringboot.wrapper;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyFilter;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyResolver;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySource;
+import com.ulisesbocchio.jasyptspringboot.caching.CachePolicy;
 import com.ulisesbocchio.jasyptspringboot.caching.CachingDelegateEncryptablePropertySource;
 import org.springframework.boot.origin.Origin;
 import org.springframework.boot.origin.OriginLookup;
@@ -32,8 +33,17 @@ public class EncryptableSystemEnvironmentPropertySourceWrapper extends SystemEnv
      * @param filter   a {@link EncryptablePropertyFilter} object
      */
     public EncryptableSystemEnvironmentPropertySourceWrapper(SystemEnvironmentPropertySource delegate, EncryptablePropertyResolver resolver, EncryptablePropertyFilter filter) {
+        this(delegate, resolver, filter, CachePolicy.memory());
+    }
+
+    /**
+     * Creates an {@link EncryptableSystemEnvironmentPropertySourceWrapper} with an explicit {@link CachePolicy}.
+     *
+     * @since 7.1.0
+     */
+    public EncryptableSystemEnvironmentPropertySourceWrapper(SystemEnvironmentPropertySource delegate, EncryptablePropertyResolver resolver, EncryptablePropertyFilter filter, CachePolicy cachePolicy) {
         super(delegate.getName(), delegate.getSource());
-        encryptableDelegate = new CachingDelegateEncryptablePropertySource<>(delegate, resolver, filter);
+        encryptableDelegate = new CachingDelegateEncryptablePropertySource<>(delegate, resolver, filter, cachePolicy);
         encryptableDelegate.setWrapGetSource(isRebuiltBySpringBoot(delegate));
     }
 

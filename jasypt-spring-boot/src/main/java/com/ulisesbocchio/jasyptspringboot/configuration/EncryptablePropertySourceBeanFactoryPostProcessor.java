@@ -3,6 +3,8 @@ package com.ulisesbocchio.jasyptspringboot.configuration;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyFilter;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyResolver;
 import com.ulisesbocchio.jasyptspringboot.annotation.EncryptablePropertySources;
+import com.ulisesbocchio.jasyptspringboot.caching.CacheMode;
+import com.ulisesbocchio.jasyptspringboot.caching.CachePolicy;
 import com.ulisesbocchio.jasyptspringboot.wrapper.EncryptableEnumerablePropertySourceWrapper;
 import com.ulisesbocchio.jasyptspringboot.wrapper.OriginTrackedCompositePropertySource;
 import lombok.SneakyThrows;
@@ -12,6 +14,7 @@ import org.springframework.beans.factory.annotation.AnnotatedBeanDefinition;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.beans.factory.support.AbstractBeanDefinition;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.env.PropertySourceLoader;
 import org.springframework.context.ApplicationContextException;
 import org.springframework.context.annotation.ConfigurationClassPostProcessor;
@@ -31,11 +34,13 @@ import org.springframework.util.StringUtils;
 
 import java.io.IOException;
 import java.lang.annotation.Annotation;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
 import static com.ulisesbocchio.jasyptspringboot.configuration.EncryptablePropertyResolverConfiguration.FILTER_BEAN_NAME;
@@ -72,18 +77,24 @@ public class EncryptablePropertySourceBeanFactoryPostProcessor implements BeanFa
         Stream<AnnotationAttributes> encryptablePropertySourcesMetadata = getEncryptablePropertySourcesMetadata(beanFactory);
         EncryptablePropertyResolver propertyResolver = beanFactory.getBean(RESOLVER_BEAN_NAME, EncryptablePropertyResolver.class);
         EncryptablePropertyFilter propertyFilter = beanFactory.getBean(FILTER_BEAN_NAME, EncryptablePropertyFilter.class);
+        AtomicReference<CachePolicy> policyRef = new AtomicReference<>(CachePolicy.none());
+        CachePolicy dynamicPolicy = CachePolicy.dynamic(policyRef::get);
         List<PropertySourceLoader> loaders = initPropertyLoaders();
-        encryptablePropertySourcesMetadata.forEach(eps -> loadEncryptablePropertySource(eps, env, ac, propertyResolver, propertyFilter, propertySources, loaders));
+        encryptablePropertySourcesMetadata.forEach(eps -> loadEncryptablePropertySource(eps, env, ac, propertyResolver, propertyFilter, dynamicPolicy, propertySources, loaders));
+        Binder binder = Binder.get(new EnvCopy(env).get());
+        CacheMode cacheMode = binder.bind("jasypt.encryptor.cache-mode", CacheMode.class).orElse(CacheMode.MEMORY);
+        Duration cacheTtl = binder.bind("jasypt.encryptor.cache-ttl", Duration.class).orElse(CachePolicy.DEFAULT_TTL);
+        policyRef.set(CachePolicy.of(cacheMode, cacheTtl));
     }
 
     private List<PropertySourceLoader> initPropertyLoaders() {
         return SpringFactoriesLoader.loadFactories(PropertySourceLoader.class, getClass().getClassLoader());
     }
 
-    private void loadEncryptablePropertySource(AnnotationAttributes encryptablePropertySource, ConfigurableEnvironment env, ResourceLoader resourceLoader, EncryptablePropertyResolver resolver, EncryptablePropertyFilter propertyFilter, MutablePropertySources propertySources, List<PropertySourceLoader> loaders) throws BeansException {
+    private void loadEncryptablePropertySource(AnnotationAttributes encryptablePropertySource, ConfigurableEnvironment env, ResourceLoader resourceLoader, EncryptablePropertyResolver resolver, EncryptablePropertyFilter propertyFilter, CachePolicy cachePolicy, MutablePropertySources propertySources, List<PropertySourceLoader> loaders) throws BeansException {
         try {
             log.info("Loading Encryptable Property Source '{}'", encryptablePropertySource.getString("name"));
-            PropertySource ps = createPropertySource(encryptablePropertySource, env, resourceLoader, resolver, propertyFilter, loaders);
+            PropertySource ps = createPropertySource(encryptablePropertySource, env, resourceLoader, resolver, propertyFilter, cachePolicy, loaders);
             propertySources.addLast(ps);
             log.info("Created Encryptable Property Source '{}' from locations: {}", ps.getName(), Arrays.asList(encryptablePropertySource.getStringArray("value")));
         } catch (Exception e) {
@@ -91,7 +102,7 @@ public class EncryptablePropertySourceBeanFactoryPostProcessor implements BeanFa
         }
     }
 
-    private PropertySource createPropertySource(AnnotationAttributes attributes, ConfigurableEnvironment environment, ResourceLoader resourceLoader, EncryptablePropertyResolver resolver, EncryptablePropertyFilter propertyFilter, List<PropertySourceLoader> loaders) throws Exception {
+    private PropertySource createPropertySource(AnnotationAttributes attributes, ConfigurableEnvironment environment, ResourceLoader resourceLoader, EncryptablePropertyResolver resolver, EncryptablePropertyFilter propertyFilter, CachePolicy cachePolicy, List<PropertySourceLoader> loaders) throws Exception {
         String name = generateName(attributes.getString("name"));
         String[] locations = attributes.getStringArray("value");
         boolean ignoreResourceNotFound = attributes.getBoolean("ignoreResourceNotFound");
@@ -112,7 +123,7 @@ public class EncryptablePropertySourceBeanFactoryPostProcessor implements BeanFa
                         .ifPresent(psources -> psources.forEach(compositePropertySource::addPropertySource));
             }
         }
-        return new EncryptableEnumerablePropertySourceWrapper<>(compositePropertySource, resolver, propertyFilter);
+        return new EncryptableEnumerablePropertySourceWrapper<>(compositePropertySource, resolver, propertyFilter, cachePolicy);
     }
 
     private String generateName(String name) {

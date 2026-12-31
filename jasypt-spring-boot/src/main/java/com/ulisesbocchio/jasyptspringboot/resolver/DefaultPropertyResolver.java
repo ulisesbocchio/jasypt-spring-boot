@@ -17,9 +17,12 @@ import org.springframework.core.env.PropertySource;
 import org.springframework.util.PlaceholderResolutionException;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -46,6 +49,7 @@ public class DefaultPropertyResolver implements EncryptablePropertyResolver {
     private final EncryptablePropertyDetector detector;
     private final Supplier<Boolean> decryptEmbedded;
     private final ThreadLocal<Boolean> isResolving = new ThreadLocal<>();
+    private final ThreadLocal<Deque<String>> trailingEscapeTokens = new ThreadLocal<>();
 
     /**
      * Records that a wrapped property lookup on the current thread returned already-decrypted plaintext
@@ -169,22 +173,29 @@ public class DefaultPropertyResolver implements EncryptablePropertyResolver {
     }
 
     private String decryptWholeValue(String originalValue, String resolvedValue, EncryptablePropertyDetector activeDetector, boolean embeddedMode) {
+        String unwrappedProperty = activeDetector.unwrapEncryptedValue(resolvedValue.trim());
+        if (unwrappedProperty.contains("${") && Boolean.TRUE.equals(isResolving.get())) {
+            // Read again while one of its own placeholders is being resolved: leave it for the outer call.
+            return originalValue;
+        }
+        String failureMessage = embeddedMode
+                ? "Unable to decrypt property. Decryption of Properties failed, make sure encryption/decryption passwords match"
+                : "Unable to decrypt property: " + originalValue + " resolved to: " + resolvedValue + ". Decryption of Properties failed,  make sure encryption/decryption " +
+                "passwords match";
+        String decrypted = decryptUnwrappedValue(unwrappedProperty, failureMessage, true);
+        return embeddedMode ? escapeDecryptedPlaceholders(decrypted) : decrypted;
+    }
+
+    private String decryptUnwrappedValue(String unwrappedProperty, String failureMessage, boolean markDecryption) {
         try {
-            String unwrappedProperty = activeDetector.unwrapEncryptedValue(resolvedValue.trim());
-            if (unwrappedProperty.contains("${") && Boolean.TRUE.equals(isResolving.get())) {
-                // Read again while one of its own placeholders is being resolved: leave it for the outer call.
-                return originalValue;
-            }
             String resolvedProperty = resolvePlaceholders(unwrappedProperty);
             String decrypted = encryptor.decrypt(resolvedProperty);
-            markNestedDecryption();
-            return embeddedMode ? escapeDecryptedPlaceholders(decrypted) : decrypted;
-        } catch (EncryptionOperationNotPossibleException e) {
-            if (embeddedMode) {
-                throw new DecryptionException("Unable to decrypt property. Decryption of Properties failed, make sure encryption/decryption passwords match", e);
+            if (markDecryption) {
+                markNestedDecryption();
             }
-            throw new DecryptionException("Unable to decrypt property: " + originalValue + " resolved to: " + resolvedValue + ". Decryption of Properties failed,  make sure encryption/decryption " +
-                    "passwords match", e);
+            return decrypted;
+        } catch (EncryptionOperationNotPossibleException e) {
+            throw new DecryptionException(failureMessage, e);
         }
     }
 
@@ -223,12 +234,29 @@ public class DefaultPropertyResolver implements EncryptablePropertyResolver {
 
     private String resolveEmbeddedFragments(String originalValue, DefaultPropertyDetector delimiterDetector,
                                             String prefix, String suffix, Character escape, int depth) {
+        Boolean previousObserved = NESTED_DECRYPTION_OBSERVED.get();
+        List<Segment> segments = new ArrayList<>();
+        if (!collectEmbeddedFragments(originalValue, delimiterDetector, prefix, suffix, escape, depth, segments)) {
+            if (previousObserved == null) {
+                NESTED_DECRYPTION_OBSERVED.remove();
+            } else {
+                NESTED_DECRYPTION_OBSERVED.set(previousObserved);
+            }
+            return originalValue;
+        }
+        markNestedDecryption();
+        return renderSegments(segments, escape);
+    }
+
+    private boolean collectEmbeddedFragments(String originalValue, DefaultPropertyDetector delimiterDetector,
+                                             String prefix, String suffix, Character escape, int depth,
+                                             List<Segment> out) {
         if (depth >= MAX_PLACEHOLDER_NESTING_DEPTH) {
             throw new DecryptionException("Unable to decrypt property: placeholder nesting depth exceeded maximum of "
                     + MAX_PLACEHOLDER_NESTING_DEPTH);
         }
+        int startSize = out.size();
         Map<Integer, Integer> placeholderEnds = computePlaceholderEnds(originalValue, escape);
-        StringBuilder result = new StringBuilder(originalValue.length());
         int cursor = 0;
         int len = originalValue.length();
         boolean modified = false;
@@ -247,32 +275,52 @@ public class DefaultPropertyResolver implements EncryptablePropertyResolver {
             if (nextPlaceholder >= 0 && (nextPrefix < 0 || nextPlaceholder < nextPrefix)) {
                 Integer closeBrace = placeholderEnds.get(nextPlaceholder);
                 if (closeBrace == null) {
-                    result.append(originalValue, cursor, nextPlaceholder + 2);
+                    if (nextPlaceholder - 1 >= cursor
+                            && isEscaped(originalValue, nextPlaceholder, escape)
+                            && nextValidPlaceholderEnd(originalValue, nextPlaceholder) >= 0) {
+                        appendSegment(out, originalValue.substring(cursor, nextPlaceholder - 1), SegmentKind.TEMPLATE);
+                        appendSegment(out, originalValue.substring(nextPlaceholder - 1, nextPlaceholder + 2), SegmentKind.TEMPLATE_ESCAPED_PREFIX);
+                    } else {
+                        appendSegment(out, originalValue.substring(cursor, nextPlaceholder + 2), SegmentKind.TEMPLATE);
+                    }
                     cursor = nextPlaceholder + 2;
                     continue;
                 }
+                appendSegment(out, originalValue.substring(cursor, nextPlaceholder), SegmentKind.TEMPLATE);
                 String placeholderToken = originalValue.substring(nextPlaceholder, closeBrace + 1);
                 if (!placeholderToken.contains(prefix)) {
-                    // Leave regular placeholders (e.g. ${stored}, ${redis.host}) for Spring without re-scanning.
-                    result.append(originalValue, cursor, closeBrace + 1);
+                    if (endsWithLiteralEscape(out, escape)) {
+                        if (!resolvePlaceholderForTrailingEscape(placeholderToken, out)) {
+                            out.subList(startSize, out.size()).clear();
+                            return false;
+                        }
+                        modified = true;
+                    } else {
+                        // Leave regular placeholders (e.g. ${stored}, ${redis.host}) for Spring without re-scanning.
+                        appendSegment(out, placeholderToken, SegmentKind.TEMPLATE);
+                    }
                     cursor = closeBrace + 1;
                     continue;
                 }
                 if (Boolean.TRUE.equals(isResolving.get())) {
-                    return originalValue;
+                    out.subList(startSize, out.size()).clear();
+                    return false;
                 }
-                result.append(originalValue, cursor, nextPlaceholder);
-                String resolvedBranch = resolvePlaceholderContainingPrefix(placeholderToken, delimiterDetector, prefix, suffix, escape, depth + 1);
-                if (resolvedBranch != null) {
-                    result.append(resolvedBranch);
+                if (resolvePlaceholderContainingPrefix(placeholderToken, delimiterDetector, prefix, suffix, escape, depth + 1, out)) {
+                    modified = true;
+                } else if (endsWithLiteralEscape(out, escape)) {
+                    if (!resolvePlaceholderForTrailingEscape(placeholderToken, out)) {
+                        out.subList(startSize, out.size()).clear();
+                        return false;
+                    }
                     modified = true;
                 } else {
-                    result.append(placeholderToken);
+                    appendSegment(out, placeholderToken, SegmentKind.TEMPLATE);
                 }
                 cursor = closeBrace + 1;
                 continue;
             }
-            result.append(originalValue, cursor, nextPrefix);
+            appendSegment(out, originalValue.substring(cursor, nextPrefix), SegmentKind.TEMPLATE);
             int contentStart = nextPrefix + prefix.length();
             int suffixIndex = findClosingSuffix(originalValue, contentStart, suffix, placeholderEnds);
             if (suffixIndex < 0) {
@@ -289,7 +337,8 @@ public class DefaultPropertyResolver implements EncryptablePropertyResolver {
             }
             if (unwrapped.contains("${") && Boolean.TRUE.equals(isResolving.get())) {
                 // Read again while one of its own placeholders is being resolved: leave it for the outer call.
-                return originalValue;
+                out.subList(startSize, out.size()).clear();
+                return false;
             }
             String resolvedFragment = resolvePlaceholders(unwrapped);
             if (resolvedFragment.trim().isEmpty()) {
@@ -297,8 +346,7 @@ public class DefaultPropertyResolver implements EncryptablePropertyResolver {
             }
             try {
                 String decrypted = encryptor.decrypt(resolvedFragment);
-                markNestedDecryption();
-                result.append(escapeDecryptedPlaceholders(decrypted));
+                appendSegment(out, decrypted, SegmentKind.LITERAL);
             } catch (EncryptionOperationNotPossibleException e) {
                 throw new DecryptionException("Unable to decrypt embedded property fragment. Decryption of Properties failed, make sure encryption/decryption passwords match", e);
             }
@@ -306,10 +354,48 @@ public class DefaultPropertyResolver implements EncryptablePropertyResolver {
             cursor = suffixIndex + suffix.length();
         }
         if (!modified) {
-            return originalValue;
+            out.subList(startSize, out.size()).clear();
+            return false;
         }
-        result.append(originalValue, cursor, len);
-        return result.toString();
+        appendSegment(out, originalValue.substring(cursor, len), SegmentKind.TEMPLATE);
+        return true;
+    }
+
+    /**
+     * Resolves a {@code ${...}} token immediately preceded by a literal trailing escape character (e.g. {@code \})
+     * from a decrypted fragment, because Spring's {@code PlaceholderParser} cannot represent a literal escape
+     * character directly before an active placeholder.
+     * <p>
+     * Uses an independent active-token stack rather than {@link #isResolving} so chained encrypted properties
+     * referenced after a trailing escape (e.g. {@code a=ENC(p@ss\)${b}}, {@code b=ENC(p@ss\)${host}}) still
+     * decrypt normally while cycles defer cleanly to Spring's circular-placeholder detection.
+     */
+    private boolean resolvePlaceholderForTrailingEscape(String placeholderToken, List<Segment> out) {
+        Deque<String> active = trailingEscapeTokens.get();
+        if (active != null && active.contains(placeholderToken)) {
+            return false;
+        }
+        if (active != null && active.size() >= MAX_PLACEHOLDER_NESTING_DEPTH) {
+            throw new DecryptionException("Unable to decrypt property: placeholder nesting depth exceeded maximum of "
+                    + MAX_PLACEHOLDER_NESTING_DEPTH);
+        }
+        boolean created = false;
+        if (active == null) {
+            active = new ArrayDeque<>();
+            trailingEscapeTokens.set(active);
+            created = true;
+        }
+        active.push(placeholderToken);
+        try {
+            String resolved = environment.resolvePlaceholders(placeholderToken);
+            appendSegment(out, resolved, SegmentKind.LITERAL);
+            return true;
+        } finally {
+            active.pop();
+            if (created) {
+                trailingEscapeTokens.remove();
+            }
+        }
     }
 
     /**
@@ -317,10 +403,11 @@ public class DefaultPropertyResolver implements EncryptablePropertyResolver {
      * {@code ${missing:user=${user},pass=ENC(...)}}), selecting the active branch without decrypting unused defaults
      * and without re-scanning plaintext returned by nested wrapped lookups.
      *
-     * @return the replacement text when decryption was performed, or {@code null} to leave {@code placeholderToken} intact for Spring
+     * @return {@code true} when decryption was performed and appended to {@code out}, or {@code false} to leave {@code placeholderToken} intact
      */
-    private String resolvePlaceholderContainingPrefix(String placeholderToken, DefaultPropertyDetector delimiterDetector,
-                                                      String prefix, String suffix, Character escape, int depth) {
+    private boolean resolvePlaceholderContainingPrefix(String placeholderToken, DefaultPropertyDetector delimiterDetector,
+                                                       String prefix, String suffix, Character escape, int depth,
+                                                       List<Segment> out) {
         if (depth >= MAX_PLACEHOLDER_NESTING_DEPTH) {
             throw new DecryptionException("Unable to decrypt property: placeholder nesting depth exceeded maximum of "
                     + MAX_PLACEHOLDER_NESTING_DEPTH);
@@ -332,37 +419,46 @@ public class DefaultPropertyResolver implements EncryptablePropertyResolver {
             String unescapedKeyToken = "${" + unescapeSeparator(rawKey, escape) + "}";
             PlaceholderResolution primary = resolvePlaceholderTrackingDecryption(keyToken, escape);
             if (primary.resolutionFailed) {
-                return null;
+                return false;
             }
             if (!primary.value.equals(keyToken) && !primary.value.equals(unescapedKeyToken)) {
                 // Primary property is present; do not touch the unused default branch.
                 if (primary.decryptedDuringLookup || primary.excludedDuringLookup || !primary.value.contains(prefix)) {
-                    return null;
+                    return false;
                 }
                 if (isSingleWholeValue(primary.value, prefix, suffix, escape)) {
-                    return decryptWholeValue(keyToken, primary.value, delimiterDetector, true);
+                    String decrypted = decryptUnwrappedValue(delimiterDetector.unwrapEncryptedValue(primary.value.trim()),
+                            "Unable to decrypt property. Decryption of Properties failed, make sure encryption/decryption passwords match", false);
+                    appendSegment(out, decrypted, SegmentKind.LITERAL);
+                    return true;
                 }
-                return resolveEmbeddedFragments(primary.value, delimiterDetector, prefix, suffix, escape, depth);
+                return collectEmbeddedFragments(primary.value, delimiterDetector, prefix, suffix, escape, depth, out);
             }
             // Primary property is absent; process the raw default expression directly so nested ${ref} lookups
             // are preserved for Spring rather than marking the entire default as already decrypted.
             String defaultExpr = placeholderToken.substring(colonIndex + 1, placeholderToken.length() - 1);
             if (isSingleWholeValue(defaultExpr, prefix, suffix, escape)) {
-                return decryptWholeValue(defaultExpr, defaultExpr, delimiterDetector, true);
+                String decrypted = decryptUnwrappedValue(delimiterDetector.unwrapEncryptedValue(defaultExpr.trim()),
+                        "Unable to decrypt property. Decryption of Properties failed, make sure encryption/decryption passwords match", false);
+                appendSegment(out, decrypted, SegmentKind.LITERAL);
+                return true;
             }
-            return resolveEmbeddedFragments(defaultExpr, delimiterDetector, prefix, suffix, escape, depth);
+            return collectEmbeddedFragments(defaultExpr, delimiterDetector, prefix, suffix, escape, depth, out);
         }
         PlaceholderResolution branch = resolvePlaceholderTrackingDecryption(placeholderToken, escape);
         if (branch.decryptedDuringLookup
                 || branch.excludedDuringLookup
                 || !branch.value.contains(prefix)
                 || branch.value.equals(placeholderToken)) {
-            return null;
+            return false;
         }
         if (isSingleWholeValue(branch.value, prefix, suffix, escape)) {
-            return decryptWholeValue(placeholderToken, branch.value, delimiterDetector, true);
+            String decrypted = decryptUnwrappedValue(delimiterDetector.unwrapEncryptedValue(branch.value.trim()),
+                    "Unable to decrypt property. Decryption of Properties failed, make sure encryption/decryption passwords match", false);
+            appendSegment(out, decrypted, SegmentKind.LITERAL);
+            return true;
         }
-        return resolveEmbeddedFragments(branch.value, delimiterDetector, prefix, suffix, escape, depth);
+        return collectEmbeddedFragments(branch.value, delimiterDetector, prefix, suffix, escape, depth, out);
     }
 
     private static int findTopLevelDefaultSeparator(String placeholderToken, Character escape) {
@@ -472,6 +568,94 @@ public class DefaultPropertyResolver implements EncryptablePropertyResolver {
         return -1;
     }
 
+    private static void appendSegment(List<Segment> out, String text, SegmentKind kind) {
+        if (text == null) {
+            return;
+        }
+        if (text.isEmpty() && kind != SegmentKind.LITERAL) {
+            return;
+        }
+        out.add(new Segment(text, kind));
+    }
+
+    private static boolean endsWithLiteralEscape(List<Segment> out, Character escape) {
+        if (escape == null || out.isEmpty()) {
+            return false;
+        }
+        boolean crossedLiteral = false;
+        for (int i = out.size() - 1; i >= 0; i--) {
+            Segment segment = out.get(i);
+            if (segment.text.isEmpty()) {
+                if (segment.kind == SegmentKind.LITERAL) {
+                    crossedLiteral = true;
+                }
+                continue;
+            }
+            return segment.text.charAt(segment.text.length() - 1) == escape
+                    && (segment.kind == SegmentKind.LITERAL || crossedLiteral);
+        }
+        return false;
+    }
+
+    private static String renderSegments(List<Segment> segments, Character escape) {
+        int totalLen = 0;
+        for (Segment segment : segments) {
+            totalLen += segment.text.length();
+        }
+        StringBuilder rawBuilder = new StringBuilder(totalLen);
+        SegmentKind[] kinds = new SegmentKind[totalLen];
+        boolean[] collapsedLiteralBefore = new boolean[totalLen + 1];
+        int offset = 0;
+        for (Segment segment : segments) {
+            String text = segment.text;
+            int segLen = text.length();
+            if (segLen == 0) {
+                if (segment.kind == SegmentKind.LITERAL) {
+                    collapsedLiteralBefore[offset] = true;
+                }
+                continue;
+            }
+            rawBuilder.append(text);
+            Arrays.fill(kinds, offset, offset + segLen, segment.kind);
+            offset += segLen;
+        }
+        String raw = rawBuilder.toString();
+        if (escape == null || !raw.contains("${")) {
+            return raw;
+        }
+        StringBuilder escaped = null;
+        int cursor = 0;
+        int pos = raw.indexOf("${");
+        while (pos >= 0) {
+            int end = nextValidPlaceholderEnd(raw, pos);
+            if (end >= 0 && shouldEscapePlaceholder(kinds, collapsedLiteralBefore, pos, end)) {
+                if (escaped == null) {
+                    escaped = new StringBuilder(totalLen + 8);
+                }
+                escaped.append(raw, cursor, pos);
+                escaped.append(escape.charValue());
+                escaped.append("${");
+                cursor = pos + 2;
+            }
+            pos = raw.indexOf("${", pos + 2);
+        }
+        if (escaped == null) {
+            return raw;
+        }
+        escaped.append(raw, cursor, totalLen);
+        return escaped.toString();
+    }
+
+    private static boolean shouldEscapePlaceholder(SegmentKind[] kinds, boolean[] collapsedLiteralBefore, int start, int end) {
+        if (kinds[start] == SegmentKind.TEMPLATE_ESCAPED_PREFIX) {
+            return false;
+        }
+        return kinds[start] == SegmentKind.LITERAL
+                || kinds[start + 1] == SegmentKind.LITERAL
+                || kinds[end] == SegmentKind.LITERAL
+                || collapsedLiteralBefore[start + 1];
+    }
+
     private static String escapeDecryptedPlaceholders(String decrypted) {
         if (decrypted == null || !decrypted.contains("${")) {
             return decrypted;
@@ -550,6 +734,22 @@ public class DefaultPropertyResolver implements EncryptablePropertyResolver {
             pos++;
         }
         return -1;
+    }
+
+    private enum SegmentKind {
+        TEMPLATE,
+        TEMPLATE_ESCAPED_PREFIX,
+        LITERAL
+    }
+
+    private static final class Segment {
+        private final String text;
+        private final SegmentKind kind;
+
+        private Segment(String text, SegmentKind kind) {
+            this.text = text;
+            this.kind = kind;
+        }
     }
 
     private static final class PlaceholderResolution {

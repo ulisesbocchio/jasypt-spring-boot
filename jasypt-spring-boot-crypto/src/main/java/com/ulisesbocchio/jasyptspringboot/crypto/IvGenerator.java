@@ -2,6 +2,7 @@ package com.ulisesbocchio.jasyptspringboot.crypto;
 
 /**
  * Generates initialization vectors (IVs) for symmetric and password-based ciphers.
+ * @since 6.2.0
  */
 public interface IvGenerator {
 

@@ -1,5 +1,7 @@
 [← Documentation Index](../README.md) · [Configuration Reference](../reference/configuration-properties.md#asymmetric-rsa--hybrid-encryption)
 
+> **Applies to:** `7.0.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/how-to/encrypt-with-asymmetric-rsa.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** RSA 2.1.0 · Hybrid 6.0.0 · Hardened OAEP + Hybrid v2 6.1.4 (default 7.0.0)
+
 # How to Encrypt Properties with Asymmetric RSA & Hybrid Keys
 
 Asymmetric encryption separates write access from read access: developers and CI encrypt secrets using a **public key** (safe to share or commit), while only the target runtime holds the **private key** needed to decrypt.

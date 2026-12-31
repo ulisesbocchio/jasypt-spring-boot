@@ -5,6 +5,7 @@ import java.security.SecureRandom;
 /**
  * {@link IvGenerator} backed by a lazily initialized {@link SecureRandom} instance.
  * Lazy initialization avoids capturing entropy state during GraalVM native-image build time.
+ * @since 6.2.0
  */
 public final class RandomIvGenerator implements IvGenerator {
 

@@ -90,29 +90,36 @@ mvn -B -ntp -f ../jasypt-spring-boot-samples/pom.xml test "-Djasypt.spring.boot.
 - Do not skip tests to report a passing build. Report exact commands, JDK, failures, skipped checks, and any dependency/network blockers.
 - There is no root `build.sh` or Maven wrapper in this checkout. Do not invent formatter/linter commands; inspect project configuration first.
 
-## Pull requests and release notes
-GitHub release notes are generated automatically during `.github/workflows/release.yml` via `gh release create --generate-notes` using `.github/release.yml`. Every PR title and label directly controls the published changelog:
+## Pull requests, multi-version trunks, and release notes
+This repository maintains multiple release trunks (`master` for `7.x`, `support/6.x` for `6.x`, `support/4.x` for `4.x`). See `docs/reference/release-and-versioning.md` for full details.
+
+GitHub release notes combine curated `CHANGELOG.md` entries (extracted via `scripts/extract-release-notes.py`) with `gh release create` / `.github/release.yml` categorized PR lists. Every PR title, label, and `CHANGELOG.md` entry directly controls the published changelog:
 
 - **Title**: Write a clear, concise, user-facing PR title describing the change (avoid vague titles or internal-only jargon — the PR title becomes the release-notes bullet).
+- **Breaking Changes**: Any breaking API, behavior, default, or dependency change MUST:
+  1. Carry the `breaking-change` label,
+  2. Fill out the `## Breaking Changes` section in `.github/pull_request_template.md` with before/after migration steps, and
+  3. Add a bullet under `## [Unreleased]` → `### ⚠️ Breaking Changes` in `CHANGELOG.md`.
 - **Labels**: Always apply the matching release-note label(s) from `.github/release.yml` when opening or updating a PR (GitHub places each PR in the first matching category):
-  - `breaking-change` — Breaking Changes
-  - `security` — Security (security fixes and cryptographic hardening)
-  - `feature` or `enhancement` — New Features & Enhancements
-  - `bug` or `spring cloud refresh` — Bug Fixes
-  - `performance` — Performance (measured improvements)
-  - `doc update` — Documentation
-  - `ci` or `dependencies` — CI & Build
+  - `breaking-change` — ⚠️ Breaking Changes
+  - `security` — 🔒 Security (security fixes and cryptographic hardening)
+  - `feature` or `enhancement` — 🚀 New Features & Enhancements
+  - `bug` or `spring cloud refresh` — 🐛 Bug Fixes
+  - `performance` — ⚡ Performance (measured improvements)
+  - `doc update` — 📚 Documentation
+  - `ci` or `dependencies` — 🧰 CI & Build
   - `ignore-for-release` — Exclude internal/noise PRs from release notes
   - Unlabeled PRs fall into `Other Changes`; do not leave user-facing PRs unlabeled.
-- **Structure**: Follow `.github/pull_request_template.md` with:
-  - `## Summary` — what changed, why, and linked issues (`Fixes #...` / `Refs #...`).
-  - `## Compatibility / Migration` — backwards compatibility, opt-in flags, new properties, or migration notes.
-  - `## Validation` — exact commands, JDK(s), and observed results (never claim unrun checks passed).
-- **Release-notes preview**: Before cutting a release, preview the generated changelog without creating a tag:
+- **`@since` & `Since` Versioning**:
+  - Every new public class, SPI interface, public method, and configuration property (`JasyptEncryptorConfigurationProperties`) MUST include a `@since <version>` Javadoc tag (also exposed to IDE tooltips by `spring-boot-configuration-processor`).
+  - Every new property, CLI flag, Maven goal, Gradle task, or how-to guide MUST include its `Since` version in `docs/reference/` and its guide header.
+- **Structure**: Follow `.github/pull_request_template.md` with `## Summary`, `## Breaking Changes`, `## Compatibility / Migration`, `## Validation`, and `## Documentation & Versioning Checklist`.
+- **Release-notes preview**: Before cutting a release from `master` or `support/<major>.x`, preview both curated and auto-generated notes:
   ```sh
+  python3 scripts/extract-release-notes.py --version <version> --fallback-unreleased
   gh api repos/ulisesbocchio/jasypt-spring-boot/releases/generate-notes \
     -f tag_name="jasypt-spring-boot-parent-<version>" \
-    -f target_commitish=master --jq .body
+    -f target_commitish=<branch> --jq .body
   ```
 
 ## Documentation structure and maintenance

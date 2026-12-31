@@ -25,6 +25,7 @@ import java.util.List;
  *
  * @author Sergio.U.Bocchio
  * @version $Id: $Id
+ * @since 2.1.0
  */
 public class StandardEncryptableEnvironment extends StandardEnvironment implements ConfigurableEnvironment, EncryptableEnvironment {
 

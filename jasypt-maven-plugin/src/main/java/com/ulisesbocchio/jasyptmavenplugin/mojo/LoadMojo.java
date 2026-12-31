@@ -19,6 +19,7 @@ import java.util.Properties;
  *
  * @author Rupert Madden-Abbott
  * @version $Id: $Id
+ * @since 3.0.4
  */
 @SuppressWarnings({"FieldCanBeLocal", "FieldMayBeFinal"})
 @Mojo(name = "load", defaultPhase = LifecyclePhase.NONE, threadSafe = true)

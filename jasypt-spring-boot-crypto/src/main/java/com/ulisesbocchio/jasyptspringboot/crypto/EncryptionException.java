@@ -2,6 +2,7 @@ package com.ulisesbocchio.jasyptspringboot.crypto;
 
 /**
  * Unchecked exception thrown when an encryption or decryption operation fails.
+ * @since 6.2.0
  */
 public class EncryptionException extends RuntimeException {
 

@@ -1,5 +1,7 @@
 [← Documentation Index](../README.md) · [Configuration Reference](../reference/configuration-properties.md#authenticated-aes-256-gcm-encryption)
 
+> **Applies to:** `7.0.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/how-to/encrypt-with-aes-gcm-key.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** 3.0.4
+
 # How to Encrypt Properties with AES-256-GCM (256-Bit Key)
 
 **Recommended for production and CI/CD.** AES-256-GCM provides authenticated encryption (AEAD) with tamper detection and near-instant startup (no PBKDF2 cost) when you inject a 256-bit secret key from a file, secret manager, or environment variable.

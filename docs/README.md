@@ -1,5 +1,7 @@
 # Documentation Index
 
+> **Version:** **`7.0.x` *(current)*** · [Previous Version Docs: `6.2.x`](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/README.md) · [`5.0.x`](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/jasypt-spring-boot-parent-5.0.0) · [`4.0.x` (Boot 3)](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x) · [`3.0.x` (Boot 2)](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/jasypt-spring-boot-parent-3.0.5) · [Samples by Version](https://github.com/ulisesbocchio/jasypt-spring-boot-samples#version-compatibility--branches)
+
 Documentation is organized by **what you are trying to do** (following [Diátaxis](https://diataxis.fr/)):
 
 ---
@@ -34,8 +36,10 @@ Documentation is organized by **what you are trying to do** (following [Diátaxi
 
 ## Reference *(Objective lookup tables)*
 
-- [Configuration Properties Reference](reference/configuration-properties.md) — Every `jasypt.encryptor.*` property, default value, and key-precedence rule.
-- [CLI Flags, Maven Goals & Gradle Tasks](reference/cli-and-plugin-commands.md) — Complete flag, goal, and DSL reference.
+- [Configuration Properties Reference](reference/configuration-properties.md) — Every `jasypt.encryptor.*` property, default value, `Since` version, and key-precedence rule.
+- [CLI Flags, Maven Goals & Gradle Tasks](reference/cli-and-plugin-commands.md) — Complete flag, goal, DSL, and `Since` version reference.
+- [Release, Branching & Multi-Version Policy](reference/release-and-versioning.md) — Maintenance trunks (`master`, `support/*.x`), breaking-change release notes, and `@since` policy.
+- [Changelog (`CHANGELOG.md`)](../CHANGELOG.md) — Full version history with explicit `⚠️ Breaking Changes` sections.
 
 ---
 

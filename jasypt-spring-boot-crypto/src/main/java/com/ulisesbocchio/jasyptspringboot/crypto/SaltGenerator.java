@@ -2,6 +2,7 @@ package com.ulisesbocchio.jasyptspringboot.crypto;
 
 /**
  * Generates salts for password-based key derivation.
+ * @since 6.2.0
  */
 public interface SaltGenerator {
 

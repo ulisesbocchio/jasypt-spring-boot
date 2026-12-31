@@ -1,5 +1,7 @@
 [← Documentation Index](../README.md) · [Configuration Reference](../reference/configuration-properties.md#lifecycle-wrapping--spring-cloud)
 
+> **Applies to:** `7.0.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/how-to/spring-cloud-and-kubernetes-refresh.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** Bootstrap 2.0.0 · Refresh events 3.0.0 · K8s reload 6.0.0
+
 # How to Refresh Encrypted Properties at Runtime (Spring Cloud & Kubernetes)
 
 Rotate encrypted secrets in Spring Cloud Config, external YAML files, or Kubernetes ConfigMaps/Secrets without restarting your application.

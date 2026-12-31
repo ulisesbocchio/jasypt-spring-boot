@@ -2,6 +2,7 @@ package com.ulisesbocchio.jasyptspringboot.crypto;
 
 /**
  * Library-owned SPI for encrypting and decrypting byte arrays without requiring {@code org.jasypt} types.
+ * @since 6.2.0
  */
 public interface ByteEncryptor {
 

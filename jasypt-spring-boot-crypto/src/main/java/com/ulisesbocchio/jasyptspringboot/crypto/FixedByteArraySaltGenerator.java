@@ -7,6 +7,7 @@ import java.util.Objects;
 
 /**
  * {@link SaltGenerator} backed by a fixed byte array that is not embedded in ciphertext output.
+ * @since 6.2.0
  */
 public final class FixedByteArraySaltGenerator implements SaltGenerator {
 

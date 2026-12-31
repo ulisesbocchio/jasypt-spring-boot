@@ -49,6 +49,7 @@ import java.lang.annotation.Target;
  * @see EncryptablePropertySourceWrapper
  * @see org.springframework.context.annotation.PropertySource
  * @version $Id: $Id
+ * @since 1.0.0
  */
 @Target({ElementType.TYPE})
 @Retention(RetentionPolicy.RUNTIME)

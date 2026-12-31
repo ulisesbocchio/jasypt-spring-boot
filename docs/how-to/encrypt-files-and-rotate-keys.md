@@ -1,5 +1,7 @@
 [← Documentation Index](../README.md) · [CLI & Plugin Reference](../reference/cli-and-plugin-commands.md)
 
+> **Applies to:** `7.0.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/how-to/encrypt-files-and-rotate-keys.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** Maven encrypt 2.1.0 · reencrypt/load 3.0.4 · CLI/Gradle 6.1.3
+
 # How to Encrypt Files, Rotate Keys & Load Properties
 
 Practical recipes for batch file encryption, zero-plaintext-on-disk key rotation (`reencrypt`), handling secrets that contain `)`, and loading decrypted properties into other Maven plugins (`jasypt:load`).

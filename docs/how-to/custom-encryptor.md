@@ -1,5 +1,7 @@
 [← Documentation Index](../README.md) · [Configuration Reference](../reference/configuration-properties.md#custom-beans-detection--filtering)
 
+> **Applies to:** `7.0.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/how-to/custom-encryptor.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** Custom bean 1.12 · Native crypto SPI 6.2.0 · jasypt-compat bridge 7.0.0
+
 # How to Register a Custom `StringEncryptor`
 
 Define a Spring bean named `jasyptStringEncryptor` (or point `jasypt.encryptor.bean` at your custom bean name) and `jasypt-spring-boot` will delegate all property decryption to your encryptor.

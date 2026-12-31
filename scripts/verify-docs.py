@@ -227,8 +227,49 @@ def check_cli_flags_in_docs() -> list[str]:
     return errors
 
 
+def check_changelog_and_since_metadata() -> list[str]:
+    errors: list[str] = []
+    changelog = ROOT / "CHANGELOG.md"
+    extractor = ROOT / "scripts" / "extract-release-notes.py"
+    if not changelog.is_file():
+        errors.append("Missing root CHANGELOG.md")
+    elif extractor.is_file():
+        import subprocess
+        res = subprocess.run([sys.executable, str(extractor), "--check", "--changelog", str(changelog)],
+                             capture_output=True, text=True)
+        if res.returncode != 0:
+            errors.append(res.stderr.strip() or "CHANGELOG.md validation failed")
+        else:
+            print(res.stdout.strip())
+
+    # Verify Since column exists in reference tables
+    for ref_rel in (
+        "docs/reference/configuration-properties.md",
+        "docs/reference/cli-and-plugin-commands.md",
+    ):
+        ref_path = ROOT / ref_rel
+        if ref_path.is_file():
+            text = ref_path.read_text(encoding="utf-8")
+            if "| Since |" not in text:
+                errors.append(f"{ref_rel}: missing 'Since' column in reference tables")
+
+    # Verify @since Javadoc tags on public types in crypto & compat SPI modules
+    checked_java = 0
+    for pkg_dir in (
+        ROOT / "jasypt-spring-boot-crypto/src/main/java/com/ulisesbocchio/jasyptspringboot/crypto",
+        ROOT / "jasypt-spring-boot-jasypt-compat/src/main/java/com/ulisesbocchio/jasyptspringboot/compat",
+    ):
+        if pkg_dir.is_dir():
+            for jf in sorted(pkg_dir.glob("*.java")):
+                checked_java += 1
+                if "@since " not in jf.read_text(encoding="utf-8"):
+                    errors.append(f"{jf.relative_to(ROOT)}: missing @since Javadoc tag")
+    print(f"Checked CHANGELOG.md, reference 'Since' columns, and {checked_java} SPI Java files for @since tags.")
+    return errors
+
+
 def main() -> int:
-    errors = check_markdown_links() + check_cli_flags_in_docs()
+    errors = check_markdown_links() + check_cli_flags_in_docs() + check_changelog_and_since_metadata()
     if errors:
         print("Documentation verification FAILED:", file=sys.stderr)
         for err in errors:

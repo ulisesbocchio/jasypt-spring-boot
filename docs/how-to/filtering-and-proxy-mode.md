@@ -1,5 +1,7 @@
 [← Documentation Index](../README.md) · [Configuration Reference](../reference/configuration-properties.md#lifecycle-wrapping--spring-cloud)
 
+> **Applies to:** `7.0.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/how-to/filtering-and-proxy-mode.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** Proxy mode 1.15 · Filter 2.1.0 · skip-property-sources 3.0.0 · early 6.1.0
+
 # How to Filter Properties, Skip Sources, Use Proxy Mode & Early Wrapping
 
 Control which properties and `PropertySource`s are inspected, preserve concrete `PropertySource` classes, or wrap sources earlier during startup.

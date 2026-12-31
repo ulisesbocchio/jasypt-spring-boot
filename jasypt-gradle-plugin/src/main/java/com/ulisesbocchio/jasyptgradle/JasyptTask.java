@@ -21,6 +21,7 @@ import java.util.List;
 
 /**
  * Executes one of the standalone CLI operations from a Gradle task.
+ * @since 6.1.3
  */
 public abstract class JasyptTask extends DefaultTask {
 

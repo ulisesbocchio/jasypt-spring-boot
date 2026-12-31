@@ -15,6 +15,7 @@ import java.security.interfaces.RSAKey;
  *
  * @author Ulises Bocchio
  * @version $Id: $Id
+ * @since 2.1.0
  */
 public class SimpleAsymmetricByteEncryptor implements ByteEncryptor {
 

@@ -10,7 +10,9 @@
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.0%2B-6DB33F?style=flat-square&logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 
-[60-Second Quick Start](#quick-start) · [Choose an Encryption Mode](#choose-an-encryption-mode) · [How-To Guides](#how-to-guides) · [CLI & Plugins](docs/how-to/install-cli.md) · [Reference](docs/reference/configuration-properties.md) · [Samples](https://github.com/ulisesbocchio/jasypt-spring-boot-samples)
+[60-Second Quick Start](#quick-start) · [Choose an Encryption Mode](#choose-an-encryption-mode) · [How-To Guides](#how-to-guides) · [CLI & Plugins](docs/how-to/install-cli.md) · [Reference](docs/reference/configuration-properties.md) · [Changelog](CHANGELOG.md) · [Samples](https://github.com/ulisesbocchio/jasypt-spring-boot-samples)
+
+**Docs & Samples by Version:** **`7.0.x` *(current)*** · [`6.2.x` Docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x) ([Samples](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/support/6.x)) · [`5.0.x` Docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/jasypt-spring-boot-parent-5.0.0) ([Samples](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/v5.0.0)) · [`4.0.x` (Boot 3) Docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x) ([Samples](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/support/4.x)) · [`3.0.x` (Boot 2) Docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/jasypt-spring-boot-parent-3.0.5)
 
 </div>
 
@@ -171,8 +173,8 @@ For architectural internals and security tradeoffs, see [Architecture & Security
 
 ## Reference, Migration & Architecture
 
-- **Lookup Reference:** [All `jasypt.encryptor.*` Properties](docs/reference/configuration-properties.md) · [CLI Flags, Maven Goals & Gradle Tasks](docs/reference/cli-and-plugin-commands.md)
-- **Upgrading & Migration:** [Upgrading to `7.0.0` (From `6.x`)](docs/migration/upgrading-to-7.0.md) · [Preparing for `7.0.0` (Starting in `6.2+`)](docs/migration/preparing-for-7.0.md) · [Upgrading from `5.x` or `4.x` to `6.x`](docs/migration/upgrading-to-6.x.md)
+- **Lookup Reference:** [All `jasypt.encryptor.*` Properties](docs/reference/configuration-properties.md) · [CLI Flags, Maven Goals & Gradle Tasks](docs/reference/cli-and-plugin-commands.md) · [Release & Multi-Version Policy](docs/reference/release-and-versioning.md)
+- **Changelog & Upgrading:** [Changelog (with Breaking Changes)](CHANGELOG.md) · [Upgrading to `7.0.0` (From `6.x`)](docs/migration/upgrading-to-7.0.md) · [Preparing for `7.0.0` (Starting in `6.2+`)](docs/migration/preparing-for-7.0.md) · [Upgrading from `5.x` or `4.x` to `6.x`](docs/migration/upgrading-to-6.x.md)
 - **Module READMEs:** [`jasypt-cli`](jasypt-cli/README.md) · [`jasypt-maven-plugin`](jasypt-maven-plugin/README.md) · [`jasypt-gradle-plugin`](jasypt-gradle-plugin/README.md) · [`jasypt-spring-boot-crypto`](jasypt-spring-boot-crypto/README.md) · [`jasypt-spring-boot-jasypt-compat`](jasypt-spring-boot-jasypt-compat/README.md)
 
 ---
@@ -185,12 +187,13 @@ Explore **28 runnable Spring Boot sample applications** (also executed as our CI
 
 ## Compatibility & Versions
 
-| `jasypt-spring-boot` | Spring Boot | Java | Notes |
-|---|---|---|---|
-| **`7.0.x`** *(current)* | `4.0+` (built against `4.2.1`) | `17`, `21`, `25` | Zero `org.jasypt:jasypt` runtime dependency, authenticated `AES-256-GCM` & hardened RSA hybrid defaults, optional `jasypt-spring-boot-jasypt-compat` bridge |
-| `6.2.x` | `4.0+` | `17`, `21`, `25` | Bridge release with `jasypt-spring-boot-crypto`, opt-in password `AES-256-GCM`, hardened RSA hybrid, enhanced `jasypt` CLI + Homebrew |
-| `5.0.x` | `4.0+` | `17`, `21`, `25` | Initial Spring Boot 4 release (upgrade to `6.x` or `7.x` for CVE-2026-9370 defaults) |
-| `4.0.x` | `3.5.x` | `17+` | Maintenance line for Spring Boot 3 |
+| Version Line | Spring Boot | Java | Release Trunk | Docs | Samples | Highlights |
+|---|---|---|---|---|---|---|
+| **`7.0.x`** *(current)* | `4.0+` (built against `4.2.1`) | `17`, `21`, `25` | [`master`](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/master) | [Docs (`7.x`)](docs/README.md) | [Samples (`7.x`)](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/master) | Zero `org.jasypt:jasypt` runtime dependency, authenticated `AES-256-GCM` & hardened RSA hybrid defaults, optional `jasypt-spring-boot-jasypt-compat` bridge |
+| **`6.2.x`** *(maintenance)* | `4.0+` | `17`, `21`, `25` | [`support/6.x`](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x) | [Docs (`6.2.x`)](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/README.md) | [Samples (`6.2.x`)](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/support/6.x) | Bridge release with `jasypt-spring-boot-crypto`, opt-in password `AES-256-GCM`, hardened RSA hybrid, standalone `jasypt` CLI + Homebrew |
+| `5.0.x` *(superseded)* | `4.0+` | `17`, `21`, `25` | Tag `5.0.0` | [Docs (`5.0.0`)](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/jasypt-spring-boot-parent-5.0.0) | [Samples (`5.0.0`)](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/v5.0.0) | Initial Spring Boot 4 release (upgrade to `6.2.x` or `7.0.x` for CVE-2026-9370 defaults) |
+| **`4.0.x`** *(Boot 3 maintenance)* | `3.5.x` | `17+` | [`support/4.x`](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x) | [Docs (`4.0.x`)](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x) | [Samples (`4.0.x`)](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/support/4.x) | Maintenance line for Spring Boot 3 |
+| `3.0.x` *(EOL)* | `2.x` | `8+` | Tag `3.0.5` | [Docs (`3.0.5`)](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/jasypt-spring-boot-parent-3.0.5) | — | Final Spring Boot 2 release |
 
 ---
 

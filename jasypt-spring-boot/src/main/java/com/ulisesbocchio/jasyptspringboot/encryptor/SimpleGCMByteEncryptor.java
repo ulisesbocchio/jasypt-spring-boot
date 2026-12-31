@@ -50,6 +50,7 @@ import java.util.function.Supplier;
  *
  * @author Sergio.U.Bocchio
  * @version $Id: $Id
+ * @since 3.0.4
  */
 @Slf4j
 public class SimpleGCMByteEncryptor implements ByteEncryptor {

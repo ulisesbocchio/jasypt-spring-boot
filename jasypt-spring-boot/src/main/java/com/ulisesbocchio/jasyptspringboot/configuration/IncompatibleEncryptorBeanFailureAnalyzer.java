@@ -8,6 +8,7 @@ import org.springframework.boot.diagnostics.FailureAnalysis;
  * Spring Boot {@link org.springframework.boot.diagnostics.FailureAnalyzer} producing an actionable
  * migration diagnostic when a legacy {@code org.jasypt.encryption.StringEncryptor} bean is detected
  * in jasypt-spring-boot 7.0 without {@code jasypt-spring-boot-jasypt-compat}.
+ * @since 7.0.0
  */
 public class IncompatibleEncryptorBeanFailureAnalyzer extends AbstractFailureAnalyzer<IncompatibleEncryptorBeanException> {
 

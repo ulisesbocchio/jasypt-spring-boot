@@ -9,6 +9,7 @@ import java.util.Optional;
  * Optional SPI implemented by compatibility modules (such as {@code jasypt-spring-boot-jasypt-compat})
  * to adapt legacy custom encryptor beans into {@link StringEncryptor} without requiring {@code org.jasypt}
  * on the core classpath.
+ * @since 7.0.0
  */
 @FunctionalInterface
 public interface LegacyStringEncryptorBridge {

@@ -38,11 +38,13 @@ jobs:
       contents: write
     runs-on: ubuntu-latest
     steps:
-      - name: Require the master branch
-        if: github.ref != 'refs/heads/master'
+      - name: Require a supported release trunk (master or support/*.x)
         run: |
-          echo "::error::Releases run from master only, not from $GITHUB_REF."
-          exit 1
+          if [[ ! "$GITHUB_REF" =~ ^refs/heads/(master|support/[0-9]+\.x)$ ]]; then
+            echo "::error::Releases run from master or support/<major>.x trunks only, not from $GITHUB_REF."
+            exit 1
+          fi
+          echo "Releasing from trunk: ${GITHUB_REF_NAME}"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -123,10 +125,21 @@ jobs:
             *) fail "Could not read tags over SSH with SSH_KEY (git ls-remote exit code $tag_status)." ;;
           esac
 
-          # A dry-run push opens the same connection a real one does, so it fails for a read-only key and when master
-          # has moved since this run was checked out.
-          git push --dry-run "$SCM_URL" HEAD:refs/heads/master \
-            || fail "SSH_KEY cannot push to master, or master has moved since this run started."
+          # A dry-run push opens the same connection a real one does, so it fails for a read-only key and when the
+          # release trunk has moved since this run was checked out.
+          BRANCH_NAME="${GITHUB_REF_NAME}"
+          git push --dry-run "$SCM_URL" "HEAD:refs/heads/${BRANCH_NAME}" \
+            || fail "SSH_KEY cannot push to ${BRANCH_NAME}, or ${BRANCH_NAME} has moved since this run started."
+          echo "branch=${BRANCH_NAME}" >> "$GITHUB_OUTPUT"
+
+          # Determine whether this version is the highest stable SemVer tag (controls GitHub Release --latest)
+          # and compute the previous tag on the same major line for accurate multi-trunk auto-notes.
+          ALL_TAGS=$(git ls-remote --refs --tags "$SCM_URL" "refs/tags/jasypt-spring-boot-parent-*" | awk '{print $2}' | sed 's|refs/tags/jasypt-spring-boot-parent-||')
+          IS_LATEST=$(python3 -c 'import re, sys; target = sys.argv[1]; existing = [v.strip() for v in sys.argv[2].splitlines() if v.strip()]; key = lambda v: ([int(x) for x in re.split(r"[.]", v.partition("-")[0]) if x.isdigit()], 1 if "-" not in v else 0, v.partition("-")[2].lower()); print("false" if "-" in target else ("true" if max([target] + [v for v in existing if "-" not in v], key=key) == target else "false"))' "$version" "$ALL_TAGS")
+          PREV_TAG=$(python3 -c 'import re, sys; target = sys.argv[1]; major = target.split(".")[0]; existing = [v.strip() for v in sys.argv[2].splitlines() if v.strip() and v.strip() != target and v.strip().split(".")[0] == major]; key = lambda v: ([int(x) for x in re.split(r"[.]", v.partition("-")[0]) if x.isdigit()], 1 if "-" not in v else 0, v.partition("-")[2].lower()); lower = [v for v in existing if key(v) < key(target)]; print("jasypt-spring-boot-parent-" + max(lower, key=key) if lower else "")' "$version" "$ALL_TAGS")
+          echo "is_latest=${IS_LATEST}" >> "$GITHUB_OUTPUT"
+          echo "previous_tag=${PREV_TAG}" >> "$GITHUB_OUTPUT"
+          echo "Trunk ${BRANCH_NAME}, version ${version}, GitHub Release latest=${IS_LATEST}, previous_tag=${PREV_TAG:-auto}"
 
           if [ "$SYNC_DISTRIBUTION_ONLY" != "true" ]; then
             status=$(printf 'header = "Authorization: Bearer %s"\n' "$(printf '%s:%s' "$MAVEN_USERNAME" "$MAVEN_PASSWORD" | base64 -w0)" \
@@ -181,6 +194,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.release.outputs.version }}
           TAG: ${{ steps.release.outputs.tag }}
+          IS_LATEST: ${{ steps.release.outputs.is_latest }}
+          PREVIOUS_TAG: ${{ steps.release.outputs.previous_tag }}
         run: |
           set -euo pipefail
           JAR_NAME="jasypt-cli-${VERSION}-exec.jar"
@@ -248,11 +263,38 @@ jobs:
           echo "jar_sha=${JAR_SHA}" >> "$GITHUB_OUTPUT"
           echo "jar_name=${JAR_NAME}" >> "$GITHUB_OUTPUT"
 
+          # Compose release notes: curated CHANGELOG.md section (with explicit Breaking Changes) + GitHub PR list
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+          : > "$NOTES_FILE"
+          if [ -f "${CHECKOUT_DIR}/scripts/extract-release-notes.py" ] && [ -f "${CHECKOUT_DIR}/CHANGELOG.md" ]; then
+            python3 "${CHECKOUT_DIR}/scripts/extract-release-notes.py" \
+              --changelog "${CHECKOUT_DIR}/CHANGELOG.md" \
+              --version "$VERSION" \
+              --fallback-unreleased > "$NOTES_FILE" || true
+          fi
+          GEN_ARGS=(-f "tag_name=$TAG" -f "target_commitish=${GITHUB_REF_NAME}")
+          if [ -n "${PREVIOUS_TAG:-}" ]; then
+            GEN_ARGS+=(-f "previous_tag_name=$PREVIOUS_TAG")
+          fi
+          AUTO_NOTES="$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" "${GEN_ARGS[@]}" --jq .body 2>/dev/null || true)"
+          if [ -s "$NOTES_FILE" ] && [ -n "$AUTO_NOTES" ]; then
+            printf '\n\n---\n\n%s\n' "$AUTO_NOTES" >> "$NOTES_FILE"
+          elif [ -n "$AUTO_NOTES" ]; then
+            printf '%s\n' "$AUTO_NOTES" > "$NOTES_FILE"
+          fi
+
+          LATEST_FLAG="--latest=false"
+          if [ "${IS_LATEST:-false}" = "true" ]; then
+            LATEST_FLAG="--latest=true"
+          fi
+
           if gh release view "$TAG" > /dev/null 2>&1; then
             echo "GitHub Release for $TAG already exists; uploading/updating assets."
             gh release upload "$TAG" "$ASSETS_DIR"/* --clobber
+          elif [ -s "$NOTES_FILE" ]; then
+            gh release create "$TAG" "$ASSETS_DIR"/* --verify-tag --title "v$VERSION" "$LATEST_FLAG" --notes-file "$NOTES_FILE"
           else
-            gh release create "$TAG" "$ASSETS_DIR"/* --verify-tag --title "v$VERSION" --generate-notes
+            gh release create "$TAG" "$ASSETS_DIR"/* --verify-tag --title "v$VERSION" "$LATEST_FLAG" --generate-notes
           fi
       - name: Update Homebrew tap
         if: ${{ !inputs.dry_run }}

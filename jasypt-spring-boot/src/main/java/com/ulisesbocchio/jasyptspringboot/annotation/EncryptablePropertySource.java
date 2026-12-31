@@ -11,6 +11,7 @@ import java.lang.annotation.*;
  * @author Ulises Bocchio
  * @see org.springframework.context.annotation.PropertySource
  * @version $Id: $Id
+ * @since 1.0.0
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)

@@ -1,5 +1,7 @@
 [← Documentation Index](../README.md) · [Configuration Reference](../reference/configuration-properties.md#custom-beans-detection--filtering)
 
+> **Applies to:** `7.0.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/how-to/custom-delimiters-and-resolvers.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** Delimiters 1.16 · Detector/Resolver 2.0.0 · decrypt-embedded 6.1.4
+
 # How to Customize Delimiters, Embedded YAML Fragments, Detector & Resolver
 
 Change how `jasypt-spring-boot` detects `ENC(...)` values, decrypt secrets embedded inside multi-line YAML/connection strings, or take full control over resolution.

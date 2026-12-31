@@ -6,6 +6,7 @@ package com.ulisesbocchio.jasyptspringboot.crypto;
  * Implementations registered as Spring beans (for example under the default name {@code jasyptStringEncryptor})
  * are accepted alongside legacy {@code org.jasypt.encryption.StringEncryptor} beans starting in 6.2 and become
  * the primary SPI in 7.0.
+ * @since 6.2.0
  */
 public interface StringEncryptor {
 

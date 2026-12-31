@@ -14,6 +14,7 @@ import java.util.Optional;
 /**
  * Spring Boot auto-configuration that bridges legacy {@link org.jasypt.encryption.StringEncryptor}
  * custom beans to {@link com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor} in 7.x.
+ * @since 7.0.0
  */
 @AutoConfiguration
 @ConditionalOnClass(org.jasypt.encryption.StringEncryptor.class)

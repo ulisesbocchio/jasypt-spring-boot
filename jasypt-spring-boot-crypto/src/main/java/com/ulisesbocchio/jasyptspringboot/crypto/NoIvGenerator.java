@@ -2,6 +2,7 @@ package com.ulisesbocchio.jasyptspringboot.crypto;
 
 /**
  * {@link IvGenerator} that produces no IV bytes, for legacy PBES1 algorithms such as {@code PBEWithMD5AndDES}.
+ * @since 6.2.0
  */
 public final class NoIvGenerator implements IvGenerator {
 

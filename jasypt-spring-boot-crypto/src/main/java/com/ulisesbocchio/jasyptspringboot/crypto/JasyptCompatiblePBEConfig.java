@@ -5,6 +5,7 @@ import java.util.Arrays;
 
 /**
  * Configuration for {@link JasyptCompatiblePBEByteEncryptor} and {@link JasyptCompatiblePBEStringEncryptor}.
+ * @since 6.2.0
  */
 public class JasyptCompatiblePBEConfig {
 

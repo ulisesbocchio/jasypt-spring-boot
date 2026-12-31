@@ -1,5 +1,7 @@
 [← Documentation Index](../README.md)
 
+> **Applies to:** `7.0.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/tutorials/first-encrypted-app.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** 3.0.4 (AES-256-GCM) · CLI Homebrew since 6.2.1
+
 # Tutorial: Your First Encrypted Spring Boot App
 
 In 5 minutes, you will generate a 256-bit AES-GCM key, encrypt a database password, configure a Spring Boot 4 app to decrypt it transparently, and verify everything with a test.

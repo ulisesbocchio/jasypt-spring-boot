@@ -8,6 +8,7 @@ package com.ulisesbocchio.jasyptspringboot.encryptor;
  *
  * @author Ulises Bocchio
  * @version $Id: $Id
+ * @since 3.0.4
  */
 public class SimpleGCMStringEncryptor extends ByteEncryptorStringEncryptorDelegate {
 

@@ -7,6 +7,7 @@ import org.springframework.core.env.PropertySource;
  *
  * @author Ulises Bocchio
  * @version $Id: $Id
+ * @since 1.10
  */
 public interface EncryptablePropertyResolver {
 

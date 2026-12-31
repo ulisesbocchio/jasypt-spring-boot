@@ -11,6 +11,7 @@ import java.util.Objects;
 /**
  * Bidirectional adapters between {@code com.ulisesbocchio.jasyptspringboot.crypto} and legacy
  * {@code org.jasypt} interfaces, with exception translation in both directions.
+ * @since 7.0.0
  */
 public final class JasyptCompatAdapters {
 

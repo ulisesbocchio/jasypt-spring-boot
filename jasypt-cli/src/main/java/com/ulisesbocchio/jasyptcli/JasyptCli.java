@@ -33,6 +33,7 @@ import java.util.Properties;
 
 /**
  * Standalone command-line entry point for the file and value operations provided by the Maven plugin.
+ * @since 6.1.0
  */
 public final class JasyptCli {
     private static final String DEFAULT_ENCRYPT_PREFIX = "ENC(";

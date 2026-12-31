@@ -6,6 +6,7 @@ import org.gradle.api.tasks.TaskProvider;
 
 /**
  * Adds Gradle tasks equivalent to the standalone Jasypt CLI and Maven plugin operations.
+ * @since 6.1.1
  */
 public final class JasyptGradlePlugin implements Plugin<Project> {
     @Override

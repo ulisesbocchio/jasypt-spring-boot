@@ -1,5 +1,7 @@
 [← Documentation Index](../README.md) · [Configuration Reference](../reference/configuration-properties.md#authenticated-aes-256-gcm-encryption)
 
+> **Applies to:** `7.0.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/how-to/encrypt-with-aes-gcm-password.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** gcm-secret-key-password 3.0.4 · password + AES-256-GCM 6.2.0 (default 7.0.0)
+
 # How to Encrypt Properties with AES-256-GCM (Password)
 
 Use authenticated AES-256-GCM derived from a passphrase via PBKDF2 (`600,000` iterations, random 16-byte salt per encryptor, embedded in the `JSB\x02` ciphertext header so only the password is required to decrypt).

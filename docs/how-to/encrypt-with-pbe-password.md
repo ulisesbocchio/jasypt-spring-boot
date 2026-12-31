@@ -1,5 +1,7 @@
 [← Documentation Index](../README.md) · [Configuration Reference](../reference/configuration-properties.md#core--password-based-encryption)
 
+> **Applies to:** `7.0.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/how-to/encrypt-with-pbe-password.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** 1.0.0 (zero-org.jasypt clean-room codec since 6.2.0; opt-in since 7.0.0)
+
 # How to Encrypt Properties with Password-Based Encryption (PBE)
 
 Classic Jasypt-wire-compatible password-based encryption (`PBEWITHHMACSHA512ANDAES_256`, `210,000` PBKDF2 iterations, random salt & IV) is powered by the clean-room MIT codec in `jasypt-spring-boot-crypto` (zero `org.jasypt:jasypt` dependency) and is **explicitly opt-in** in `7.0+` via `jasypt.encryptor.algorithm: PBEWITHHMACSHA512ANDAES_256`.

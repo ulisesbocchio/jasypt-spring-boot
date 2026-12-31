@@ -23,6 +23,7 @@ import java.util.Optional;
  *
  * @author Sergio.U.Bocchio
  * @version $Id: $Id
+ * @since 3.0.4
  */
 @Data
 @NoArgsConstructor

@@ -8,6 +8,7 @@ package com.ulisesbocchio.jasyptspringboot;
  *
  * @author Ulises Bocchio
  * @version $Id: $Id
+ * @since 1.10
  */
 public interface EncryptablePropertyDetector {
 

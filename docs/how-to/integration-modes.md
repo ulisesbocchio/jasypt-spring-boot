@@ -1,5 +1,7 @@
 [← Documentation Index](../README.md) · [Configuration Reference](../reference/configuration-properties.md)
 
+> **Applies to:** `7.0.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/how-to/integration-modes.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** Starter / @EnableEncryptableProperties 1.0.0 · StandardEncryptableEnvironment 1.15
+
 # How to Choose a Spring Boot Integration Mode
 
 `jasypt-spring-boot` supports four activation modes depending on how much control you want over Spring's `Environment` lifecycle.

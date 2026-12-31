@@ -1,5 +1,7 @@
 [← Documentation Index](../README.md) · [CLI Command Reference](../reference/cli-and-plugin-commands.md)
 
+> **Applies to:** `7.0.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/how-to/install-cli.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** CLI 6.1.0 · Homebrew / install.sh / Maven Central 6.2.1
+
 # How to Install the `jasypt` CLI
 
 The `jasypt` CLI uses the exact same encryption engine and Spring Boot configuration binding as the runtime library. It requires **Java 17+** (no GraalVM native binary needed) and is distributed through Homebrew, GitHub Releases (with SHA-256 checksums), Maven Central, and JBang.

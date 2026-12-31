@@ -227,8 +227,77 @@ def check_cli_flags_in_docs() -> list[str]:
     return errors
 
 
+def check_changelog_and_since_metadata() -> list[str]:
+    errors: list[str] = []
+    changelog = ROOT / "CHANGELOG.md"
+    extractor = ROOT / "scripts" / "extract-release-notes.py"
+    if not changelog.is_file():
+        errors.append("Missing root CHANGELOG.md")
+    elif extractor.is_file():
+        import subprocess
+        res = subprocess.run([sys.executable, str(extractor), "--check", "--changelog", str(changelog)],
+                             capture_output=True, text=True)
+        if res.returncode != 0:
+            errors.append(res.stderr.strip() or "CHANGELOG.md validation failed")
+        else:
+            print(res.stdout.strip())
+
+    # Verify Since column exists in EVERY Markdown table in reference files (respecting CommonMark fences)
+    sep_row_re = re.compile(r"^\s*\|?(?:\s*:?-+:?\s*\|)+\s*:?-+:?\s*\|?\s*$")
+    open_fence_re = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$")
+    for ref_rel in (
+        "docs/reference/configuration-properties.md",
+        "docs/reference/cli-and-plugin-commands.md",
+    ):
+        ref_path = ROOT / ref_rel
+        if ref_path.is_file():
+            lines = ref_path.read_text(encoding="utf-8").splitlines()
+            table_count = 0
+            fence_char: str | None = None
+            fence_len = 0
+            for idx in range(len(lines)):
+                line = lines[idx]
+                if fence_char is not None:
+                    close_re = re.compile(rf"^[ ]{{0,3}}{re.escape(fence_char)}{{{fence_len},}}[ \t]*$")
+                    if close_re.match(line):
+                        fence_char = None
+                        fence_len = 0
+                    continue
+                m_open = open_fence_re.match(line)
+                if m_open:
+                    marker, info = m_open.group(1), m_open.group(2)
+                    # CommonMark: backtick fence info strings cannot contain backticks
+                    if marker[0] == "~" or "`" not in info:
+                        fence_char = marker[0]
+                        fence_len = len(marker)
+                        continue
+                if idx + 1 < len(lines) and "|" in line and sep_row_re.match(lines[idx + 1]):
+                    table_count += 1
+                    headers = [cell.strip() for cell in line.strip().strip("|").split("|")]
+                    if "Since" not in headers:
+                        errors.append(
+                            f"{ref_rel}:{idx + 1}: reference table header missing 'Since' column: {line.strip()}"
+                        )
+            if table_count == 0:
+                errors.append(f"{ref_rel}: expected at least one reference table with a 'Since' column")
+
+    # Verify @since Javadoc tags on public types in crypto & compat SPI modules
+    checked_java = 0
+    for pkg_dir in (
+        ROOT / "jasypt-spring-boot-crypto/src/main/java/com/ulisesbocchio/jasyptspringboot/crypto",
+        ROOT / "jasypt-spring-boot-jasypt-compat/src/main/java/com/ulisesbocchio/jasyptspringboot/compat",
+    ):
+        if pkg_dir.is_dir():
+            for jf in sorted(pkg_dir.glob("*.java")):
+                checked_java += 1
+                if "@since " not in jf.read_text(encoding="utf-8"):
+                    errors.append(f"{jf.relative_to(ROOT)}: missing @since Javadoc tag")
+    print(f"Checked CHANGELOG.md, reference 'Since' columns, and {checked_java} SPI Java files for @since tags.")
+    return errors
+
+
 def main() -> int:
-    errors = check_markdown_links() + check_cli_flags_in_docs()
+    errors = check_markdown_links() + check_cli_flags_in_docs() + check_changelog_and_since_metadata()
     if errors:
         print("Documentation verification FAILED:", file=sys.stderr)
         for err in errors:

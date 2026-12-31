@@ -19,6 +19,7 @@ import java.lang.annotation.Target;
  * @author Ulises Bocchio
  * @see EncryptablePropertySource
  * @version $Id: $Id
+ * @since 1.0.0
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)

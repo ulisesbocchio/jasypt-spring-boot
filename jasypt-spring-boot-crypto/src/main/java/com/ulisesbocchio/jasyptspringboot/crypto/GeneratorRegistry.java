@@ -15,6 +15,7 @@ import java.util.function.Supplier;
  * <p>
  * Dynamic class loading uses {@link Class#forName(String, boolean, ClassLoader)} with {@code initialize=false}
  * before verifying type assignability so misconfigured non-matching classes never execute static initializers.
+ * @since 6.2.0
  */
 public final class GeneratorRegistry {
 

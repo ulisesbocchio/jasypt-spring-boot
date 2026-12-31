@@ -6,6 +6,7 @@ package com.ulisesbocchio.jasyptspringboot.exception;
  * {@code org.jasypt.encryption.StringEncryptor} bean after upgrading to 7.0 without migrating
  * to {@link com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor} or adding
  * {@code jasypt-spring-boot-jasypt-compat}.
+ * @since 7.0.0
  */
 public class IncompatibleEncryptorBeanException extends IllegalStateException {
 

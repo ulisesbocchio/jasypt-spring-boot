@@ -17,6 +17,7 @@ import java.util.Objects;
  * Clean-room pure JDK JCA password-based byte encryptor that is wire-compatible with Jasypt 1.9.x ciphertexts:
  * {@code [plainSalt (cipher blockSize, or 8 for stream ciphers)] || [plainIV (cipher blockSize, if included)] || ciphertext},
  * with Unicode NFC password normalization and lock-free thread-safe per-operation {@link Cipher} execution.
+ * @since 6.2.0
  */
 public final class JasyptCompatiblePBEByteEncryptor implements ByteEncryptor {
 

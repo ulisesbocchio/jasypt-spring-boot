@@ -9,6 +9,7 @@ import java.util.Objects;
 /**
  * Clean-room pure JDK JCA password-based string encryptor that is wire-compatible with Jasypt 1.9.x string
  * encryptors, supporting UTF-8 plaintext, whitespace-tolerant Base64 decoding, and uppercase hexadecimal encoding.
+ * @since 6.2.0
  */
 public final class JasyptCompatiblePBEStringEncryptor implements StringEncryptor {
 

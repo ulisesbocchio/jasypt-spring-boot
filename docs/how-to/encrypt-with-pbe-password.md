@@ -41,7 +41,7 @@ jasypt encrypt-value \
 <summary><b>Maven Plugin</b></summary>
 
 ```bash
-mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.2.0:encrypt-value \
+mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.2.1:encrypt-value \
   -Djasypt.encryptor.password="$JASYPT_ENCRYPTOR_PASSWORD" \
   -Djasypt.encryptor.algorithm="PBEWITHHMACSHA512ANDAES_256" \
   -Djasypt.plugin.value="my-secret-value"
@@ -91,7 +91,7 @@ jasypt encrypt \
 
 ## 3. Configure Spring Boot
 
-Add `jasypt-spring-boot-starter` (`7.2.0`), set `jasypt.encryptor.algorithm: PBEWITHHMACSHA512ANDAES_256`, and store the `ENC(...)` value in `application.yml`:
+Add `jasypt-spring-boot-starter` (`7.2.1`), set `jasypt.encryptor.algorithm: PBEWITHHMACSHA512ANDAES_256`, and store the `ENC(...)` value in `application.yml`:
 
 ```yaml
 # src/main/resources/application.yml

@@ -32,7 +32,7 @@ jasypt keygen --suite xaes-256-gcm --out ./secrets/xaes-2026-q1.key
 
 ```bash
 # Maven
-mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.2.0:keygen \
+mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.2.1:keygen \
   -Djasypt.plugin.suite=xaes-256-gcm \
   -Djasypt.plugin.out=./secrets/xaes-2026-q1.key
 ```
@@ -63,7 +63,7 @@ jasypt encrypt-value \
 
 ```bash
 # Maven
-mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.2.0:encrypt-value \
+mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.2.1:encrypt-value \
   -Djasypt.encryptor.suite=xaes-256-gcm \
   -Djasypt.encryptor.key-id=2026-q1 \
   -Djasypt.encryptor.gcm-secret-key-location=file:./secrets/xaes-2026-q1.key \
@@ -184,7 +184,7 @@ Replace quantum-vulnerable RSA with NIST FIPS 203 **`ML-KEM`** (pure `ml-kem-102
 
 ```bash
 java -Dloader.path=/path/to/bcprov-jdk18on.jar \
-  -cp jasypt-cli-7.2.0-exec.jar org.springframework.boot.loader.launch.PropertiesLauncher \
+  -cp jasypt-cli-7.2.1-exec.jar org.springframework.boot.loader.launch.PropertiesLauncher \
   keygen --suite p384-ml-kem-1024 --public-out pub.pem --private-out priv.pem
 ```
 

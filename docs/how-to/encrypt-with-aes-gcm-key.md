@@ -47,7 +47,7 @@ jasypt encrypt-value \
 <summary><b>Maven Plugin</b></summary>
 
 ```bash
-mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.2.0:encrypt-value \
+mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.2.1:encrypt-value \
   -Djasypt.encryptor.gcm-secret-key-location="file:/etc/myapp/secret_key.b64" \
   -Djasypt.plugin.value="my-db-secret"
 ```
@@ -96,7 +96,7 @@ Every `DEC(...)` value is replaced in place with `ENC(...)`.
 
 ## 3. Configure Spring Boot
 
-Add `jasypt-spring-boot-starter` (`7.2.0`), store the encrypted value in `application.yml`, and supply the key at runtime via environment variable:
+Add `jasypt-spring-boot-starter` (`7.2.1`), store the encrypted value in `application.yml`, and supply the key at runtime via environment variable:
 
 ```yaml
 # src/main/resources/application.yml

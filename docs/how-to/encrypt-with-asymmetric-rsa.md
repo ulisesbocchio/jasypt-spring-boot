@@ -60,7 +60,7 @@ jasypt encrypt-value \
 <summary><b>Maven Plugin</b></summary>
 
 ```bash
-mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.2.0:encrypt-value \
+mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.2.1:encrypt-value \
   -Djasypt.encryptor.public-key-location="file:src/main/resources/public_key.pem" \
   -Djasypt.encryptor.public-key-format="PEM" \
   -Djasypt.plugin.value="my-prod-secret"
@@ -100,7 +100,7 @@ jasypt encrypt \
 
 ## 3. Configure Spring Boot (Runtime Uses the Private Key)
 
-Add `jasypt-spring-boot-starter` (`7.2.0`) and put `private-key-format: PEM` + `ENC(...)` values in `application.yml` (hardened OAEP-SHA256 + strict authenticated v2 hybrid + 2048-bit minimum key size are enabled by default in `7.0+`):
+Add `jasypt-spring-boot-starter` (`7.2.1`) and put `private-key-format: PEM` + `ENC(...)` values in `application.yml` (hardened OAEP-SHA256 + strict authenticated v2 hybrid + 2048-bit minimum key size are enabled by default in `7.0+`):
 
 ```yaml
 # src/main/resources/application.yml

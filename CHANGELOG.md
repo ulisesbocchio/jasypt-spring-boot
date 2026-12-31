@@ -10,6 +10,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+
+---
+
+## [7.2.1] - 2026-12-31
 ### Security
 - **Embedded-fragment boundary placeholder hardening (`GHSA-24pg-x5hq-7v4j`, #519):** Fixed cross-boundary placeholder collisions in `DefaultPropertyResolver` under `jasypt.encryptor.property.decrypt-embedded=true` when decrypted values end with `\` or `$`, contain unclosed `${`, or collapse via empty secrets adjacent to template placeholders; chained encrypted lookups across trailing escapes decrypt cleanly. Thanks to `@harshkumarse92-ship-it` for the responsible disclosure.
 - **AES-GCM IV generator hardening (#521):** `SimpleGCMByteEncryptor` now explicitly rejects `FixedByteArrayIvGenerator`, `NoIvGenerator`, and any non-plain-IV `IvGenerator` before encryption.
@@ -162,7 +166,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ### Legacy Line
 - Final Spring Boot `2.x` release. See [`jasypt-spring-boot-parent-3.0.5` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/jasypt-spring-boot-parent-3.0.5).
 
-[Unreleased]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-7.2.0...master
+[Unreleased]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-7.2.1...master
+[7.2.1]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-7.2.0...jasypt-spring-boot-parent-7.2.1
 [7.2.0]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-7.1.0...jasypt-spring-boot-parent-7.2.0
 [7.1.0]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-7.0.0...jasypt-spring-boot-parent-7.1.0
 [7.0.0]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-6.2.1...jasypt-spring-boot-parent-7.0.0

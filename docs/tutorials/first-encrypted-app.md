@@ -31,7 +31,7 @@ Add the starter to your Spring Boot 4 project's `pom.xml`:
 <dependency>
     <groupId>com.github.ulisesbocchio</groupId>
     <artifactId>jasypt-spring-boot-starter</artifactId>
-    <version>7.2.0</version>
+    <version>7.2.1</version>
 </dependency>
 ```
 

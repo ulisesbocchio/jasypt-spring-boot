@@ -26,7 +26,7 @@ Add the plugin to your `pom.xml`:
     <plugin>
       <groupId>com.github.ulisesbocchio</groupId>
       <artifactId>jasypt-maven-plugin</artifactId>
-      <version>7.2.0</version>
+      <version>7.2.1</version>
     </plugin>
   </plugins>
 </build>
@@ -551,9 +551,9 @@ the Invoker configuration so a cold isolated test repository also works.
 
 - Java 17 or higher to run Maven (the plugin is tested on Java 17, 21 and 25)
 - Maven 3.9 (the plugin is built against Maven 3.9.16 and tested with Maven 3.9; older versions are not tested)
-- The plugin runs on its own class path, with jasypt-spring-boot 7.2.0 and Spring Boot 4.2.1; `encrypt-value` and
+- The plugin runs on its own class path, with jasypt-spring-boot 7.2.1 and Spring Boot 4.2.1; `encrypt-value` and
   `decrypt-value` also run in a directory without a project. The application that reads the encrypted values needs
-  jasypt-spring-boot with the same encryption settings; for version 7.2.0 of the library that means Spring Boot 4.0 or
+  jasypt-spring-boot with the same encryption settings; for version 7.2.1 of the library that means Spring Boot 4.0 or
   higher.
 
 ## License

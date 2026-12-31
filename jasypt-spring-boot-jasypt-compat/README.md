@@ -10,20 +10,20 @@ Optional `7.0+` compatibility bridge for applications that still define custom S
 <dependency>
     <groupId>com.github.ulisesbocchio</groupId>
     <artifactId>jasypt-spring-boot-starter</artifactId>
-    <version>7.2.0</version>
+    <version>7.2.1</version>
 </dependency>
 <dependency>
     <groupId>com.github.ulisesbocchio</groupId>
     <artifactId>jasypt-spring-boot-jasypt-compat</artifactId>
-    <version>7.2.0</version>
+    <version>7.2.1</version>
 </dependency>
 ```
 
 ## Gradle
 
 ```groovy
-implementation 'com.github.ulisesbocchio:jasypt-spring-boot-starter:7.2.0'
-implementation 'com.github.ulisesbocchio:jasypt-spring-boot-jasypt-compat:7.2.0'
+implementation 'com.github.ulisesbocchio:jasypt-spring-boot-starter:7.2.1'
+implementation 'com.github.ulisesbocchio:jasypt-spring-boot-jasypt-compat:7.2.1'
 ```
 
 ## What It Provides

@@ -142,8 +142,8 @@ Objective command and option reference for `jasypt` CLI (`6.1.0+`, Homebrew/inst
 
 ## Maven & Gradle Plugin Documentation
 
-- **Maven Plugin (`com.github.ulisesbocchio:jasypt-maven-plugin:7.2.0`):** Full `-Djasypt.plugin.*` property tables and `pom.xml` examples in [`jasypt-maven-plugin/README.md`](../../jasypt-maven-plugin/README.md).
-- **Gradle Plugin (`com.github.ulisesbocchio.jasypt:7.2.0`):** Full Groovy & Kotlin DSL reference in [`jasypt-gradle-plugin/README.md`](../../jasypt-gradle-plugin/README.md).
+- **Maven Plugin (`com.github.ulisesbocchio:jasypt-maven-plugin:7.2.1`):** Full `-Djasypt.plugin.*` property tables and `pom.xml` examples in [`jasypt-maven-plugin/README.md`](../../jasypt-maven-plugin/README.md).
+- **Gradle Plugin (`com.github.ulisesbocchio.jasypt:7.2.1`):** Full Groovy & Kotlin DSL reference in [`jasypt-gradle-plugin/README.md`](../../jasypt-gradle-plugin/README.md).
 
 ---
 

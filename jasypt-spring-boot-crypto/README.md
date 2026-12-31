@@ -24,7 +24,7 @@ Zero-Spring, zero-`org.jasypt` pure JDK 17 JCA cryptography SPI and clean-room M
 <dependency>
     <groupId>com.github.ulisesbocchio</groupId>
     <artifactId>jasypt-spring-boot-crypto</artifactId>
-    <version>7.2.0</version>
+    <version>7.2.1</version>
 </dependency>
 ```
 

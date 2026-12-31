@@ -136,6 +136,10 @@ public class EncryptablePropertySanitizingFunction implements SanitizingFunction
         if (!str.contains("${")) {
             return false;
         }
+        String resolvedWhole = resolveRawPlaceholders(str);
+        if (resolvedWhole != null && isEncryptedOrEmbedded(resolvedWhole, decryptEmbedded)) {
+            return true;
+        }
         for (String placeholderBody : extractPlaceholderBodies(str)) {
             int colonIdx = findTopLevelColon(placeholderBody);
             String referencedKey = (colonIdx >= 0 ? placeholderBody.substring(0, colonIdx) : placeholderBody).trim();

@@ -77,7 +77,7 @@ public class EncryptablePropertySourceBeanFactoryPostProcessor implements BeanFa
         Stream<AnnotationAttributes> encryptablePropertySourcesMetadata = getEncryptablePropertySourcesMetadata(beanFactory);
         EncryptablePropertyResolver propertyResolver = beanFactory.getBean(RESOLVER_BEAN_NAME, EncryptablePropertyResolver.class);
         EncryptablePropertyFilter propertyFilter = beanFactory.getBean(FILTER_BEAN_NAME, EncryptablePropertyFilter.class);
-        AtomicReference<CachePolicy> policyRef = new AtomicReference<>(CachePolicy.memory());
+        AtomicReference<CachePolicy> policyRef = new AtomicReference<>(CachePolicy.none());
         CachePolicy dynamicPolicy = CachePolicy.dynamic(policyRef::get);
         List<PropertySourceLoader> loaders = initPropertyLoaders();
         encryptablePropertySourcesMetadata.forEach(eps -> loadEncryptablePropertySource(eps, env, ac, propertyResolver, propertyFilter, dynamicPolicy, propertySources, loaders));

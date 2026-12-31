@@ -50,6 +50,7 @@ class ActuatorSanitizerIntegrationTest {
         private String publicLabel;
         private String directAlias;
         private String nestedAlias;
+        private String assembledSecret;
         private List<String> tokens = new ArrayList<>();
 
         public String getAccessToken() {
@@ -82,6 +83,14 @@ class ActuatorSanitizerIntegrationTest {
 
         public void setNestedAlias(String nestedAlias) {
             this.nestedAlias = nestedAlias;
+        }
+
+        public String getAssembledSecret() {
+            return assembledSecret;
+        }
+
+        public void setAssembledSecret(String assembledSecret) {
+            this.assembledSecret = assembledSecret;
         }
 
         public List<String> getTokens() {
@@ -122,6 +131,10 @@ class ActuatorSanitizerIntegrationTest {
                 "sample-app.access-token=ENC(" + tokenCipher + ")",
                 "sample-app.direct-alias=${vault.prod.token}",
                 "sample-app.nested-alias=${vault.${profile}.token}",
+                "app.open=ENC(",
+                "app.body=" + dsnCipher,
+                "app.close=)",
+                "sample-app.assembled-secret=${app.open}${app.body}${app.close}",
                 "sample-app.public-label=hello-world",
                 "app.public.label=hello-world"
         ));
@@ -151,6 +164,7 @@ class ActuatorSanitizerIntegrationTest {
                     assertThat(bound.getAccessToken()).isEqualTo("super-secret-access-token");
                     assertThat(bound.getDirectAlias()).isEqualTo("super-secret-vault-token");
                     assertThat(bound.getNestedAlias()).isEqualTo("super-secret-vault-token");
+                    assertThat(bound.getAssembledSecret()).isEqualTo("super-secret-dsn-value");
                     assertThat(bound.getTokens()).containsExactly("super-secret-env-list-item");
                     assertThat(bound.getPublicLabel()).isEqualTo("hello-world");
 
@@ -165,6 +179,8 @@ class ActuatorSanitizerIntegrationTest {
                     assertThat(endpoint.environmentEntry("sample-app.direct-alias").getProperty().getValue())
                             .isEqualTo(SanitizableData.SANITIZED_VALUE);
                     assertThat(endpoint.environmentEntry("sample-app.nested-alias").getProperty().getValue())
+                            .isEqualTo(SanitizableData.SANITIZED_VALUE);
+                    assertThat(endpoint.environmentEntry("sample-app.assembled-secret").getProperty().getValue())
                             .isEqualTo(SanitizableData.SANITIZED_VALUE);
                     assertThat(endpoint.environmentEntry("deep.chain.p1").getProperty().getValue())
                             .isEqualTo(SanitizableData.SANITIZED_VALUE);
@@ -191,6 +207,7 @@ class ActuatorSanitizerIntegrationTest {
                     assertThat(propsMap.get("accessToken")).isEqualTo(SanitizableData.SANITIZED_VALUE);
                     assertThat(propsMap.get("directAlias")).isEqualTo(SanitizableData.SANITIZED_VALUE);
                     assertThat(propsMap.get("nestedAlias")).isEqualTo(SanitizableData.SANITIZED_VALUE);
+                    assertThat(propsMap.get("assembledSecret")).isEqualTo(SanitizableData.SANITIZED_VALUE);
                     @SuppressWarnings("unchecked")
                     List<Object> sanitizedTokens = (List<Object>) propsMap.get("tokens");
                     assertThat(sanitizedTokens).containsExactly(SanitizableData.SANITIZED_VALUE);

@@ -168,7 +168,14 @@ class CiphertextInspectorTest {
         assertEquals(4, contItems.get(1).line());
 
         // .properties escapes (\= padding from Properties.store() and \u0045 unicode escape)
-        String escapedToken = jsbToken.replace("=", "\\=");
+        byte[] paddedPayload = ByteBuffer.allocate(4 + 4 + 16 + 12 + 25) // 61 bytes -> Base64 ends with "=="
+                .put(new byte[]{'J', 'S', 'B', 2})
+                .putInt(600_000)
+                .put(new byte[16 + 12 + 25])
+                .array();
+        String paddedToken = Base64.getEncoder().encodeToString(paddedPayload);
+        String escapedToken = paddedToken.replace("=", "\\=");
+        assertTrue(escapedToken.contains("\\="));
         String escapedProps = "stored.secret=ENC(" + escapedToken + ")\nunicode.secret=\\u0045NC(" + escapedToken + ")\n";
         List<InspectedProperty> escapedItems = CiphertextInspector.inspectText("stored.properties", escapedProps, "ENC(", ")");
         assertEquals(2, escapedItems.size());

@@ -74,9 +74,12 @@ class CachingResolverPolicyTest {
                     if (n == 1) {
                         inFlightStarted.countDown();
                         try {
-                            releaseInFlight.await(5, TimeUnit.SECONDS);
+                            if (!releaseInFlight.await(5, TimeUnit.SECONDS)) {
+                                throw new AssertionError("Timed out waiting for policy switch release");
+                            }
                         } catch (InterruptedException e) {
                             Thread.currentThread().interrupt();
+                            throw new AssertionError("Interrupted waiting for policy switch release", e);
                         }
                     }
                     return "plaintext-" + n;

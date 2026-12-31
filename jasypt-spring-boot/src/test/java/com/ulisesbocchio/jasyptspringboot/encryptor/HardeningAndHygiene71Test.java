@@ -101,6 +101,36 @@ class HardeningAndHygiene71Test {
     }
 
     @Test
+    void rejectsFixedAndNoOpIvGeneratorsForAesGcm() {
+        SimpleGCMConfig fixedConfig = new SimpleGCMConfig();
+        fixedConfig.setSecretKey(SimpleGCMByteEncryptor.generateBase64EncodedSecretKey());
+        fixedConfig.setIvGenerator(new com.ulisesbocchio.jasyptspringboot.crypto.FixedByteArrayIvGenerator(new byte[12]));
+        SimpleGCMStringEncryptor fixedEncryptor = new SimpleGCMStringEncryptor(fixedConfig);
+        assertThatThrownBy(() -> fixedEncryptor.encrypt("hello"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("fresh random IV");
+
+        SimpleGCMConfig noOpConfig = new SimpleGCMConfig();
+        noOpConfig.setSecretKey(SimpleGCMByteEncryptor.generateBase64EncodedSecretKey());
+        noOpConfig.setIvGenerator(new com.ulisesbocchio.jasyptspringboot.crypto.NoIvGenerator());
+        SimpleGCMStringEncryptor noOpEncryptor = new SimpleGCMStringEncryptor(noOpConfig);
+        assertThatThrownBy(() -> noOpEncryptor.encrypt("hello"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("fresh random IV");
+
+        SimpleGCMConfig nonPlainConfig = new SimpleGCMConfig();
+        nonPlainConfig.setSecretKey(SimpleGCMByteEncryptor.generateBase64EncodedSecretKey());
+        nonPlainConfig.setIvGenerator(new com.ulisesbocchio.jasyptspringboot.crypto.IvGenerator() {
+            @Override public byte[] generateIv(int lengthBytes) { return new byte[lengthBytes]; }
+            @Override public boolean includePlainIvInEncryptionResults() { return false; }
+        });
+        SimpleGCMStringEncryptor nonPlainEncryptor = new SimpleGCMStringEncryptor(nonPlainConfig);
+        assertThatThrownBy(() -> nonPlainEncryptor.encrypt("hello"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("fresh random IV");
+    }
+
+    @Test
     void perEncryptionSaltGeneratesFreshSaltPerCallWithoutPollutingDecryptionCache() {
         SimpleGCMConfig config = new SimpleGCMConfig();
         config.setSecretKeyPassword("pw");

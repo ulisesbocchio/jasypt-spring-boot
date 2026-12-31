@@ -2,7 +2,9 @@ package com.ulisesbocchio.jasyptspringboot.encryptor;
 
 import com.ulisesbocchio.jasyptspringboot.crypto.ByteEncryptor;
 import com.ulisesbocchio.jasyptspringboot.crypto.EncryptionException;
+import com.ulisesbocchio.jasyptspringboot.crypto.FixedByteArrayIvGenerator;
 import com.ulisesbocchio.jasyptspringboot.crypto.IvGenerator;
+import com.ulisesbocchio.jasyptspringboot.crypto.NoIvGenerator;
 import com.ulisesbocchio.jasyptspringboot.crypto.SaltGenerator;
 import com.ulisesbocchio.jasyptspringboot.util.Singleton;
 import lombok.SneakyThrows;
@@ -108,11 +110,7 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
     }
 
     private byte[] encrypt(SecretKey key, byte[] header, byte[] message) throws GeneralSecurityException {
-        byte[] iv = this.ivGenerator.get().generateIv(GCM_IV_LENGTH);
-        if (iv == null || iv.length != GCM_IV_LENGTH) {
-            throw new IllegalStateException("GCM IV must be " + GCM_IV_LENGTH + " bytes long, got "
-                    + (iv == null ? "null" : iv.length));
-        }
+        byte[] iv = nextIv();
 
         Cipher cipher = cipherSupplier.get();
         cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_LENGTH, iv));
@@ -332,7 +330,7 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
      */
     public SimpleGCMByteEncryptor(SimpleGCMConfig config) {
         this.keySource = Singleton.from(this::loadKeySource, config);
-        this.ivGenerator = Singleton.from(config::getActualIvGenerator);
+        this.ivGenerator = Singleton.from(() -> validateIvGenerator(config.getActualIvGenerator()));
         this.algorithm = config.getAlgorithm();
         Optional<Provider> actualProvider = config.getActualProvider();
         Optional<String> providerName = Optional.ofNullable(config.getProviderName())
@@ -347,6 +345,29 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
                 .orElseGet(() -> providerName
                         .<Function<String, SecretKeyFactory>>map(name -> alg -> instantiateSecretKeyFactory(alg, name))
                         .orElseGet(() -> this::instantiateSecretKeyFactory));
+    }
+
+    private byte[] nextIv() {
+        byte[] iv = this.ivGenerator.get().generateIv(GCM_IV_LENGTH);
+        if (iv == null || iv.length != GCM_IV_LENGTH) {
+            throw new IllegalStateException("GCM IV must be " + GCM_IV_LENGTH + " bytes long, got "
+                    + (iv == null ? "null" : iv.length));
+        }
+        return iv;
+    }
+
+    private static IvGenerator validateIvGenerator(IvGenerator generator) {
+        if (generator == null) {
+            throw new IllegalArgumentException("AES-GCM requires a non-null random IvGenerator.");
+        }
+        if (generator instanceof FixedByteArrayIvGenerator
+                || generator instanceof NoIvGenerator
+                || !generator.includePlainIvInEncryptionResults()) {
+            throw new IllegalArgumentException(
+                    "AES-GCM requires a fresh random IV per encryption; "
+                            + generator.getClass().getName() + " cannot be used.");
+        }
+        return generator;
     }
 
     @SneakyThrows

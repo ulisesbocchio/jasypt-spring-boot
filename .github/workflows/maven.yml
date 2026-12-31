@@ -38,27 +38,15 @@ jobs:
         # Downloads should be rare now that the Maven repository is cached, so log each one.
         show-download-progress: true
 
-    # Test against the samples branch with the same name as this one when it exists, otherwise against master.
-    # The samples repo is public, so neither the lookup nor the checkout needs a token and this also works
-    # for forks and Dependabot.
-    - name: Pick jasypt-spring-boot-samples branch
-      id: samples_ref
-      working-directory: ${{ runner.temp }}
-      env:
-        BRANCH: ${{ github.head_ref || github.ref_name }}
-      run: |
-        if git ls-remote --exit-code --heads https://github.com/ulisesbocchio/jasypt-spring-boot-samples.git "refs/heads/$BRANCH" > /dev/null; then
-          echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
-        else
-          echo "ref=master" >> "$GITHUB_OUTPUT"
-        fi
-
-    - name: Checkout jasypt-spring-boot-samples on branch ${{ steps.samples_ref.outputs.ref }}
+    # Default samples checkout uses static ref `master` so default-branch / workflow_dispatch caches
+    # never check out a dynamically derived ref (CodeQL CWE-349). For same-repository PRs, a paired
+    # samples branch is switched in right before `Test sample projects` below.
+    - name: Checkout jasypt-spring-boot-samples
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       with:
         repository: ulisesbocchio/jasypt-spring-boot-samples
         path: jasypt-spring-boot-samples
-        ref: ${{ steps.samples_ref.outputs.ref }}
+        ref: master
         persist-credentials: false
 
     # Runs after both checkouts so the key covers the POMs of both repos. When a POM changes, the newest older cache
@@ -118,6 +106,21 @@ jobs:
 
     - name: Install artifact locally
       run: mvn -B install -DskipTests -Dinvoker.skip=true --file pom.xml
+
+    # For same-repository PRs, preserve paired-branch integration testing when a matching branch exists
+    # in ulisesbocchio/jasypt-spring-boot-samples; forks and default-branch runs stay on master.
+    - name: Switch to paired jasypt-spring-boot-samples branch (same-repo PRs only)
+      if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+      env:
+        BRANCH: ${{ github.head_ref }}
+      run: |
+        if git -C jasypt-spring-boot-samples ls-remote --exit-code --heads origin "refs/heads/$BRANCH" > /dev/null; then
+          printf 'Using paired jasypt-spring-boot-samples branch: %s\n' "$BRANCH"
+          git -C jasypt-spring-boot-samples fetch --depth=1 origin "refs/heads/$BRANCH"
+          git -C jasypt-spring-boot-samples checkout --detach FETCH_HEAD
+        else
+          echo 'No paired jasypt-spring-boot-samples branch found; using master'
+        fi
 
     - name: Test sample projects
       run: |

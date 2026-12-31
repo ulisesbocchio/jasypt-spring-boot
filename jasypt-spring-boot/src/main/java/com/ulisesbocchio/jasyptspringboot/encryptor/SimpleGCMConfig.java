@@ -131,7 +131,14 @@ public class SimpleGCMConfig {
     }
 
     boolean hasExplicitSalt() {
-        return saltGenerator != null || secretKeySalt != null;
+        if (secretKeySalt != null) {
+            return true;
+        }
+        if (saltGenerator == null) {
+            return false;
+        }
+        return !(saltGenerator instanceof SecureRandomSaltGenerator)
+                && !(saltGenerator instanceof com.ulisesbocchio.jasyptspringboot.crypto.RandomSaltGenerator);
     }
 
     /**

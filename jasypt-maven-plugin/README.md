@@ -321,7 +321,7 @@ To avoid passing secrets in `-D` process arguments, supply the **name** of an en
 - `jasypt.plugin.passwordEnv` - Environment variable name holding `jasypt.encryptor.password`
 - `jasypt.plugin.gcmSecretKeyPasswordEnv` - Environment variable name holding `jasypt.encryptor.gcm-secret-key-password`
 - `jasypt.plugin.valueEnv` - Environment variable name holding the single value for `encrypt-value` / `decrypt-value`
-- `jasypt.plugin.old.passwordEnv` / `jasypt.plugin.old.gcmSecretKeyPasswordEnv` - Environment variable names holding old secrets for `reencrypt`
+- `jasypt.plugin.old.passwordEnv` / `jasypt.plugin.old.gcm-secret-key-passwordEnv` - Environment variable names holding old secrets for `reencrypt`
 
 See [Audit, Inspect & CycloneDX CBOM](../docs/how-to/audit-and-cbom-inspection.md) and [CLI & Plugin Command Reference](../docs/reference/cli-and-plugin-commands.md) for the complete parameter reference.
 

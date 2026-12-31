@@ -2,6 +2,7 @@ package com.ulisesbocchio.jasyptspringboot.actuator;
 
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyDetector;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySource;
+import com.ulisesbocchio.jasyptspringboot.configuration.EnvCopy;
 import com.ulisesbocchio.jasyptspringboot.detector.DefaultLazyPropertyDetector;
 import com.ulisesbocchio.jasyptspringboot.detector.DefaultPropertyDetector;
 import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
@@ -129,24 +130,39 @@ public class EncryptablePropertySanitizingFunction implements SanitizingFunction
         if (isEncryptedOrEmbedded(str, decryptEmbedded)) {
             return true;
         }
-        if (depth >= MAX_PLACEHOLDER_DEPTH || !str.contains("${")) {
+        if (depth >= MAX_PLACEHOLDER_DEPTH) {
+            return str.contains("${");
+        }
+        if (!str.contains("${")) {
             return false;
         }
         for (String placeholderBody : extractPlaceholderBodies(str)) {
             int colonIdx = findTopLevelColon(placeholderBody);
             String referencedKey = (colonIdx >= 0 ? placeholderBody.substring(0, colonIdx) : placeholderBody).trim();
             if (!referencedKey.isEmpty()) {
-                if (isSensitiveJasyptKey(referencedKey)) {
-                    return true;
+                if (referencedKey.contains("${")) {
+                    if (rawStringIsEncryptedOrAliasesSecret(referencedKey, decryptEmbedded, visitedKeys, depth + 1)) {
+                        return true;
+                    }
+                    String resolvedKey = resolveRawPlaceholders(referencedKey);
+                    if (resolvedKey == null || resolvedKey.contains("${")) {
+                        return true;
+                    }
+                    referencedKey = resolvedKey.trim();
                 }
-                String normalizedRef = normalizeKey(referencedKey);
-                if (visitedKeys.add(normalizedRef)) {
-                    try {
-                        if (keyResolvesToEncrypted(referencedKey, decryptEmbedded, visitedKeys, depth + 1)) {
-                            return true;
+                if (!referencedKey.isEmpty()) {
+                    if (isSensitiveJasyptKey(referencedKey)) {
+                        return true;
+                    }
+                    String normalizedRef = normalizeKey(referencedKey);
+                    if (visitedKeys.add(normalizedRef)) {
+                        try {
+                            if (keyResolvesToEncrypted(referencedKey, decryptEmbedded, visitedKeys, depth + 1)) {
+                                return true;
+                            }
+                        } finally {
+                            visitedKeys.remove(normalizedRef);
                         }
-                    } finally {
-                        visitedKeys.remove(normalizedRef);
                     }
                 }
             }
@@ -158,6 +174,14 @@ public class EncryptablePropertySanitizingFunction implements SanitizingFunction
             }
         }
         return false;
+    }
+
+    private String resolveRawPlaceholders(String expr) {
+        try {
+            return new EnvCopy(environment).get().resolvePlaceholders(expr);
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     private static List<String> readRawStringValues(PropertySource<?> raw, String key) {
@@ -334,7 +358,7 @@ public class EncryptablePropertySanitizingFunction implements SanitizingFunction
         StringBuilder normalized = new StringBuilder(key.length());
         for (int i = 0; i < key.length(); i++) {
             char c = key.charAt(i);
-            if (c != '.' && c != '-' && c != '_') {
+            if (c != '.' && c != '-' && c != '_' && c != '[' && c != ']') {
                 normalized.append(Character.toLowerCase(c));
             }
         }

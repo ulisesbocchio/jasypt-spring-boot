@@ -104,7 +104,7 @@ public final class CiphertextInspector {
         String effectiveSuffix = encryptSuffix == null ? "" : encryptSuffix;
         boolean propertiesFile = isPropertiesSource(sourceName);
         if (propertiesFile) {
-            return inspectLogicalLines(sourceName, parsePropertiesLogicalLines(text), encryptPrefix, effectiveSuffix);
+            return inspectPropertiesLines(sourceName, parsePropertiesLogicalLines(text), encryptPrefix, effectiveSuffix);
         }
         if (effectiveSuffix.isEmpty()) {
             return inspectLogicalLines(sourceName, splitPhysicalLines(text), encryptPrefix, "");
@@ -228,6 +228,117 @@ public final class CiphertextInspector {
             return nl + 2;
         }
         return nl + 1;
+    }
+
+    private static List<InspectedProperty> inspectPropertiesLines(String sourceName, List<LogicalLine> lines,
+                                                                  String encryptPrefix, String encryptSuffix) {
+        List<InspectedProperty> results = new ArrayList<>();
+        int prefixLen = encryptPrefix.length();
+        int suffixLen = encryptSuffix.length();
+        for (LogicalLine logicalLine : lines) {
+            String raw = logicalLine.content();
+            int len = raw.length();
+            int idx = 0;
+            while (idx < len && isPropertiesWhitespace(raw.charAt(idx))) {
+                idx++;
+            }
+            if (idx >= len || raw.charAt(idx) == '#' || raw.charAt(idx) == '!') {
+                continue;
+            }
+            int keyEnd = idx;
+            while (keyEnd < len) {
+                char c = raw.charAt(keyEnd);
+                if (c == '\\' && keyEnd + 1 < len) {
+                    keyEnd += 2;
+                    continue;
+                }
+                if (c == '=' || c == ':' || isPropertiesWhitespace(c)) {
+                    break;
+                }
+                keyEnd++;
+            }
+            String decodedKey = decodePropertiesEscapes(raw.substring(idx, keyEnd));
+            String safeKey = sanitizeKey(decodedKey);
+            int valStart = keyEnd;
+            while (valStart < len && isPropertiesWhitespace(raw.charAt(valStart))) {
+                valStart++;
+            }
+            if (valStart < len && (raw.charAt(valStart) == '=' || raw.charAt(valStart) == ':')) {
+                valStart++;
+                while (valStart < len && isPropertiesWhitespace(raw.charAt(valStart))) {
+                    valStart++;
+                }
+            }
+            String decodedValue = decodePropertiesEscapes(raw.substring(valStart));
+            int start = decodedValue.indexOf(encryptPrefix);
+            while (start >= 0) {
+                int contentStart = start + prefixLen;
+                if (suffixLen == 0) {
+                    String rawToken = decodedValue.substring(contentStart).trim();
+                    if (start > 0) {
+                        char before = decodedValue.charAt(start - 1);
+                        if ((before == '"' || before == '\'') && rawToken.endsWith(String.valueOf(before))) {
+                            rawToken = rawToken.substring(0, rawToken.length() - 1);
+                        }
+                    }
+                    results.add(new InspectedProperty(sourceName, logicalLine.physicalLine(), safeKey, inspect(rawToken)));
+                    break;
+                }
+                int end = decodedValue.indexOf(encryptSuffix, contentStart);
+                if (end < 0) {
+                    break;
+                }
+                String token = decodedValue.substring(contentStart, end);
+                results.add(new InspectedProperty(sourceName, logicalLine.physicalLine(), safeKey, inspect(token)));
+                start = decodedValue.indexOf(encryptPrefix, end + suffixLen);
+            }
+        }
+        return Collections.unmodifiableList(results);
+    }
+
+    private static String decodePropertiesEscapes(String raw) {
+        if (raw.indexOf('\\') < 0) {
+            return raw;
+        }
+        StringBuilder out = new StringBuilder(raw.length());
+        int len = raw.length();
+        for (int i = 0; i < len; i++) {
+            char c = raw.charAt(i);
+            if (c != '\\' || i + 1 >= len) {
+                out.append(c);
+                continue;
+            }
+            char next = raw.charAt(++i);
+            switch (next) {
+                case 't' -> out.append('\t');
+                case 'r' -> out.append('\r');
+                case 'n' -> out.append('\n');
+                case 'f' -> out.append('\f');
+                case 'u' -> {
+                    if (i + 4 < len) {
+                        String hex = raw.substring(i + 1, i + 5);
+                        try {
+                            out.append((char) Integer.parseInt(hex, 16));
+                            i += 4;
+                        } catch (NumberFormatException e) {
+                            out.append('\\').append('u');
+                        }
+                    } else {
+                        out.append('\\').append('u');
+                    }
+                }
+                default -> out.append(next);
+            }
+        }
+        return out.toString();
+    }
+
+    private static String sanitizeKey(String candidate) {
+        if (candidate == null) {
+            return "";
+        }
+        String trimmed = candidate.trim();
+        return LOGGABLE_KEY.matcher(trimmed).matches() ? trimmed : "";
     }
 
     private static List<InspectedProperty> inspectLogicalLines(String sourceName, List<LogicalLine> lines,

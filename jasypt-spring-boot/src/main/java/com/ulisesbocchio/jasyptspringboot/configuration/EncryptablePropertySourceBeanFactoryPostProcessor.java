@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
 import static com.ulisesbocchio.jasyptspringboot.configuration.EncryptablePropertyResolverConfiguration.FILTER_BEAN_NAME;
@@ -76,12 +77,14 @@ public class EncryptablePropertySourceBeanFactoryPostProcessor implements BeanFa
         Stream<AnnotationAttributes> encryptablePropertySourcesMetadata = getEncryptablePropertySourcesMetadata(beanFactory);
         EncryptablePropertyResolver propertyResolver = beanFactory.getBean(RESOLVER_BEAN_NAME, EncryptablePropertyResolver.class);
         EncryptablePropertyFilter propertyFilter = beanFactory.getBean(FILTER_BEAN_NAME, EncryptablePropertyFilter.class);
+        AtomicReference<CachePolicy> policyRef = new AtomicReference<>(CachePolicy.memory());
+        CachePolicy dynamicPolicy = CachePolicy.dynamic(policyRef::get);
+        List<PropertySourceLoader> loaders = initPropertyLoaders();
+        encryptablePropertySourcesMetadata.forEach(eps -> loadEncryptablePropertySource(eps, env, ac, propertyResolver, propertyFilter, dynamicPolicy, propertySources, loaders));
         Binder binder = Binder.get(new EnvCopy(env).get());
         CacheMode cacheMode = binder.bind("jasypt.encryptor.cache-mode", CacheMode.class).orElse(CacheMode.MEMORY);
         Duration cacheTtl = binder.bind("jasypt.encryptor.cache-ttl", Duration.class).orElse(CachePolicy.DEFAULT_TTL);
-        CachePolicy cachePolicy = CachePolicy.of(cacheMode, cacheTtl);
-        List<PropertySourceLoader> loaders = initPropertyLoaders();
-        encryptablePropertySourcesMetadata.forEach(eps -> loadEncryptablePropertySource(eps, env, ac, propertyResolver, propertyFilter, cachePolicy, propertySources, loaders));
+        policyRef.set(CachePolicy.of(cacheMode, cacheTtl));
     }
 
     private List<PropertySourceLoader> initPropertyLoaders() {

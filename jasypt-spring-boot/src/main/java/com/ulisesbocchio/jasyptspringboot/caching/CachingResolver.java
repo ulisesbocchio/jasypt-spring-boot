@@ -50,6 +50,7 @@ public class CachingResolver {
     private final CachePolicy cachePolicy;
     private final LongSupplier nanoTimeSupplier;
     private final ConcurrentHashMap<String, CachedValue> cache;
+    private final Object cacheWriteLock = new Object();
     private final AtomicLong generation = new AtomicLong();
     private final ThreadLocal<Set<String>> activeFilterEvaluations = new ThreadLocal<>();
 
@@ -117,8 +118,12 @@ public class CachingResolver {
 
         CachePolicy activePolicy = cachePolicy.resolve();
         CacheMode mode = activePolicy.getMode();
-        if (mode == CacheMode.NONE && !cache.isEmpty()) {
-            cache.clear();
+        if (mode == CacheMode.NONE) {
+            if (!cache.isEmpty()) {
+                synchronized (cacheWriteLock) {
+                    cache.clear();
+                }
+            }
         }
         CachedValue cachedValue = mode == CacheMode.NONE ? null : cache.get(name);
         if (cachedValue != null && mode == CacheMode.TTL
@@ -175,19 +180,29 @@ public class CachingResolver {
             cache.remove(name);
             return resolved;
         }
-        long ttlNanos = mode == CacheMode.TTL ? activePolicy.getTtlNanos() : 0L;
-        long expiresAtNanos = mode == CacheMode.TTL ? nanoTimeSupplier.getAsLong() + ttlNanos : 0L;
-        CachedValue newCachedValue = new CachedValue(originStringValue, resolved, undecryptable, startGeneration, expiresAtNanos);
-        // If the mapping relationship in the cache changes during
-        // the calculation process, then ignore it directly.
-        boolean stored;
-        if (cachedValue == null) {
-            stored = cache.putIfAbsent(name, newCachedValue) == null;
-        } else {
-            stored = cache.replace(name, cachedValue, newCachedValue);
-        }
-        if (stored && mode == CacheMode.TTL) {
-            scheduleEviction(name, newCachedValue, ttlNanos);
+        synchronized (cacheWriteLock) {
+            CachePolicy publishPolicy = cachePolicy.resolve();
+            CacheMode publishMode = publishPolicy.getMode();
+            if (publishMode == CacheMode.NONE || generation.get() != startGeneration) {
+                if (publishMode == CacheMode.NONE) {
+                    cache.clear();
+                }
+                return resolved;
+            }
+            long ttlNanos = publishMode == CacheMode.TTL ? publishPolicy.getTtlNanos() : 0L;
+            long expiresAtNanos = publishMode == CacheMode.TTL ? nanoTimeSupplier.getAsLong() + ttlNanos : 0L;
+            CachedValue newCachedValue = new CachedValue(originStringValue, resolved, undecryptable, startGeneration, expiresAtNanos);
+            // If the mapping relationship in the cache changes during
+            // the calculation process, then ignore it directly.
+            boolean stored;
+            if (cachedValue == null) {
+                stored = cache.putIfAbsent(name, newCachedValue) == null;
+            } else {
+                stored = cache.replace(name, cachedValue, newCachedValue);
+            }
+            if (stored && publishMode == CacheMode.TTL) {
+                scheduleEviction(name, newCachedValue, ttlNanos);
+            }
         }
         // return the result calculated this time
         return resolved;
@@ -195,10 +210,12 @@ public class CachingResolver {
 
     private void scheduleEviction(String name, CachedValue entry, long ttlNanos) {
         WeakReference<ConcurrentHashMap<String, CachedValue>> cacheRef = new WeakReference<>(cache);
+        WeakReference<CachedValue> entryRef = new WeakReference<>(entry);
         TTL_EVICTOR.schedule(() -> {
             ConcurrentHashMap<String, CachedValue> map = cacheRef.get();
-            if (map != null) {
-                map.remove(name, entry);
+            CachedValue expected = entryRef.get();
+            if (map != null && expected != null) {
+                map.remove(name, expected);
             }
         }, Math.max(1L, ttlNanos), TimeUnit.NANOSECONDS);
     }
@@ -230,8 +247,10 @@ public class CachingResolver {
      */
     public void refresh() {
         log.info("CachingResolver cache refreshed");
-        generation.incrementAndGet();
-        cache.clear();
+        synchronized (cacheWriteLock) {
+            generation.incrementAndGet();
+            cache.clear();
+        }
     }
 
     @AllArgsConstructor

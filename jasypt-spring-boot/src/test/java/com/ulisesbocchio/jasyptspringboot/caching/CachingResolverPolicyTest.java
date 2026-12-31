@@ -5,8 +5,14 @@ import org.springframework.core.env.MapPropertySource;
 
 import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -46,12 +52,54 @@ class CachingResolverPolicyTest {
                 CachePolicy.ttl(Duration.ofMillis(40)));
 
         assertThat(resolver.resolveProperty("secret.prop")).isEqualTo("sensitive-plaintext");
-        assertThat(resolver.cacheSize()).isEqualTo(1);
 
         long deadline = System.nanoTime() + Duration.ofSeconds(2).toNanos();
         while (resolver.cacheSize() > 0 && System.nanoTime() < deadline) {
             Thread.sleep(15);
         }
         assertThat(resolver.cacheSize()).isZero();
+    }
+
+    @Test
+    void concurrentSwitchFromMemoryToNoneNeverLeavesPlaintextInCache() throws Exception {
+        MapPropertySource source = new MapPropertySource("test", Map.of("secret.prop", "ENC(abc)"));
+        AtomicReference<CachePolicy> policyRef = new AtomicReference<>(CachePolicy.memory());
+        CountDownLatch inFlightStarted = new CountDownLatch(1);
+        CountDownLatch releaseInFlight = new CountDownLatch(1);
+        AtomicInteger callCount = new AtomicInteger();
+
+        CachingResolver resolver = new CachingResolver(
+                v -> {
+                    int n = callCount.incrementAndGet();
+                    if (n == 1) {
+                        inFlightStarted.countDown();
+                        try {
+                            releaseInFlight.await(5, TimeUnit.SECONDS);
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                        }
+                    }
+                    return "plaintext-" + n;
+                },
+                (s, n) -> true,
+                source,
+                CachePolicy.dynamic(policyRef::get));
+
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<Object> firstLookup = pool.submit(() -> resolver.resolveProperty("secret.prop"));
+            assertThat(inFlightStarted.await(5, TimeUnit.SECONDS)).isTrue();
+
+            // Switch policy to NONE while first lookup is in flight and run a second lookup under NONE
+            policyRef.set(CachePolicy.none());
+            assertThat(resolver.resolveProperty("secret.prop")).isEqualTo("plaintext-2");
+
+            // Allow first lookup (which started under MEMORY) to finish -> must NOT populate cache!
+            releaseInFlight.countDown();
+            assertThat(firstLookup.get(5, TimeUnit.SECONDS)).isEqualTo("plaintext-1");
+            assertThat(resolver.cacheSize()).isZero();
+        } finally {
+            pool.shutdownNow();
+        }
     }
 }

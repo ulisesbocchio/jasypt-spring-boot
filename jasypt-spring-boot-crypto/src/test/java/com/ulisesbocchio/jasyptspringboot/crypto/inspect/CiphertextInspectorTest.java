@@ -167,6 +167,18 @@ class CiphertextInspectorTest {
         assertEquals(CiphertextFormat.JSB_V2_AES_256_GCM, contItems.get(0).inspection().format());
         assertEquals(4, contItems.get(1).line());
 
+        // .properties escapes (\= padding from Properties.store() and \u0045 unicode escape)
+        String escapedToken = jsbToken.replace("=", "\\=");
+        String escapedProps = "stored.secret=ENC(" + escapedToken + ")\nunicode.secret=\\u0045NC(" + escapedToken + ")\n";
+        List<InspectedProperty> escapedItems = CiphertextInspector.inspectText("stored.properties", escapedProps, "ENC(", ")");
+        assertEquals(2, escapedItems.size());
+        assertEquals("stored.secret", escapedItems.get(0).propertyKey());
+        assertEquals(1, escapedItems.get(0).line());
+        assertEquals(CiphertextFormat.JSB_V2_AES_256_GCM, escapedItems.get(0).inspection().format());
+        assertEquals("unicode.secret", escapedItems.get(1).propertyKey());
+        assertEquals(2, escapedItems.get(1).line());
+        assertEquals(CiphertextFormat.JSB_V2_AES_256_GCM, escapedItems.get(1).inspection().format());
+
         // 16-byte opaque legacy PBEWithMD5AndDES payload (8-byte salt + 8-byte block) is LEGACY, NOT INVALID
         byte[] legacy16 = new byte[16];
         for (int i = 0; i < legacy16.length; i++) {

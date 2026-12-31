@@ -106,6 +106,7 @@ class HardeningAndHygiene71Test {
         config.setSecretKeyPassword("pw");
         config.setSecretKeyIterations(10);
         config.setPerEncryptionSalt(true);
+        config.setSaltGenerator(new SecureRandomSaltGenerator());
         SimpleGCMByteEncryptor byteEncryptor = new SimpleGCMByteEncryptor(config);
         SimpleGCMStringEncryptor encryptor = new SimpleGCMStringEncryptor(byteEncryptor);
 

@@ -62,8 +62,8 @@ public class InspectMojo extends AbstractMojo {
     @Parameter(property = "jasypt.plugin.outputFile")
     private String outputFile;
 
-    @Parameter(property = "jasypt.plugin.encoding", defaultValue = "UTF-8")
-    private String encoding = "UTF-8";
+    @Parameter(property = "jasypt.plugin.encoding", defaultValue = "${project.build.sourceEncoding}")
+    private String encoding = null;
 
     @Parameter(property = "jasypt.plugin.encrypt.prefix", defaultValue = "ENC(")
     private String encryptPrefix = "ENC(";
@@ -84,10 +84,14 @@ public class InspectMojo extends AbstractMojo {
             throw new MojoExecutionException(e.getMessage(), e);
         }
         Charset charset;
-        try {
-            charset = Charset.forName(encoding);
-        } catch (IllegalArgumentException e) {
-            throw new MojoExecutionException("Unknown jasypt.plugin.encoding: " + encoding, e);
+        if (encoding == null || encoding.trim().isEmpty()) {
+            charset = StandardCharsets.UTF_8;
+        } else {
+            try {
+                charset = Charset.forName(encoding.trim());
+            } catch (IllegalArgumentException e) {
+                throw new MojoExecutionException("Unknown jasypt.plugin.encoding '" + encoding + "'", e);
+            }
         }
 
         List<InspectedProperty> inspected = new ArrayList<>();

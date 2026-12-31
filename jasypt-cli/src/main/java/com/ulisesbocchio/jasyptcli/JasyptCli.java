@@ -332,19 +332,18 @@ public final class JasyptCli {
         Provider provider = resolveCliProvider(arguments);
         String pubOut = arguments.get("public-out", null);
         String privOut = arguments.get("private-out", null);
-        if (pubOut != null && privOut != null && AtomicFileWriter.isSameOutputPath(Path.of(pubOut), Path.of(privOut))) {
+        if ((pubOut != null) != (privOut != null)) {
+            throw new CliException("specify both --public-out and --private-out (or neither) so neither key of the generated pair is discarded");
+        }
+        if (pubOut != null && AtomicFileWriter.isSameOutputPath(Path.of(pubOut), Path.of(privOut))) {
             throw new CliException("--public-out and --private-out must refer to different files");
         }
         PostQuantumKeys.GeneratedKeyPair kp = PostQuantumKeys.generateKeyPair(suite, provider);
-        if (pubOut != null || privOut != null) {
-            if (pubOut != null) {
-                writeKeyFile(Path.of(pubOut), kp.publicKeyPem(), false);
-                output.println("Wrote " + suite.cliName() + " public key to " + pubOut);
-            }
-            if (privOut != null) {
-                writeKeyFile(Path.of(privOut), kp.privateKeyPem(), true);
-                output.println("Wrote " + suite.cliName() + " private key (0600) to " + privOut);
-            }
+        if (pubOut != null) {
+            writeKeyFile(Path.of(pubOut), kp.publicKeyPem(), false);
+            output.println("Wrote " + suite.cliName() + " public key to " + pubOut);
+            writeKeyFile(Path.of(privOut), kp.privateKeyPem(), true);
+            output.println("Wrote " + suite.cliName() + " private key (0600) to " + privOut);
         } else {
             output.print(kp.publicKeyPem());
             output.print(kp.privateKeyPem());
@@ -614,6 +613,9 @@ public final class JasyptCli {
         setIfPresent(properties::setPqPrivateKeyString, arguments.get("old-pq-private-key-string", null));
         setIfPresent(properties::setPqPrivateKeyLocation, arguments.get("old-pq-private-key-location", null));
         setIfPresent(properties::setWrappedDek, arguments.get("old-wrapped-dek", null));
+        setIntIfPresent(properties.getArgon2()::setMaxMemoryKib, arguments, "old-argon2-max-memory-kib");
+        setIntIfPresent(properties.getArgon2()::setMaxIterations, arguments, "old-argon2-max-iterations");
+        setIntIfPresent(properties.getArgon2()::setMaxParallelism, arguments, "old-argon2-max-parallelism");
         return new EncryptionService(new StringEncryptorBuilder(properties, "jasypt.cli.old").build());
     }
 
@@ -1118,6 +1120,9 @@ public final class JasyptCli {
                       --old-pq-private-key-location <loc>   Previous PQ private key location for reencrypt
                       --old-pq-private-key-string <pem>     Previous PQ private key string for reencrypt
                       --old-wrapped-dek <ENC(...)>          Previous wrapped-DEK for reencrypt
+                      --old-argon2-max-memory-kib <n>       Previous Argon2id max memory ceiling (KiB) for reencrypt
+                      --old-argon2-max-iterations <n>       Previous Argon2id max iterations ceiling for reencrypt
+                      --old-argon2-max-parallelism <n>      Previous Argon2id max parallelism ceiling for reencrypt
 
                     Tip: Use --option=value when passing values that begin with '--'.
                     """;

@@ -57,6 +57,14 @@ class KeygenMojoTest {
                 .isInstanceOf(MojoExecutionException.class)
                 .hasMessageContaining("jasypt.plugin.privateOut");
 
+        KeygenMojo pubOnly = new KeygenMojo();
+        setField(pubOnly, "suite", "p384-ml-kem-1024");
+        setField(pubOnly, "publicOut", tempDir.resolve("keys/only-pub.pem").toString());
+        assertThatThrownBy(pubOnly::execute)
+                .isInstanceOf(MojoExecutionException.class)
+                .hasMessageContaining("jasypt.plugin.privateOut");
+        assertThat(tempDir.resolve("keys/only-pub.pem")).doesNotExist();
+
         KeygenMojo sameOut = new KeygenMojo();
         setField(sameOut, "suite", "p384-ml-kem-1024");
         setField(sameOut, "publicOut", tempDir.resolve("keys/key.pem").toString());

@@ -294,16 +294,31 @@ public class EncryptionService {
     public String reencrypt(final String input, final EncryptionService oldService, String encryptPrefix, String encryptSuffix) {
         WrappedDekStringEncryptor destDek = unwrapWrappedDek(this.encryptor);
         WrappedDekStringEncryptor oldDek = unwrapWrappedDek(oldService.encryptor);
-        return replaceAll(input, encryptPrefix, encryptSuffix, encryptPrefix, encryptSuffix,
+        String result = replaceAll(input, encryptPrefix, encryptSuffix, encryptPrefix, encryptSuffix,
                 value -> {
                     if (destDek != null && destDek.isWrappedDekValue(value)) {
                         return destDek.wrappedDek();
                     }
                     if (oldDek != null && oldDek.isWrappedDekValue(value)) {
-                        return destDek != null ? destDek.wrappedDek() : value;
+                        if (destDek == null) {
+                            throw new IllegalStateException("Refusing to reencrypt a file containing jasypt.encryptor.wrapped-dek "
+                                    + "into a direct (non-wrapped-dek) target; remove wrapped-dek from the file first or specify a destination wrapped-dek");
+                        }
+                        return destDek.wrappedDek();
                     }
                     return encryptor.encrypt(oldService.decryptValue(value));
                 });
+        // Also handle raw (unwrapped, non-ENC(...)) wrapped-dek tokens in configuration files
+        if (oldDek != null && result.contains(oldDek.wrappedDek())) {
+            if (destDek == null) {
+                throw new IllegalStateException("Refusing to reencrypt a file containing jasypt.encryptor.wrapped-dek "
+                        + "into a direct (non-wrapped-dek) target; remove wrapped-dek from the file first or specify a destination wrapped-dek");
+            }
+            if (!oldDek.wrappedDek().equals(destDek.wrappedDek())) {
+                result = result.replace(oldDek.wrappedDek(), destDek.wrappedDek());
+            }
+        }
+        return result;
     }
 
     private static WrappedDekStringEncryptor unwrapWrappedDek(StringEncryptor candidate) {

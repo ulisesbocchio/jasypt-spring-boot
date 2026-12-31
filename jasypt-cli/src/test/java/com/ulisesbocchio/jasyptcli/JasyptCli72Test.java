@@ -161,7 +161,7 @@ class JasyptCli72Test {
         assertThat(decUpgraded.code).isZero();
         assertThat(decUpgraded.stdout).contains("db.secret=DEC(migrated-v6-secret)");
 
-        // 8. keygen rejects equal --public-out and --private-out before writing
+        // 8. keygen rejects equal --public-out/--private-out and rejects partial public-only output before writing
         Path samePath = tempDir.resolve("same.pem");
         RunResult badKg = runCli(Map.of(), "",
                 "keygen", "--suite", "p384-ml-kem-1024",
@@ -169,6 +169,13 @@ class JasyptCli72Test {
                 "--private-out", tempDir.resolve("./same.pem").toString());
         assertThat(badKg.code).isNotZero();
         assertThat(samePath).doesNotExist();
+
+        Path pubOnlyPath = tempDir.resolve("pub-only.pem");
+        RunResult partialKg = runCli(Map.of(), "",
+                "keygen", "--suite", "p384-ml-kem-1024",
+                "--public-out", pubOnlyPath.toString());
+        assertThat(partialKg.code).isNotZero();
+        assertThat(pubOnlyPath).doesNotExist();
 
         // 9. reencrypt into wrapped-dek with same master preserves destination wrapped-dek metadata
         Path migrateFile = tempDir.resolve("migrate-wrapped.yml");
@@ -234,6 +241,65 @@ class JasyptCli72Test {
         assertThat(decRotatedDek.stdout)
                 .contains("wrapped-dek: " + newDekStr)
                 .contains("secret: DEC(compact-pq-cli-secret)");
+
+        // 11. reencrypt rotates raw (non-ENC) wrapped-dek tokens AND rejects wrapped-dek -> direct transition
+        String rawOldDek = wrappedDek.substring(4, wrappedDek.length() - 1);
+        String rawNewDek = newDekStr.substring(4, newDekStr.length() - 1);
+        Path rawDekFile = tempDir.resolve("raw-dek.yml");
+        Files.writeString(rawDekFile,
+                "jasypt:\n  encryptor:\n    wrapped-dek: " + rawOldDek + "\napp:\n  secret: " + compactCt + "\n",
+                StandardCharsets.UTF_8);
+        RunResult directFail = runCli(Map.of(), "",
+                "reencrypt",
+                "--file", rawDekFile.toString(),
+                "--suite", "xaes-256-gcm",
+                "--gcm-secret-key-location", "file:" + xaesKey,
+                "--old-pq-private-key-location", "file:" + privPem,
+                "--old-wrapped-dek", rawOldDek);
+        assertThat(directFail.code).isNotZero();
+        assertThat(directFail.stderr).contains("wrapped-dek");
+
+        RunResult rotatedRawDek = runCli(Map.of(), "",
+                "reencrypt",
+                "--file", rawDekFile.toString(),
+                "--suite", "xaes-256-gcm",
+                "--gcm-secret-key-location", "file:" + xaesKey,
+                "--wrapped-dek", newDekStr,
+                "--old-pq-private-key-location", "file:" + privPem,
+                "--old-wrapped-dek", rawOldDek);
+        assertThat(rotatedRawDek.code).isZero();
+        assertThat(Files.readString(rawDekFile))
+                .contains("wrapped-dek: " + rawNewDek)
+                .doesNotContain(rawOldDek);
+
+        // 12. reencrypt honors --old-argon2-max-iterations override for high-cost source files
+        RunResult highIterEnc = runCli(Map.of("PW", "argon-high-pw"), "",
+                "encrypt-value",
+                "--suite", "argon2id-xaes-256-gcm",
+                "--argon2-memory-kib", "128",
+                "--argon2-iterations", "11",
+                "--argon2-max-iterations", "12",
+                "--password-env", "PW",
+                "--value", "high-iter-secret");
+        assertThat(highIterEnc.code).isZero();
+        Path highIterFile = tempDir.resolve("high-iter.properties");
+        Files.writeString(highIterFile, "app.secret=" + highIterEnc.stdout.trim() + "\n", StandardCharsets.UTF_8);
+        RunResult reencHighIter = runCli(Map.of("PW", "argon-high-pw"), "",
+                "reencrypt",
+                "--file", highIterFile.toString(),
+                "--suite", "xaes-256-gcm",
+                "--gcm-secret-key-location", "file:" + xaesKey,
+                "--old-suite", "argon2id-xaes-256-gcm",
+                "--old-password-env", "PW",
+                "--old-argon2-max-iterations", "12");
+        assertThat(reencHighIter.code).isZero();
+        RunResult decHighIter = runCli(Map.of(), "",
+                "decrypt",
+                "--file", highIterFile.toString(),
+                "--suite", "xaes-256-gcm",
+                "--gcm-secret-key-location", "file:" + xaesKey);
+        assertThat(decHighIter.code).isZero();
+        assertThat(decHighIter.stdout).contains("app.secret=DEC(high-iter-secret)");
     }
 
     private record RunResult(int code, String stdout, String stderr) {

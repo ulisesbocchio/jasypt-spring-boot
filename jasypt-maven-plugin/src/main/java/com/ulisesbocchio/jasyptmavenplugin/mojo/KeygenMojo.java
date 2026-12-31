@@ -60,22 +60,17 @@ public class KeygenMojo extends AbstractMojo {
         if (!parsed.isAsymmetricKem()) {
             throw new MojoExecutionException("jasypt.plugin.suite must be aes-256-gcm, xaes-256-gcm, ml-kem-1024, x25519-ml-kem-768, or p384-ml-kem-1024");
         }
-        if ((publicOut == null || publicOut.isBlank()) && (privateOut == null || privateOut.isBlank())) {
-            throw new MojoExecutionException("jasypt.plugin.publicOut and/or jasypt.plugin.privateOut are required for PQ keygen (private keys are never written to Maven logs)");
+        if (publicOut == null || publicOut.isBlank() || privateOut == null || privateOut.isBlank()) {
+            throw new MojoExecutionException("Both jasypt.plugin.publicOut and jasypt.plugin.privateOut are required for PQ keygen (keys are never discarded or written to Maven logs)");
         }
-        if (publicOut != null && !publicOut.isBlank() && privateOut != null && !privateOut.isBlank()
-                && AtomicFileWriter.isSameOutputPath(Path.of(publicOut), Path.of(privateOut))) {
+        if (AtomicFileWriter.isSameOutputPath(Path.of(publicOut), Path.of(privateOut))) {
             throw new MojoExecutionException("jasypt.plugin.publicOut and jasypt.plugin.privateOut must refer to different files");
         }
         PostQuantumKeys.GeneratedKeyPair kp = PostQuantumKeys.generateKeyPair(parsed, null);
-        if (publicOut != null && !publicOut.isBlank()) {
-            writeKeyFile(Path.of(publicOut), kp.publicKeyPem(), false);
-            log.info("Wrote {} public key to {}", parsed.cliName(), publicOut);
-        }
-        if (privateOut != null && !privateOut.isBlank()) {
-            writeKeyFile(Path.of(privateOut), kp.privateKeyPem(), true);
-            log.info("Wrote {} private key (0600) to {}", parsed.cliName(), privateOut);
-        }
+        writeKeyFile(Path.of(publicOut), kp.publicKeyPem(), false);
+        log.info("Wrote {} public key to {}", parsed.cliName(), publicOut);
+        writeKeyFile(Path.of(privateOut), kp.privateKeyPem(), true);
+        log.info("Wrote {} private key (0600) to {}", parsed.cliName(), privateOut);
     }
 
     private static void writeKeyFile(Path path, String content, boolean ownerOnly) throws MojoExecutionException {

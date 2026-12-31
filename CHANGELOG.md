@@ -10,6 +10,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+---
+
+## [7.2.0] - 2026-12-30
+
 ### Security
 - **Unified `JSB\x03` agile cryptographic envelope (`jasypt-spring-boot-crypto`, zero third-party runtime dependencies):** Self-describing binary wire format supporting authenticated `kid` key-ID routing, suite agility, and six suites (`jasypt.encryptor.suite`):
   - `xaes-256-gcm` (`0x01`): Pure JDK 17 C2SP `XAES-256-GCM` with 192-bit random nonces (immune to 96-bit GCM nonce-collision limits).
@@ -150,7 +154,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ### Legacy Line
 - Final Spring Boot `2.x` release. See [`jasypt-spring-boot-parent-3.0.5` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/jasypt-spring-boot-parent-3.0.5).
 
-[Unreleased]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-7.1.0...master
+[Unreleased]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-7.2.0...master
+[7.2.0]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-7.1.0...jasypt-spring-boot-parent-7.2.0
 [7.1.0]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-7.0.0...jasypt-spring-boot-parent-7.1.0
 [7.0.0]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-6.2.1...jasypt-spring-boot-parent-7.0.0
 [6.2.1]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-6.2.0...jasypt-spring-boot-parent-6.2.1

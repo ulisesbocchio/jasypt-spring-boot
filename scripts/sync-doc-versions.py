@@ -182,7 +182,7 @@ def promote_changelog_if_needed(root: pathlib.Path, version: str) -> bool:
 
     # Update bottom [Unreleased] compare link and insert [<version>] link when present
     unrel_link_re = re.compile(
-        r"^(\[Unreleased\]:\s+https://github\.com/[^/\s]+/[^/\s]+/compare/jasypt-spring-boot-parent-)[^\s.]+(\.\.\.)(\S+)\s*$",
+        r"^(\[Unreleased\]:\s+https://github\.com/[^/\s]+/[^/\s]+/compare/jasypt-spring-boot-parent-)\S+?(\.\.\.)(\S+)\s*$",
         re.MULTILINE,
     )
     m_link = unrel_link_re.search(updated)
@@ -245,7 +245,9 @@ def main() -> int:
     if args.check and args.promote_changelog:
         raise SystemExit("--check and --promote-changelog cannot be used together.")
 
-    version = args.version or infer_latest_release_version(ROOT)
+    version = (args.version or infer_latest_release_version(ROOT)).strip()
+    if not SEMVER_RE.match(version):
+        raise SystemExit(f"Invalid SemVer version: {version!r}")
     if args.promote_changelog:
         promote_changelog_if_needed(ROOT, version)
     issues = check_or_sync(ROOT, version, check_only=args.check)

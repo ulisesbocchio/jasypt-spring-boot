@@ -281,25 +281,26 @@ class JasyptGradlePluginTest {
     }
 
     @Test
-    void resolvesPublishedPluginMarkerFromMavenCentral() throws Exception {
-        Files.writeString(projectDir.resolve("settings.gradle"), """
-                pluginManagement {
-                    repositories { mavenCentral() }
-                }
-                rootProject.name = 'published-jasypt-fixture'
-                """);
-        Files.writeString(projectDir.resolve("build.gradle"), """
-                plugins {
-                    id 'com.github.ulisesbocchio.jasypt' version '6.1.3'
-                }
-                jasypt { password = 'test-password' }
-                """);
+    void pluginMarkerPomMatchesGradlePluginCoordinates() throws Exception {
+        Path markerPom = Path.of("..", "jasypt-gradle-plugin-marker", "pom.xml").normalize();
+        assertThat(markerPom).isRegularFile();
+        javax.xml.parsers.DocumentBuilderFactory dbf = javax.xml.parsers.DocumentBuilderFactory.newInstance();
+        dbf.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        dbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        org.w3c.dom.Document doc = dbf.newDocumentBuilder().parse(markerPom.toFile());
+        doc.getDocumentElement().normalize();
 
-        publishedRunner().withArguments("jasyptEncrypt").build();
-
-        assertThat(Files.readString(file())).startsWith("secret=ENC(");
-        assertThat(publishedRunner().withArguments("jasyptDecrypt").build().getOutput())
-                .contains("secret=DEC(plain)");
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        assertThat(xpath.evaluate("/project/groupId", doc).trim())
+                .isEqualTo("com.github.ulisesbocchio.jasypt");
+        assertThat(xpath.evaluate("/project/artifactId", doc).trim())
+                .isEqualTo("com.github.ulisesbocchio.jasypt.gradle.plugin");
+        assertThat(xpath.evaluate("/project/dependencies/dependency[1]/groupId", doc).trim())
+                .isEqualTo("com.github.ulisesbocchio");
+        assertThat(xpath.evaluate("/project/dependencies/dependency[1]/artifactId", doc).trim())
+                .isEqualTo("jasypt-gradle-plugin");
+        assertThat(xpath.evaluate("/project/dependencies/dependency[1]/version", doc).trim())
+                .isEqualTo("${project.version}");
     }
 
     private Path file() {

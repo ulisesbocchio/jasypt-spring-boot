@@ -6,33 +6,41 @@ import com.ulisesbocchio.jasyptmavenplugin.encrypt.UpgradePresets;
 import com.ulisesbocchio.jasyptmavenplugin.mojo.Application;
 import com.ulisesbocchio.jasyptmavenplugin.mojo.PluginApplicationBuilder;
 import com.ulisesbocchio.jasyptspringboot.configuration.StringEncryptorBuilder;
+import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
+import com.ulisesbocchio.jasyptspringboot.crypto.inspect.CiphertextFinding;
+import com.ulisesbocchio.jasyptspringboot.crypto.inspect.CiphertextInspector;
+import com.ulisesbocchio.jasyptspringboot.crypto.inspect.InspectedProperty;
 import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
 import com.ulisesbocchio.jasyptspringboot.util.AsymmetricCryptography;
-import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
 import org.springframework.boot.Banner;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.env.ConfigurableEnvironment;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintStream;
-import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.nio.charset.Charset;
 import java.nio.charset.CharacterCodingException;
+import java.nio.charset.Charset;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 
 /**
- * Standalone command-line entry point for the file and value operations provided by the Maven plugin.
+ * Standalone command-line entry point for the file, value, and zero-key inspection operations.
  * @since 6.1.0
  */
 public final class JasyptCli {
@@ -41,12 +49,17 @@ public final class JasyptCli {
     private static final String DEFAULT_DECRYPT_PREFIX = "DEC(";
     private static final String DEFAULT_DECRYPT_SUFFIX = ")";
 
+    /** Exit code returned by {@code jasypt inspect} when {@code --fail-on} matches one or more findings. */
+    static final int EXIT_POLICY_VIOLATION = 3;
+
     private static final List<String> DIRECT_ENCRYPTOR_OPTIONS = List.of(
             "gcm-secret-key-location",
             "gcm-secret-key-string",
             "gcm-secret-key-salt",
             "gcm-secret-key-algorithm",
             "gcm-legacy-decryption",
+            "gcm-min-key-bits",
+            "gcm-per-encryption-salt",
             "public-key-location",
             "public-key-string",
             "public-key-format",
@@ -57,7 +70,9 @@ public final class JasyptCli {
             "asymmetric-hybrid",
             "asymmetric-strict-hybrid",
             "asymmetric-hybrid-authenticated",
+            "asymmetric-reject-v1-hybrid",
             "asymmetric-min-key-bits",
+            "quantum-safe-only",
             "key-obtention-iterations",
             "pool-size",
             "provider-name",
@@ -69,18 +84,34 @@ public final class JasyptCli {
             "password-gcm-legacy-algorithm"
     );
 
-    private static final java.util.Set<String> BOOLEAN_DIRECT_OPTIONS = java.util.Set.of(
+    private static final Set<String> BOOLEAN_DIRECT_OPTIONS = Set.of(
             "gcm-legacy-decryption",
+            "gcm-per-encryption-salt",
             "asymmetric-hybrid",
             "asymmetric-strict-hybrid",
             "asymmetric-hybrid-authenticated",
+            "asymmetric-reject-v1-hybrid",
+            "quantum-safe-only",
             "password-gcm-dual-read"
     );
 
-    private static final java.util.Set<String> INTEGER_DIRECT_OPTIONS = java.util.Set.of(
+    private static final Set<String> INTEGER_DIRECT_OPTIONS = Set.of(
+            "gcm-min-key-bits",
             "asymmetric-min-key-bits",
             "key-obtention-iterations",
             "pool-size"
+    );
+
+    private static final Set<String> STDIN_BOOLEAN_FLAGS = Set.of(
+            "value-stdin",
+            "password-stdin",
+            "old-password-stdin",
+            "gcm-secret-key-password-stdin",
+            "old-gcm-secret-key-password-stdin"
+    );
+
+    private static final Set<String> IGNORED_SCAN_DIRS = Set.of(
+            ".git", "target", "build", "node_modules", ".gradle", ".idea"
     );
 
     private JasyptCli() {
@@ -103,10 +134,14 @@ public final class JasyptCli {
     }
 
     public static int run(String[] args, PrintStream output, PrintStream error) {
-        return run(args, output, error, System.getenv());
+        return run(args, output, error, System.getenv(), System.in);
     }
 
     static int run(String[] args, PrintStream output, PrintStream error, Map<String, String> environment) {
+        return run(args, output, error, environment, System.in);
+    }
+
+    static int run(String[] args, PrintStream output, PrintStream error, Map<String, String> environment, InputStream stdin) {
         try {
             Arguments arguments = Arguments.parse(args);
             if (arguments.version()) {
@@ -117,7 +152,7 @@ public final class JasyptCli {
                 output.println(Arguments.usage());
                 return 0;
             }
-            return execute(arguments, output, environment);
+            return execute(arguments, output, error, environment, stdin);
         } catch (CliException e) {
             error.println("Error: " + e.getMessage());
             return 2;
@@ -127,7 +162,8 @@ public final class JasyptCli {
         }
     }
 
-    private static int execute(Arguments arguments, PrintStream output, Map<String, String> environment) {
+    private static int execute(Arguments arguments, PrintStream output, PrintStream error,
+                               Map<String, String> environment, InputStream stdin) {
         String command = arguments.command();
         if (!SetOfCommands.isSupported(command)) {
             throw new CliException("unknown command\n\n" + Arguments.usage());
@@ -136,15 +172,34 @@ public final class JasyptCli {
             output.println(Arguments.usage());
             return 0;
         }
+        validateSingleStdinFlag(arguments);
 
-        String password = password(arguments, "password", "password-env", environment);
-        String gcmPassword = password(arguments, "gcm-secret-key-password", "gcm-secret-key-password-env", environment);
-        String oldPassword = command.equals("reencrypt")
-                ? password(arguments, "old-password", "old-password-env", environment)
+        if ("inspect".equals(command)) {
+            return inspectCommand(arguments, output, error, environment, stdin);
+        }
+
+        Charset charset = charset(arguments);
+        SecretInput passwordInput = secret(arguments, "password", "password-env", "password-stdin", "password-file", environment, stdin, charset);
+        SecretInput gcmPasswordInput = secret(arguments, "gcm-secret-key-password", "gcm-secret-key-password-env",
+                "gcm-secret-key-password-stdin", "gcm-secret-key-password-file", environment, stdin, charset);
+        SecretInput oldPasswordInput = command.equals("reencrypt")
+                ? secret(arguments, "old-password", "old-password-env", "old-password-stdin", "old-password-file", environment, stdin, charset)
                 : null;
-        String oldGcmPassword = command.equals("reencrypt")
-                ? password(arguments, "old-gcm-secret-key-password", "old-gcm-secret-key-password-env", environment)
+        SecretInput oldGcmPasswordInput = command.equals("reencrypt")
+                ? secret(arguments, "old-gcm-secret-key-password", "old-gcm-secret-key-password-env",
+                "old-gcm-secret-key-password-stdin", "old-gcm-secret-key-password-file", environment, stdin, charset)
                 : null;
+
+        // Read value from stdin/env/argv before booting Spring so failures are instant and stdin is consumed once.
+        String encryptPrefix = arguments.get("encrypt-prefix", DEFAULT_ENCRYPT_PREFIX);
+        String encryptSuffix = arguments.get("encrypt-suffix", DEFAULT_ENCRYPT_SUFFIX);
+        String decryptPrefix = arguments.get("decrypt-prefix", DEFAULT_DECRYPT_PREFIX);
+        String decryptSuffix = arguments.get("decrypt-suffix", DEFAULT_DECRYPT_SUFFIX);
+        String inputValue = null;
+        if ("encrypt-value".equals(command) || "decrypt-value".equals(command)) {
+            inputValue = valueInput(arguments, environment, stdin, charset);
+        }
+
         Map<String, Object> properties = new HashMap<>();
         properties.put("spring.config.location", arguments.get("config", "optional:file:./src/main/resources/"));
         properties.put("spring.main.web-application-type", "none");
@@ -164,13 +219,13 @@ public final class JasyptCli {
         }
 
         PluginApplicationBuilder builder = new PluginApplicationBuilder();
-        if (password != null) {
-            properties.put(CliPasswordEnvironmentPostProcessor.PASSWORD_PROPERTY, password);
-            properties.put(CliPasswordEnvironmentPostProcessor.LITERAL_PROPERTY, arguments.has("password-env"));
+        if (passwordInput != null) {
+            properties.put(CliPasswordEnvironmentPostProcessor.PASSWORD_PROPERTY, passwordInput.value);
+            properties.put(CliPasswordEnvironmentPostProcessor.LITERAL_PROPERTY, passwordInput.literal);
         }
-        if (gcmPassword != null) {
-            properties.put(CliPasswordEnvironmentPostProcessor.GCM_PASSWORD_PROPERTY, gcmPassword);
-            properties.put(CliPasswordEnvironmentPostProcessor.GCM_LITERAL_PROPERTY, arguments.has("gcm-secret-key-password-env"));
+        if (gcmPasswordInput != null) {
+            properties.put(CliPasswordEnvironmentPostProcessor.GCM_PASSWORD_PROPERTY, gcmPasswordInput.value);
+            properties.put(CliPasswordEnvironmentPostProcessor.GCM_LITERAL_PROPERTY, gcmPasswordInput.literal);
         }
         try (ConfigurableApplicationContext context = builder
                 .sources(Application.class)
@@ -181,24 +236,133 @@ public final class JasyptCli {
                 .run(springArgs.toArray(String[]::new))) {
             StringEncryptor encryptor = context.getBean(StringEncryptor.class);
             EncryptionService service = new EncryptionService(encryptor);
-            String encryptPrefix = arguments.get("encrypt-prefix", DEFAULT_ENCRYPT_PREFIX);
-            String encryptSuffix = arguments.get("encrypt-suffix", DEFAULT_ENCRYPT_SUFFIX);
-            String decryptPrefix = arguments.get("decrypt-prefix", DEFAULT_DECRYPT_PREFIX);
-            String decryptSuffix = arguments.get("decrypt-suffix", DEFAULT_DECRYPT_SUFFIX);
 
             switch (command) {
                 case "encrypt" -> encryptFile(arguments, service, encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix);
                 case "decrypt" -> output.print(decryptFile(arguments, service, encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix));
-                case "encrypt-value" -> output.println(encryptPrefix + service.encryptValue(plainValue(arguments, decryptPrefix, decryptSuffix))
+                case "encrypt-value" -> output.println(encryptPrefix + service.encryptValue(unwrapPrefixSuffix(inputValue, decryptPrefix, decryptSuffix))
                         + encryptSuffix);
-                case "decrypt-value" -> output.println(service.decryptValue(encryptedValue(arguments, encryptPrefix, encryptSuffix)));
-                case "reencrypt" -> reencryptFile(arguments, service, oldPassword, oldGcmPassword,
+                case "decrypt-value" -> output.println(service.decryptValue(unwrapPrefixSuffix(inputValue, encryptPrefix, encryptSuffix)));
+                case "reencrypt" -> reencryptFile(arguments, service,
+                        oldPasswordInput == null ? null : oldPasswordInput.value,
+                        oldGcmPasswordInput == null ? null : oldGcmPasswordInput.value,
                         encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix);
                 case "upgrade" -> upgradeFile(arguments, service, context, encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix);
                 default -> throw new CliException("unsupported command '" + command + "'");
             }
         }
         return 0;
+    }
+
+    /**
+     * Zero-key, zero-Spring cryptographic inspection &amp; CycloneDX 1.6 CBOM command.
+     */
+    private static int inspectCommand(Arguments arguments, PrintStream output, PrintStream error,
+                                      Map<String, String> environment, InputStream stdin) {
+        String format = arguments.get("format", "text").trim().toLowerCase(Locale.ROOT);
+        if (!"text".equals(format) && !"json".equals(format) && !"cbom".equals(format)) {
+            throw new CliException("--format must be text, json, or cbom");
+        }
+        Set<CiphertextFinding> failOn;
+        try {
+            failOn = CiphertextFinding.parseFailOn(arguments.get("fail-on", null));
+        } catch (IllegalArgumentException e) {
+            throw new CliException(e.getMessage(), e);
+        }
+
+        String encryptPrefix = arguments.get("encrypt-prefix", DEFAULT_ENCRYPT_PREFIX);
+        String encryptSuffix = arguments.get("encrypt-suffix", DEFAULT_ENCRYPT_SUFFIX);
+        Charset charset = charset(arguments);
+
+        List<String> files = arguments.getAll("file");
+        String dirArg = arguments.get("dir", null);
+        boolean hasValueSource = arguments.has("value") || arguments.has("value-env") || arguments.isFlagEnabled("value-stdin");
+
+        if (files.isEmpty() && dirArg == null && !hasValueSource) {
+            throw new CliException("inspect requires --file, --dir, --value, --value-env, or --value-stdin");
+        }
+
+        List<InspectedProperty> inspected = new ArrayList<>();
+        if (hasValueSource) {
+            String raw = valueInput(arguments, environment, stdin, charset);
+            String token = unwrapPrefixSuffix(raw.trim(), encryptPrefix, encryptSuffix);
+            String sourceLabel = arguments.isFlagEnabled("value-stdin") ? "<stdin>"
+                    : (arguments.has("value-env") ? "<env>" : "<value>");
+            inspected.add(new InspectedProperty(sourceLabel, 1, "", CiphertextInspector.inspect(token)));
+        }
+        for (String filePath : files) {
+            Path path = Path.of(filePath);
+            inspected.addAll(CiphertextInspector.inspectText(filePath, readFile(path, charset), encryptPrefix, encryptSuffix));
+        }
+        if (dirArg != null) {
+            Path root = Path.of(dirArg);
+            if (!Files.isDirectory(root)) {
+                throw new CliException("--dir must point to an existing directory: " + dirArg);
+            }
+            for (Path candidate : collectConfigFiles(root)) {
+                String label = root.relativize(candidate).toString().replace('\\', '/');
+                inspected.addAll(CiphertextInspector.inspectText(label, readFile(candidate, charset), encryptPrefix, encryptSuffix));
+            }
+        }
+
+        String rendered = switch (format) {
+            case "json" -> CiphertextInspector.formatJson(inspected);
+            case "cbom" -> CiphertextInspector.formatCbomJson(inspected, version());
+            default -> CiphertextInspector.formatText(inspected);
+        };
+        output.print(rendered);
+
+        if (CiphertextInspector.matchesFailOn(inspected, failOn)) {
+            error.println("Policy check failed: one or more encrypted values matched --fail-on=" + arguments.get("fail-on", ""));
+            return EXIT_POLICY_VIOLATION;
+        }
+        return 0;
+    }
+
+    private static List<Path> collectConfigFiles(Path root) {
+        List<Path> found = new ArrayList<>();
+        try {
+            Files.walkFileTree(root, new SimpleFileVisitor<>() {
+                @Override
+                public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
+                    if (!dir.equals(root)) {
+                        Path name = dir.getFileName();
+                        if (name != null && IGNORED_SCAN_DIRS.contains(name.toString())) {
+                            return FileVisitResult.SKIP_SUBTREE;
+                        }
+                    }
+                    return FileVisitResult.CONTINUE;
+                }
+
+                @Override
+                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+                    Path name = file.getFileName();
+                    if (name != null) {
+                        String lower = name.toString().toLowerCase(Locale.ROOT);
+                        if (lower.endsWith(".properties") || lower.endsWith(".yml") || lower.endsWith(".yaml")) {
+                            found.add(file);
+                        }
+                    }
+                    return FileVisitResult.CONTINUE;
+                }
+            });
+        } catch (IOException e) {
+            throw new CliException("unable to scan directory " + root, e);
+        }
+        found.sort(Comparator.comparing(Path::toString));
+        return found;
+    }
+
+    private static void validateSingleStdinFlag(Arguments arguments) {
+        List<String> enabled = new ArrayList<>();
+        for (String flag : STDIN_BOOLEAN_FLAGS) {
+            if (arguments.isFlagEnabled(flag)) {
+                enabled.add("--" + flag);
+            }
+        }
+        if (enabled.size() > 1) {
+            throw new CliException("only one stdin option may be used at a time, got: " + String.join(", ", enabled));
+        }
     }
 
     private static void encryptFile(
@@ -288,6 +452,7 @@ public final class JasyptCli {
         setBooleanIfPresent(properties::setAsymmetricHybrid, arguments, "old-asymmetric-hybrid");
         setBooleanIfPresent(properties::setAsymmetricStrictHybrid, arguments, "old-asymmetric-strict-hybrid");
         setBooleanIfPresent(properties::setAsymmetricHybridAuthenticated, arguments, "old-asymmetric-hybrid-authenticated");
+        setBooleanIfPresent(properties::setAsymmetricRejectV1Hybrid, arguments, "old-asymmetric-reject-v1-hybrid");
         setIntIfPresent(properties::setAsymmetricMinKeyBits, arguments, "old-asymmetric-min-key-bits");
         setIfPresent(properties::setGcmSecretKeyString, arguments.get("old-gcm-secret-key-string", null));
         setIfPresent(properties::setGcmSecretKeyLocation, arguments.get("old-gcm-secret-key-location", null));
@@ -295,6 +460,7 @@ public final class JasyptCli {
         setIfPresent(properties::setGcmSecretKeySalt, arguments.get("old-gcm-secret-key-salt", null));
         setIfPresent(properties::setGcmSecretKeyAlgorithm, arguments.get("old-gcm-secret-key-algorithm", null));
         setBooleanIfPresent(properties::setGcmLegacyDecryption, arguments, "old-gcm-legacy-decryption");
+        setIntIfPresent(properties::setGcmMinKeyBits, arguments, "old-gcm-min-key-bits");
         setIfPresent(properties::setAlgorithm, arguments.get("old-algorithm", null));
         setIfPresent(properties::setKeyObtentionIterations, arguments.get("old-key-obtention-iterations", null));
         setIfPresent(properties::setPoolSize, arguments.get("old-pool-size", null));
@@ -353,27 +519,116 @@ public final class JasyptCli {
         }
     }
 
-    private static String password(
+    private static SecretInput secret(
             Arguments arguments,
-            String passwordOption,
-            String environmentOption,
-            Map<String, String> environment
+            String directOption,
+            String envOption,
+            String stdinOption,
+            String fileOption,
+            Map<String, String> environment,
+            InputStream stdin,
+            Charset charset
     ) {
-        if (arguments.has(passwordOption) && arguments.has(environmentOption)) {
-            throw new CliException("--" + passwordOption + " and --" + environmentOption + " cannot be used together");
+        boolean hasDirect = arguments.has(directOption);
+        boolean hasEnv = arguments.has(envOption);
+        boolean hasStdin = arguments.isFlagEnabled(stdinOption);
+        boolean hasFile = arguments.has(fileOption);
+        int count = (hasDirect ? 1 : 0) + (hasEnv ? 1 : 0) + (hasStdin ? 1 : 0) + (hasFile ? 1 : 0);
+        if (count == 0) {
+            return null;
         }
-        if (arguments.has(environmentOption)) {
-            String variableName = arguments.get(environmentOption, "");
+        if (count > 1) {
+            if (hasDirect && hasEnv && !hasStdin && !hasFile) {
+                throw new CliException("--" + directOption + " and --" + envOption + " cannot be used together");
+            }
+            throw new CliException("specify at most one of --" + directOption + ", --" + envOption
+                    + ", --" + stdinOption + ", or --" + fileOption);
+        }
+        if (hasEnv) {
+            String variableName = arguments.get(envOption, "");
             if (variableName.isBlank()) {
-                throw new CliException("--" + environmentOption + " requires an environment variable name");
+                throw new CliException("--" + envOption + " requires an environment variable name");
             }
             String value = environment.get(variableName);
             if (value == null || value.isEmpty()) {
-                throw new CliException("the environment variable specified by --" + environmentOption + " is not set or is empty");
+                throw new CliException("the environment variable specified by --" + envOption + " is not set or is empty");
+            }
+            return new SecretInput(value, true);
+        }
+        if (hasStdin) {
+            String value = readSecretStream(stdin, charset, "--" + stdinOption);
+            return new SecretInput(value, true);
+        }
+        if (hasFile) {
+            String pathStr = arguments.get(fileOption, "");
+            if (pathStr.isBlank()) {
+                throw new CliException("--" + fileOption + " requires a file path");
+            }
+            String value = stripSingleTrailingNewline(readFile(Path.of(pathStr), charset));
+            if (value.isEmpty()) {
+                throw new CliException("the file specified by --" + fileOption + " is empty");
+            }
+            return new SecretInput(value, true);
+        }
+        return new SecretInput(arguments.get(directOption, null), false);
+    }
+
+    private static String valueInput(Arguments arguments, Map<String, String> environment, InputStream stdin, Charset charset) {
+        boolean hasDirect = arguments.has("value");
+        boolean hasEnv = arguments.has("value-env");
+        boolean hasStdin = arguments.isFlagEnabled("value-stdin");
+        int count = (hasDirect ? 1 : 0) + (hasEnv ? 1 : 0) + (hasStdin ? 1 : 0);
+        if (count == 0) {
+            throw new CliException("--value, --value-env, or --value-stdin is required for " + arguments.command());
+        }
+        if (count > 1) {
+            throw new CliException("specify at most one of --value, --value-env, or --value-stdin");
+        }
+        if (hasEnv) {
+            String variableName = arguments.get("value-env", "");
+            if (variableName.isBlank()) {
+                throw new CliException("--value-env requires an environment variable name");
+            }
+            String value = environment.get(variableName);
+            if (value == null || value.isEmpty()) {
+                throw new CliException("the environment variable specified by --value-env is not set or is empty");
             }
             return value;
         }
-        return arguments.get(passwordOption, null);
+        if (hasStdin) {
+            return readSecretStream(stdin, charset, "--value-stdin");
+        }
+        return required(arguments, "value");
+    }
+
+    private static String readSecretStream(InputStream stdin, Charset charset, String optionLabel) {
+        try {
+            byte[] bytes = stdin.readAllBytes();
+            String decoded = charset.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes))
+                    .toString();
+            String value = stripSingleTrailingNewline(decoded);
+            if (value.isEmpty()) {
+                throw new CliException("standard input for " + optionLabel + " is empty");
+            }
+            return value;
+        } catch (CharacterCodingException e) {
+            throw new CliException("unable to decode standard input for " + optionLabel + " as " + charset.name(), e);
+        } catch (IOException e) {
+            throw new CliException("unable to read standard input for " + optionLabel, e);
+        }
+    }
+
+    private static String stripSingleTrailingNewline(String value) {
+        if (value.endsWith("\r\n")) {
+            return value.substring(0, value.length() - 2);
+        }
+        if (value.endsWith("\n")) {
+            return value.substring(0, value.length() - 1);
+        }
+        return value;
     }
 
     private static EncryptionService upgradeService(Arguments arguments, ConfigurableApplicationContext context) {
@@ -425,18 +680,9 @@ public final class JasyptCli {
         }
     }
 
-    private static String plainValue(Arguments arguments, String decryptPrefix, String decryptSuffix) {
-        String value = required(arguments, "value");
-        if (value.startsWith(decryptPrefix) && value.endsWith(decryptSuffix)) {
-            return value.substring(decryptPrefix.length(), value.length() - decryptSuffix.length());
-        }
-        return value;
-    }
-
-    private static String encryptedValue(Arguments arguments, String encryptPrefix, String encryptSuffix) {
-        String value = required(arguments, "value");
-        if (value.startsWith(encryptPrefix) && value.endsWith(encryptSuffix)) {
-            return value.substring(encryptPrefix.length(), value.length() - encryptSuffix.length());
+    private static String unwrapPrefixSuffix(String value, String prefix, String suffix) {
+        if (value.startsWith(prefix) && value.endsWith(suffix) && value.length() >= prefix.length() + suffix.length()) {
+            return value.substring(prefix.length(), value.length() - suffix.length());
         }
         return value;
     }
@@ -468,11 +714,15 @@ public final class JasyptCli {
         }
     }
 
+    private record SecretInput(String value, boolean literal) {
+    }
+
     private record SetOfCommands() {
         private static boolean isSupported(String command) {
             return command.equals("encrypt") || command.equals("decrypt")
                     || command.equals("encrypt-value") || command.equals("decrypt-value")
-                    || command.equals("reencrypt") || command.equals("upgrade");
+                    || command.equals("reencrypt") || command.equals("upgrade")
+                    || command.equals("inspect");
         }
     }
 
@@ -497,28 +747,31 @@ public final class JasyptCli {
     static final class Arguments {
         private final String command;
         private final Map<String, String> options;
+        private final Map<String, List<String>> multiOptions;
         private final boolean help;
         private final boolean version;
 
-        private Arguments(String command, Map<String, String> options, boolean help, boolean version) {
+        private Arguments(String command, Map<String, String> options, Map<String, List<String>> multiOptions, boolean help, boolean version) {
             this.command = command;
             this.options = options;
+            this.multiOptions = multiOptions;
             this.help = help;
             this.version = version;
         }
 
         static Arguments parse(String[] args) {
             if (args.length == 0) {
-                return new Arguments("", Map.of(), true, false);
+                return new Arguments("", Map.of(), Map.of(), true, false);
             }
             String command = args[0];
             if (command.equals("-h") || command.equals("--help")) {
-                return new Arguments("", Map.of(), true, false);
+                return new Arguments("", Map.of(), Map.of(), true, false);
             }
             if (command.equals("-V") || command.equals("--version")) {
-                return new Arguments("", Map.of(), false, true);
+                return new Arguments("", Map.of(), Map.of(), false, true);
             }
             Map<String, String> options = new HashMap<>();
+            Map<String, List<String>> multiOptions = new HashMap<>();
             boolean help = false;
             for (int i = 1; i < args.length; i++) {
                 String argument = args[i];
@@ -531,16 +784,30 @@ public final class JasyptCli {
                 }
                 String option = argument.substring(2);
                 int equals = option.indexOf('=');
+                String name;
+                String value;
                 if (equals >= 0) {
-                    options.put(option.substring(0, equals), option.substring(equals + 1));
+                    name = option.substring(0, equals);
+                    value = option.substring(equals + 1);
+                    if (STDIN_BOOLEAN_FLAGS.contains(name)
+                            && !"true".equalsIgnoreCase(value.trim())
+                            && !"false".equalsIgnoreCase(value.trim())) {
+                        throw new CliException("--" + name + " must be true or false");
+                    }
+                } else if (STDIN_BOOLEAN_FLAGS.contains(option)) {
+                    name = option;
+                    value = "true";
                 } else {
                     if (i + 1 >= args.length || args[i + 1].startsWith("--")) {
                         throw new CliException("an option requires a value");
                     }
-                    options.put(option, args[++i]);
+                    name = option;
+                    value = args[++i];
                 }
+                options.put(name, value);
+                multiOptions.computeIfAbsent(name, ignored -> new ArrayList<>()).add(value);
             }
-            return new Arguments(command, options, help, false);
+            return new Arguments(command, options, multiOptions, help, false);
         }
 
         String command() {
@@ -551,8 +818,17 @@ public final class JasyptCli {
             return options.getOrDefault(name, defaultValue);
         }
 
+        List<String> getAll(String name) {
+            return multiOptions.getOrDefault(name, List.of());
+        }
+
         boolean has(String name) {
             return options.containsKey(name);
+        }
+
+        boolean isFlagEnabled(String name) {
+            String value = options.get(name);
+            return value != null && "true".equalsIgnoreCase(value.trim());
         }
 
         boolean help() {
@@ -575,12 +851,16 @@ public final class JasyptCli {
                       decrypt-value  Decrypt one value and print the plaintext
                       reencrypt      Re-encrypt a file using --old-* settings
                       upgrade        Upgrade a file from the defaults of an older major version
+                      inspect        Inspect ENC(...) wire formats & generate CycloneDX 1.6 CBOM (zero keys, zero plaintext)
 
                     General Options:
                       -h, --help                Show this help message
                       -V, --version             Print CLI version and exit
-                      --file <path>             Target file for encrypt/decrypt/reencrypt/upgrade
-                      --value <value>           Value for encrypt-value/decrypt-value
+                      --file <path>             Target file (repeatable for inspect)
+                      --dir <path>              Directory to recursively scan for inspect (.properties/.yml/.yaml)
+                      --value <value>           Value for encrypt-value/decrypt-value/inspect
+                      --value-env <name>        Env var containing value for encrypt-value/decrypt-value/inspect
+                      --value-stdin             Read value from stdin (secret-safe; strips one trailing newline)
                       --config <location>       Spring config location
                       --profile <profile>       Active Spring profile
                       --encoding <charset>      File encoding (default UTF-8)
@@ -589,14 +869,22 @@ public final class JasyptCli {
                       --decrypt-prefix <text>   Plaintext value prefix (default DEC()
                       --decrypt-suffix <text>   Plaintext value suffix (default ))
 
+                    Inspect & CBOM Options:
+                      --format <text|json|cbom> Output format for inspect (default text; cbom = CycloneDX 1.6 JSON)
+                      --fail-on <list>          Exit 3 on findings: legacy,quantum-vulnerable,unauthenticated,weak-kdf,weak-key,invalid,any
+
                     AES-256-GCM Options:
                       --gcm-secret-key-location <loc>       Path/resource to Base64 256-bit key
                       --gcm-secret-key-string <b64>         Inline Base64 256-bit key
                       --gcm-secret-key-password-env <name>  Env var containing GCM password
+                      --gcm-secret-key-password-stdin       Read GCM password from stdin (secret-safe)
+                      --gcm-secret-key-password-file <path> Read GCM password from file (secret-safe)
                       --gcm-secret-key-password <password>  GCM password (legacy option)
                       --gcm-secret-key-salt <b64>           Optional Base64 salt for password GCM
                       --gcm-secret-key-algorithm <alg>      PBKDF2 algorithm (default PBKDF2WithHmacSHA256)
                       --gcm-legacy-decryption <bool>        Allow pre-6.0 password GCM decryption
+                      --gcm-min-key-bits <n>                Minimum raw AES key bits (default 256; 0 disables)
+                      --gcm-per-encryption-salt <bool>      Generate a fresh random salt per encrypt() call
 
                     Asymmetric RSA Options:
                       --public-key-location <loc>           Public key location (encrypt)
@@ -609,11 +897,15 @@ public final class JasyptCli {
                       --asymmetric-hybrid <bool>            Enable RSA+AES hybrid encryption
                       --asymmetric-strict-hybrid <bool>     Require payload format to match --asymmetric-hybrid
                       --asymmetric-hybrid-authenticated <b> Use authenticated v2 hybrid envelope
+                      --asymmetric-reject-v1-hybrid <bool>  Reject legacy v1 unauthenticated 128-bit hybrid envelopes
                       --asymmetric-min-key-bits <n>         Minimum RSA key size in bits
 
-                    Password / PBE Options:
+                    Password, Policy & PBE Options:
                       --password-env <name>                 Env var containing current password
+                      --password-stdin                      Read current password from stdin (secret-safe)
+                      --password-file <path>                Read current password from file (secret-safe)
                       --password <password>                 Current password (legacy option)
+                      --quantum-safe-only <bool>            Fail fast if RSA, legacy PBE, or weak AES key size is configured
                       --algorithm <algorithm>               Encryptor algorithm (e.g. AES-256-GCM or PBE)
                       --key-obtention-iterations <n>        PBKDF2 / key derivation iterations
                       --salt-generator-classname <class>    Salt generator class name
@@ -628,6 +920,8 @@ public final class JasyptCli {
                     Reencrypt / Upgrade Options:
                       --old-major-version <n>               Previous major version for upgrade (default 6)
                       --old-password-env <name>             Env var with previous password
+                      --old-password-stdin                  Read previous password from stdin
+                      --old-password-file <path>            Read previous password from file
                       --old-password <value>                Previous password (literal; legacy option)
                       --old-algorithm <value>               Previous algorithm
                       --old-key-obtention-iterations <n>    Previous key derivation iterations
@@ -644,14 +938,18 @@ public final class JasyptCli {
                       --old-asymmetric-hybrid <bool>        Previous asymmetric hybrid mode
                       --old-asymmetric-strict-hybrid <bool> Previous asymmetric strict-hybrid mode
                       --old-asymmetric-hybrid-authenticated <b> Previous asymmetric v2 hybrid mode
+                      --old-asymmetric-reject-v1-hybrid <b> Previous asymmetric reject-v1-hybrid mode
                       --old-asymmetric-min-key-bits <n>     Previous asymmetric min RSA key bits
                       --old-gcm-secret-key-string <v>       Previous GCM secret key string
                       --old-gcm-secret-key-location <v>     Previous GCM secret key location
                       --old-gcm-secret-key-password-env <n> Env var with previous GCM password
+                      --old-gcm-secret-key-password-stdin   Read previous GCM password from stdin
+                      --old-gcm-secret-key-password-file <p> Read previous GCM password from file
                       --old-gcm-secret-key-password <v>     Previous GCM password (literal)
                       --old-gcm-secret-key-salt <v>         Previous GCM salt
                       --old-gcm-secret-key-algorithm <v>    Previous GCM key algorithm
                       --old-gcm-legacy-decryption <bool>    Allow legacy pre-6.0 GCM decryption
+                      --old-gcm-min-key-bits <n>            Previous GCM min key bits
 
                     Tip: Use --option=value when passing values that begin with '--'.
                     """;

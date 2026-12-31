@@ -10,7 +10,15 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Security
+- **Zero-key cryptographic inspection & CycloneDX 1.6 CBOM (`jasypt inspect`, `mvn jasypt:inspect`, `./gradlew jasyptInspect`):** Inspects `ENC(...)` wire headers without keys or plaintext decryption, emits text/JSON/CycloneDX 1.6 CBOM reports, and enforces CI policy gates (`--fail-on legacy,quantum-vulnerable,unauthenticated,weak-kdf,weak-key,invalid,any`).
+- **Actuator `ENC(...)` sanitization (`jasypt.encryptor.sanitize-actuator=true` by default):** Auto-configures `EncryptablePropertySanitizingFunction` when Spring Boot Actuator is present to mask every `ENC(...)`-backed property and `jasypt.encryptor.*` master secret in `/actuator/env` regardless of property name.
+- **Secret-hygiene hardening:** Added `@ToString.Exclude` to all secret fields in `JasyptEncryptorConfigurationProperties`, `SimpleGCMConfig`, and `SimpleAsymmetricConfig`; stopped logging `bean.toString()` in `DefaultLazyEncryptor`; redacted `originalValue`/`resolvedValue` from `DefaultPropertyResolver` `DecryptionException` messages across all modes.
+- **Cryptographic tightening & policy controls:** Enforced 256-bit raw AES-GCM key length by default (`jasypt.encryptor.gcm-min-key-bits=256`, `0` disables; HSM non-extractable keys preserved) and 12-byte GCM IV validation; added opt-in `jasypt.encryptor.asymmetric-reject-v1-hybrid=true`, `jasypt.encryptor.gcm-per-encryption-salt=true`, and fail-fast `jasypt.encryptor.quantum-safe-only=true` policy guard.
+
 ### Added
+- **Bounded plaintext caching (`jasypt.encryptor.cache-mode` & `cache-ttl`):** Supports `MEMORY` (default), `TTL` (time-bounded, default `PT5M`), and `NONE` (zero heap retention) via `CachePolicy`.
+- **Secret-safe CLI & plugin inputs:** Added `--value-stdin`, `--value-env`, `--password-stdin`, `--password-file`, `--old-password-stdin`, `--old-password-file`, `--gcm-secret-key-password-stdin`, and `--gcm-secret-key-password-file` in `jasypt-cli`, plus `passwordEnv` / `valueEnv` parity in `jasypt-maven-plugin` and `passwordFile` / `valueEnv` / `jasyptInspect` parity in `jasypt-gradle-plugin`.
 - Multi-version release pipeline (`master` + `support/*.x` trunks) with automatic `--latest` calculation on GitHub Releases and explicit `CHANGELOG.md` breaking-change injection.
 - Versioned documentation switcher linking back to `6.2.x`, `5.0.x`, `4.0.x`, and `3.0.x` docs and paired `jasypt-spring-boot-samples` branches/tags.
 - Systematic `Since` version metadata across reference tables, how-to guides, Javadoc (`@since`), and Spring Boot configuration metadata.

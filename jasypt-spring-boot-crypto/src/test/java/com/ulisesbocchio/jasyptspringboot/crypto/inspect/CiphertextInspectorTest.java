@@ -1,0 +1,140 @@
+package com.ulisesbocchio.jasyptspringboot.crypto.inspect;
+
+import org.junit.jupiter.api.Test;
+
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.List;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class CiphertextInspectorTest {
+
+    private static String makeJsbV2(int iterations) {
+        byte[] payload = ByteBuffer.allocate(4 + 4 + 16 + 12 + 24)
+                .put(new byte[]{'J', 'S', 'B', 2})
+                .putInt(iterations)
+                .put(new byte[16]) // salt
+                .put(new byte[12]) // iv
+                .put(new byte[24]) // ct + tag
+                .array();
+        return Base64.getEncoder().encodeToString(payload);
+    }
+
+    private static String makeHybrid(boolean v2, int wrappedKeyBytes) {
+        byte[] header = (v2 ? "JASYPT-HYBRID-GCM2\0" : "JASYPT-HYBRID-GCM\0").getBytes(StandardCharsets.US_ASCII);
+        byte[] payload = ByteBuffer.allocate(header.length + 8 + wrappedKeyBytes + 12 + 24)
+                .put(header)
+                .putInt(wrappedKeyBytes)
+                .putInt(12)
+                .put(new byte[wrappedKeyBytes])
+                .put(new byte[12])
+                .put(new byte[24])
+                .array();
+        return Base64.getEncoder().encodeToString(payload);
+    }
+
+    @Test
+    void classifiesStrongAndWeakJsbV2PasswordGcm() {
+        CiphertextInspection strong = CiphertextInspector.inspect(makeJsbV2(600_000));
+        assertEquals(CiphertextFormat.JSB_V2_AES_256_GCM, strong.format());
+        assertEquals(600_000, strong.kdfIterations());
+        assertEquals(256, strong.symmetricKeyBits());
+        assertTrue(strong.authenticated());
+        assertEquals(Boolean.TRUE, strong.quantumSafe());
+        assertTrue(strong.findings().isEmpty());
+
+        CiphertextInspection weak = CiphertextInspector.inspect(makeJsbV2(1_000));
+        assertEquals(CiphertextFormat.JSB_V2_AES_256_GCM, weak.format());
+        assertEquals(1_000, weak.kdfIterations());
+        assertTrue(weak.findings().contains(CiphertextFinding.WEAK_KDF));
+    }
+
+    @Test
+    void classifiesHybridV2AndV1EnvelopesWithRsaKeySize() {
+        CiphertextInspection v2 = CiphertextInspector.inspect(makeHybrid(true, 256));
+        assertEquals(CiphertextFormat.ASYMMETRIC_HYBRID_V2, v2.format());
+        assertEquals(2048, v2.asymmetricKeyBits());
+        assertEquals(256, v2.symmetricKeyBits());
+        assertTrue(v2.authenticated());
+        assertEquals(Boolean.FALSE, v2.quantumSafe());
+        assertEquals(Set.of(CiphertextFinding.QUANTUM_VULNERABLE), v2.findings());
+
+        CiphertextInspection v2Weak = CiphertextInspector.inspect(makeHybrid(true, 128));
+        assertEquals(1024, v2Weak.asymmetricKeyBits());
+        assertTrue(v2Weak.findings().contains(CiphertextFinding.WEAK_KEY));
+        assertTrue(v2Weak.findings().contains(CiphertextFinding.QUANTUM_VULNERABLE));
+
+        CiphertextInspection v1 = CiphertextInspector.inspect(makeHybrid(false, 256));
+        assertEquals(CiphertextFormat.ASYMMETRIC_HYBRID_V1, v1.format());
+        assertEquals(128, v1.symmetricKeyBits());
+        assertFalse(v1.authenticated());
+        assertTrue(v1.findings().contains(CiphertextFinding.LEGACY));
+        assertTrue(v1.findings().contains(CiphertextFinding.UNAUTHENTICATED));
+        assertTrue(v1.findings().contains(CiphertextFinding.QUANTUM_VULNERABLE));
+        assertTrue(v1.findings().contains(CiphertextFinding.WEAK_KEY));
+    }
+
+    @Test
+    void classifiesOpaqueUnversionedAndInvalidTokens() {
+        String rawGcmLike = Base64.getEncoder().encodeToString(new byte[40]);
+        CiphertextInspection opaque = CiphertextInspector.inspect(rawGcmLike);
+        assertEquals(CiphertextFormat.OPAQUE_UNVERSIONED, opaque.format());
+        assertNull(opaque.quantumSafe());
+        assertTrue(opaque.findings().contains(CiphertextFinding.LEGACY));
+
+        String hexPbe = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        CiphertextInspection hex = CiphertextInspector.inspect(hexPbe);
+        assertEquals(CiphertextFormat.OPAQUE_UNVERSIONED, hex.format());
+        assertEquals("hex", hex.encoding());
+
+        CiphertextInspection bad = CiphertextInspector.inspect("!!!not-base64!!!");
+        assertEquals(CiphertextFormat.INVALID_ENCODING, bad.format());
+        assertTrue(bad.findings().contains(CiphertextFinding.INVALID));
+    }
+
+    @Test
+    void inspectsPropertiesFileAndGeneratesTextJsonAndCycloneDxCbom() {
+        String jsbToken = makeJsbV2(600_000);
+        String rsaToken = makeHybrid(true, 384);
+        String content = "db.password=ENC(" + jsbToken + ")\n"
+                + "api.token: ENC(" + rsaToken + ")\n"
+                + "plain.value=hello\n";
+
+        List<InspectedProperty> items = CiphertextInspector.inspectText("application.yml", content, "ENC(", ")");
+        assertEquals(2, items.size());
+        assertEquals("db.password", items.get(0).propertyKey());
+        assertEquals(1, items.get(0).line());
+        assertEquals("api.token", items.get(1).propertyKey());
+        assertEquals(2, items.get(1).line());
+        assertEquals(3072, items.get(1).inspection().asymmetricKeyBits());
+
+        // Outputs must NEVER contain raw ciphertext tokens
+        String text = CiphertextInspector.formatText(items);
+        assertTrue(text.contains("JSB_V2_AES_256_GCM"));
+        assertTrue(text.contains("ASYMMETRIC_HYBRID_V2"));
+        assertFalse(text.contains(jsbToken));
+        assertFalse(text.contains(rsaToken));
+
+        String json = CiphertextInspector.formatJson(items);
+        assertTrue(json.contains("\"quantumSafe\": 1"));
+        assertTrue(json.contains("\"quantumVulnerable\": 1"));
+        assertFalse(json.contains(jsbToken));
+
+        String cbom = CiphertextInspector.formatCbomJson(items, "7.1.0");
+        assertTrue(cbom.contains("\"bomFormat\": \"CycloneDX\""));
+        assertTrue(cbom.contains("\"specVersion\": \"1.6\""));
+        assertTrue(cbom.contains("\"type\": \"cryptographic-asset\""));
+        assertTrue(cbom.contains("\"nistQuantumSecurityLevel\": 5"));
+        assertTrue(cbom.contains("\"nistQuantumSecurityLevel\": 0"));
+        assertTrue(cbom.contains("application.yml:1#db.password"));
+        assertFalse(cbom.contains(jsbToken));
+
+        // Fail-on policy checks
+        assertTrue(CiphertextInspector.matchesFailOn(items, CiphertextFinding.parseFailOn("quantum-vulnerable")));
+        assertFalse(CiphertextInspector.matchesFailOn(items, CiphertextFinding.parseFailOn("weak-kdf")));
+        assertTrue(CiphertextInspector.matchesFailOn(items, CiphertextFinding.parseFailOn("any")));
+    }
+}

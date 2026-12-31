@@ -1,12 +1,15 @@
 package com.ulisesbocchio.jasyptspringboot.properties;
 
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyFilter;
+import com.ulisesbocchio.jasyptspringboot.caching.CacheMode;
 import com.ulisesbocchio.jasyptspringboot.configuration.EnvCopy;
 import com.ulisesbocchio.jasyptspringboot.encryptor.KeyDerivationDefaults;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricConfig;
+import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMByteEncryptor;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMConfig;
 import com.ulisesbocchio.jasyptspringboot.util.AsymmetricCryptography.KeyFormat;
 import lombok.Data;
+import lombok.ToString;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.NestedConfigurationProperty;
 import org.springframework.boot.context.properties.bind.BindHandler;
@@ -22,6 +25,7 @@ import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.MutablePropertySources;
 
 import java.lang.annotation.Annotation;
+import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
 
@@ -95,6 +99,7 @@ public class JasyptEncryptorConfigurationProperties {
      * @see com.ulisesbocchio.jasyptspringboot.crypto.JasyptCompatiblePBEStringEncryptor
      * @see SimpleGCMConfig#getSecretKeyPassword()
      */
+    @ToString.Exclude
     private String password;
 
     /**
@@ -153,10 +158,45 @@ public class JasyptEncryptorConfigurationProperties {
     private boolean asymmetricHybridAuthenticated = true;
 
     /**
+     * When {@code true}, decryption rejects legacy v1 hybrid asymmetric envelopes ({@code JASYPT-HYBRID-GCM\0},
+     * 128-bit DEK without GCM AAD) and accepts only authenticated v2 hybrid envelopes ({@code JASYPT-HYBRID-GCM2\0}).
+     * Defaults to {@code false} in 7.1.x. Since 7.1.0.
+     */
+    private boolean asymmetricRejectV1Hybrid = false;
+
+    /**
      * Minimum RSA key modulus size in bits. Defaults to {@code 2048} in 7.0+ ({@code 0} disables validation).
      * Since 6.1.4 (default changed to {@code 2048} in 7.0.0).
      */
     private int asymmetricMinKeyBits = 2048;
+
+    /**
+     * Policy guard that fails fast if a quantum-vulnerable or unauthenticated mode (classical RSA, legacy PBE,
+     * {@code password-gcm-dual-read}, {@code gcm-legacy-decryption}, or raw AES keys smaller than 256 bits) is
+     * configured. Only authenticated AES-256-GCM modes are permitted when {@code true}. Defaults to {@code false}.
+     * Since 7.1.0.
+     */
+    private boolean quantumSafeOnly = false;
+
+    /**
+     * Whether to auto-configure a Spring Boot Actuator {@code SanitizingFunction} that masks every property backed
+     * by an encrypted ({@code ENC(...)}) value in {@code /actuator/env} and {@code /actuator/configprops} regardless
+     * of property name. Defaults to {@code true}. Since 7.1.0.
+     */
+    private boolean sanitizeActuator = true;
+
+    /**
+     * Controls how decrypted property values are cached in memory: {@code MEMORY} (default, caches until change or
+     * refresh), {@code NONE} (zero heap retention; decrypts on every lookup), or {@code TTL} (evicts entries after
+     * {@link #cacheTtl}). Since 7.1.0.
+     */
+    private CacheMode cacheMode = CacheMode.MEMORY;
+
+    /**
+     * Time-to-live for cached decrypted property values when {@link #cacheMode} is {@link CacheMode#TTL}.
+     * Must be positive; defaults to 5 minutes ({@code PT5M}). Since 7.1.0.
+     */
+    private Duration cacheTtl = Duration.ofMinutes(5);
 
     /**
      * Number of hashing iterations used to derive the encryption key from the password. When not set, the default
@@ -212,6 +252,7 @@ public class JasyptEncryptorConfigurationProperties {
      * @see com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricStringEncryptor
      * @see SimpleAsymmetricConfig#getPrivateKey()
      */
+    @ToString.Exclude
     private String privateKeyString = null;
 
     /**
@@ -261,6 +302,7 @@ public class JasyptEncryptorConfigurationProperties {
      * @see com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMStringEncryptor
      * @see SimpleGCMConfig#getSecretKey()
      */
+    @ToString.Exclude
     private String gcmSecretKeyString = null;
 
     /**
@@ -277,6 +319,7 @@ public class JasyptEncryptorConfigurationProperties {
      * @see com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMStringEncryptor
      * @see SimpleGCMConfig#getSecretKeyPassword()
      */
+    @ToString.Exclude
     private String gcmSecretKeyPassword = null;
 
     /**
@@ -297,6 +340,19 @@ public class JasyptEncryptorConfigurationProperties {
      * @see SimpleGCMConfig#getMaxDecryptionIterations()
      */
     private String gcmMaxDecryptionIterations = null;
+
+    /**
+     * Minimum raw AES-GCM key size in bits ({@code 256} by default; {@code 0} disables enforcement for legacy
+     * 128-bit/192-bit keys). Non-extractable HSM/PKCS#11 keys are unaffected. Since 7.1.0.
+     */
+    private int gcmMinKeyBits = SimpleGCMByteEncryptor.AES_KEY_SIZE;
+
+    /**
+     * When {@code true} in password-mode AES-GCM without an explicit {@link #gcmSecretKeySalt}, generates a fresh
+     * random 16-byte salt per {@code encrypt()} call instead of reusing one salt per encryptor instance.
+     * Defaults to {@code false}. Since 7.1.0.
+     */
+    private boolean gcmPerEncryptionSalt = false;
 
     /**
      * Maximum number of distinct {@code (salt, iterations)} PBKDF2 derived keys kept in the password-mode AES-GCM

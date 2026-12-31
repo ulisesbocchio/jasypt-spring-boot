@@ -40,7 +40,7 @@ public class DefaultLazyEncryptor implements StringEncryptor {
     public DefaultLazyEncryptor(final ConfigurableEnvironment e, final String customEncryptorBeanName, boolean isCustom, final BeanFactory bf) {
         singleton = new Singleton<>(() ->
                 findCustomEncryptor(bf, customEncryptorBeanName)
-                        .map(tap(bean -> log.info("Found Custom Encryptor Bean {} with name: {}", bean, customEncryptorBeanName)))
+                        .map(tap(bean -> log.info("Found Custom Encryptor Bean [{}] with name: {}", bean.getClass().getName(), customEncryptorBeanName)))
                         .orElseGet(() -> {
                             if (isCustom) {
                                 throw new IllegalStateException(String.format("String Encryptor custom Bean not found with name '%s'", customEncryptorBeanName));

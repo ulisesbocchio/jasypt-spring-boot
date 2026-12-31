@@ -17,6 +17,7 @@ Documentation is organized by **what you are trying to do** (following [Diátaxi
 ### CLI & Encryption Tooling
 - [Install the `jasypt` CLI](how-to/install-cli.md) — Homebrew (`brew install ulisesbocchio/tap/jasypt`), `install.sh` with automatic SHA-256 verification, direct GitHub Releases / Maven Central download, and JBang.
 - [Encrypt Files, Rotate Keys & Load Properties](how-to/encrypt-files-and-rotate-keys.md) — In-place file encryption (`DEC(...)` → `ENC(...)`), `reencrypt` key rotation, `base64:` values containing `)`, and Maven `jasypt:load`.
+- [Audit Ciphertexts, CycloneDX CBOM & Runtime Hygiene](how-to/audit-and-cbom-inspection.md) — Zero-key `jasypt inspect`, CycloneDX 1.6 CBOM generation, `--fail-on` CI gates, `stdin`/`file` secret inputs, Actuator sanitization, `cache-mode`, and `quantum-safe-only`.
 
 ### Encryption Modes *(Key Setup → Encrypt → Configure → Retrieve & Decrypt)*
 - [Encrypt with AES-256-GCM (256-Bit Key)](how-to/encrypt-with-aes-gcm-key.md) — **Recommended** for production & CI/CD.

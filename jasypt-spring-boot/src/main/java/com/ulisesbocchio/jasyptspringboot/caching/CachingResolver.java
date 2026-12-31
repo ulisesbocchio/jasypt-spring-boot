@@ -15,6 +15,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.LongSupplier;
 
 /**
  * <p>CachingResolver class.</p>
@@ -37,6 +38,8 @@ public class CachingResolver {
      */
     @Getter
     private final PropertySource<?> delegate;
+    private final CachePolicy cachePolicy;
+    private final LongSupplier nanoTimeSupplier;
     private final ConcurrentHashMap<String, CachedValue> cache;
     private final AtomicLong generation = new AtomicLong();
     private final ThreadLocal<Set<String>> activeFilterEvaluations = new ThreadLocal<>();
@@ -49,9 +52,29 @@ public class CachingResolver {
      * @param delegate the delegate PropertySource to retrieve values from
      */
     public CachingResolver(EncryptablePropertyResolver resolver, EncryptablePropertyFilter filter, PropertySource<?> delegate) {
+        this(resolver, filter, delegate, CachePolicy.memory(), System::nanoTime);
+    }
+
+    /**
+     * Creates a {@link CachingResolver} with an explicit {@link CachePolicy}.
+     *
+     * @param resolver    property value resolver
+     * @param filter      property filter
+     * @param delegate    delegate property source
+     * @param cachePolicy cache retention policy ({@code null} defaults to {@link CachePolicy#memory()})
+     * @since 7.1.0
+     */
+    public CachingResolver(EncryptablePropertyResolver resolver, EncryptablePropertyFilter filter, PropertySource<?> delegate, CachePolicy cachePolicy) {
+        this(resolver, filter, delegate, cachePolicy, System::nanoTime);
+    }
+
+    CachingResolver(EncryptablePropertyResolver resolver, EncryptablePropertyFilter filter, PropertySource<?> delegate,
+                    CachePolicy cachePolicy, LongSupplier nanoTimeSupplier) {
         this.resolver = resolver;
         this.filter = filter;
         this.delegate = delegate;
+        this.cachePolicy = cachePolicy == null ? CachePolicy.memory() : cachePolicy;
+        this.nanoTimeSupplier = nanoTimeSupplier == null ? System::nanoTime : nanoTimeSupplier;
         this.cache = new ConcurrentHashMap<>();
     }
 
@@ -83,7 +106,13 @@ public class CachingResolver {
             return originalValue;
         }
 
-        CachedValue cachedValue = cache.get(name);
+        CacheMode mode = cachePolicy.getMode();
+        CachedValue cachedValue = mode == CacheMode.NONE ? null : cache.get(name);
+        if (cachedValue != null && mode == CacheMode.TTL
+                && cachedValue.expiresAtNanos - nanoTimeSupplier.getAsLong() <= 0) {
+            cache.remove(name, cachedValue);
+            cachedValue = null;
+        }
         if (cachedValue != null && cachedValue.generation == generation.get()
                 && Objects.equals(originalValue, cachedValue.originValue)
                 // A value left encrypted is only good for as long as another source overrides the property.
@@ -124,16 +153,17 @@ public class CachingResolver {
                 RESOLUTION_DEPTH.set(depth);
             }
         }
-        if (depth > 0 || generation.get() != startGeneration) {
-            // Read while another property is being resolved on this thread, or while a cache refresh occurred
-            // concurrently: do not publish a potentially incomplete or stale-policy entry to the cache.
+        if (mode == CacheMode.NONE || depth > 0 || generation.get() != startGeneration) {
+            // Caching disabled, read while another property is being resolved on this thread, or while a cache
+            // refresh occurred concurrently: do not publish an entry to the cache.
             return resolved;
         }
         if (!isIncludedByFilter(name)) {
             cache.remove(name);
             return resolved;
         }
-        CachedValue newCachedValue = new CachedValue(originStringValue, resolved, undecryptable, startGeneration);
+        long expiresAtNanos = mode == CacheMode.TTL ? nanoTimeSupplier.getAsLong() + cachePolicy.getTtlNanos() : 0L;
+        CachedValue newCachedValue = new CachedValue(originStringValue, resolved, undecryptable, startGeneration, expiresAtNanos);
         // If the mapping relationship in the cache changes during
         // the calculation process, then ignore it directly.
         if (cachedValue == null) {
@@ -178,6 +208,7 @@ public class CachingResolver {
         private final String resolvedValue;
         private final boolean undecryptable;
         private final long generation;
+        private final long expiresAtNanos;
     }
 }
 

@@ -25,6 +25,7 @@ public class SimpleAsymmetricByteEncryptor implements ByteEncryptor {
     private final boolean hybrid;
     private final boolean strictHybrid;
     private final boolean hybridAuthenticatedEnvelope;
+    private final boolean rejectV1Hybrid;
     private final int minKeyBits;
 
     /**
@@ -41,6 +42,7 @@ public class SimpleAsymmetricByteEncryptor implements ByteEncryptor {
         hybrid = config.isHybrid();
         strictHybrid = config.isStrictHybrid();
         hybridAuthenticatedEnvelope = config.isHybridAuthenticatedEnvelope();
+        rejectV1Hybrid = config.isRejectV1Hybrid();
         minKeyBits = config.getMinKeyBits();
         privateKey = Singleton.fromLazy((resource, format) -> {
             PrivateKey key = crypto.getPrivateKey(resource, format);
@@ -74,7 +76,7 @@ public class SimpleAsymmetricByteEncryptor implements ByteEncryptor {
         }
         PrivateKey key = privateKey.get();
         try {
-            return this.crypto.decrypt(encryptedMessage, key, hybrid, strictHybrid);
+            return this.crypto.decrypt(encryptedMessage, key, hybrid, strictHybrid, rejectV1Hybrid);
         } catch (EncryptionException e) {
             throw e;
         } catch (Exception e) {

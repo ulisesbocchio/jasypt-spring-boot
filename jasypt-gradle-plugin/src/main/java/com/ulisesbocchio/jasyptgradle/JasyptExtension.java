@@ -1,5 +1,6 @@
 package com.ulisesbocchio.jasyptgradle;
 
+import org.gradle.api.file.DirectoryProperty;
 import org.gradle.api.file.ProjectLayout;
 import org.gradle.api.file.RegularFileProperty;
 import org.gradle.api.model.ObjectFactory;
@@ -14,11 +15,22 @@ import javax.inject.Inject;
 public class JasyptExtension {
     private final Property<String> password;
     private final Property<String> passwordEnv;
+    private final RegularFileProperty passwordFile;
+    private final Property<String> gcmSecretKeyPasswordEnv;
+    private final RegularFileProperty gcmSecretKeyPasswordFile;
+    private final Property<Integer> gcmMinKeyBits;
+    private final Property<Boolean> gcmPerEncryptionSalt;
+    private final Property<Boolean> asymmetricRejectV1Hybrid;
+    private final Property<Boolean> quantumSafeOnly;
     private final Property<String> algorithm;
     private final Property<String> config;
     private final Property<String> profile;
     private final RegularFileProperty file;
     private final Property<String> value;
+    private final Property<String> valueEnv;
+    private final DirectoryProperty inspectDir;
+    private final Property<String> inspectFormat;
+    private final Property<String> inspectFailOn;
     private final Property<String> encoding;
     private final Property<String> encryptPrefix;
     private final Property<String> encryptSuffix;
@@ -26,6 +38,7 @@ public class JasyptExtension {
     private final Property<String> decryptSuffix;
     private final Property<String> oldPassword;
     private final Property<String> oldPasswordEnv;
+    private final RegularFileProperty oldPasswordFile;
     private final Property<String> oldAlgorithm;
     private final Property<String> oldPrivateKeyString;
     private final Property<String> oldPrivateKeyLocation;
@@ -48,11 +61,22 @@ public class JasyptExtension {
     public JasyptExtension(ObjectFactory objects, ProjectLayout layout) {
         password = objects.property(String.class);
         passwordEnv = objects.property(String.class);
+        passwordFile = objects.fileProperty();
+        gcmSecretKeyPasswordEnv = objects.property(String.class);
+        gcmSecretKeyPasswordFile = objects.fileProperty();
+        gcmMinKeyBits = objects.property(Integer.class);
+        gcmPerEncryptionSalt = objects.property(Boolean.class);
+        asymmetricRejectV1Hybrid = objects.property(Boolean.class);
+        quantumSafeOnly = objects.property(Boolean.class);
         algorithm = objects.property(String.class);
         config = objects.property(String.class);
         profile = objects.property(String.class);
         file = objects.fileProperty();
         value = objects.property(String.class);
+        valueEnv = objects.property(String.class);
+        inspectDir = objects.directoryProperty();
+        inspectFormat = objects.property(String.class);
+        inspectFailOn = objects.property(String.class);
         encoding = objects.property(String.class);
         encryptPrefix = objects.property(String.class);
         encryptSuffix = objects.property(String.class);
@@ -60,6 +84,7 @@ public class JasyptExtension {
         decryptSuffix = objects.property(String.class);
         oldPassword = objects.property(String.class);
         oldPasswordEnv = objects.property(String.class);
+        oldPasswordFile = objects.fileProperty();
         oldAlgorithm = objects.property(String.class);
         oldPrivateKeyString = objects.property(String.class);
         oldPrivateKeyLocation = objects.property(String.class);
@@ -218,5 +243,65 @@ public class JasyptExtension {
 
     public Property<Integer> getOldMajorVersion() {
         return oldMajorVersion;
+    }
+
+    /** @since 7.1.0 */
+    public RegularFileProperty getPasswordFile() {
+        return passwordFile;
+    }
+
+    /** @since 7.1.0 */
+    public Property<String> getGcmSecretKeyPasswordEnv() {
+        return gcmSecretKeyPasswordEnv;
+    }
+
+    /** @since 7.1.0 */
+    public RegularFileProperty getGcmSecretKeyPasswordFile() {
+        return gcmSecretKeyPasswordFile;
+    }
+
+    /** @since 7.1.0 */
+    public Property<Integer> getGcmMinKeyBits() {
+        return gcmMinKeyBits;
+    }
+
+    /** @since 7.1.0 */
+    public Property<Boolean> getGcmPerEncryptionSalt() {
+        return gcmPerEncryptionSalt;
+    }
+
+    /** @since 7.1.0 */
+    public Property<Boolean> getAsymmetricRejectV1Hybrid() {
+        return asymmetricRejectV1Hybrid;
+    }
+
+    /** @since 7.1.0 */
+    public Property<Boolean> getQuantumSafeOnly() {
+        return quantumSafeOnly;
+    }
+
+    /** @since 7.1.0 */
+    public Property<String> getValueEnv() {
+        return valueEnv;
+    }
+
+    /** @since 7.1.0 */
+    public RegularFileProperty getOldPasswordFile() {
+        return oldPasswordFile;
+    }
+
+    /** @since 7.1.0 */
+    public DirectoryProperty getInspectDir() {
+        return inspectDir;
+    }
+
+    /** @since 7.1.0 */
+    public Property<String> getInspectFormat() {
+        return inspectFormat;
+    }
+
+    /** @since 7.1.0 */
+    public Property<String> getInspectFailOn() {
+        return inspectFailOn;
     }
 }

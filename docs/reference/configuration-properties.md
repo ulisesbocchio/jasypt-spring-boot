@@ -43,6 +43,7 @@ Complete reference for all `jasypt.encryptor.*` properties bound by `JasyptEncry
 | `jasypt.encryptor.asymmetric-strict-hybrid` | `true` | `6.1.4` *(default `true` since `7.0.0`)* | Reject raw-RSA payloads in hybrid mode and reject hybrid envelopes when hybrid mode is disabled |
 | `jasypt.encryptor.asymmetric-hybrid-authenticated` | `true` | `6.1.4` *(default `true` since `7.0.0`)* | Write v2 hybrid envelopes (`JASYPT-HYBRID-GCM2\0`, AES-256 DEK, GCM AAD over header + wrapped key) |
 | `jasypt.encryptor.asymmetric-min-key-bits` | `2048` | `6.1.4` *(default `2048` since `7.0.0`)* | Minimum RSA modulus size in bits (`0` disables validation) |
+| `jasypt.encryptor.asymmetric-reject-v1-hybrid` | `false` | `7.1.0` | Reject legacy v1 `JASYPT-HYBRID-GCM\0` envelopes (128-bit DEK, no AAD) and accept only v2 authenticated envelopes |
 
 ---
 
@@ -58,6 +59,9 @@ Complete reference for all `jasypt.encryptor.*` properties bound by `JasyptEncry
 | `jasypt.encryptor.gcm-legacy-decryption` | `false` | `6.0.0` | Temporarily allow pre-6.0 password-based AES-GCM values during `upgrade` / migration |
 | `jasypt.encryptor.gcm-max-decryption-iterations` | `1000000` | `6.1.4` | Maximum PBKDF2 iteration count accepted from password-mode AES-GCM ciphertext headers |
 | `jasypt.encryptor.gcm-derived-key-cache-size` | `512` | `6.2.0` | Maximum distinct `(salt, iterations)` derived keys kept in the password-mode AES-GCM LRU cache |
+| `jasypt.encryptor.gcm-min-key-bits` | `256` | `7.1.0` | Minimum raw AES key size in bits for `gcm-secret-key-*` (`0` disables validation; NIST/CNSA 2.0 quantum-safe baseline is `256`) |
+| `jasypt.encryptor.gcm-per-encryption-salt` | `false` | `7.1.0` | Derive a fresh random 16-byte PBKDF2 salt on every `encrypt()` call in password-based AES-256-GCM mode (slower, eliminates salt reuse across ciphertexts) |
+| `jasypt.encryptor.quantum-safe-only` | `false` | `7.1.0` | Fail fast if configured with quantum-vulnerable RSA (`private-key-*`/`public-key-*`), legacy PBE, legacy fallback flags, or `gcm-min-key-bits < 256` |
 
 ---
 
@@ -88,4 +92,7 @@ Complete reference for all `jasypt.encryptor.*` properties bound by `JasyptEncry
 | `jasypt.encryptor.refreshed-event-classes` | *(empty)* | `3.0.4` | Extra `ApplicationEvent` class names that trigger decrypted-property cache invalidation |
 | `jasypt.encryptor.reset-logging-system` | `true` | `5.0.0` | Re-initialize Spring Boot's `LoggingSystem` after wrapping property sources so logging config can use `ENC(...)` |
 | `jasypt.encryptor.early` | `false` | `6.0.0` | Wrap property sources during environment preparation for integrations reading properties in a `BeanDefinitionRegistryPostProcessor` |
+| `jasypt.encryptor.sanitize-actuator` | `true` | `7.1.0` | Auto-configure a Spring Boot Actuator `SanitizingFunction` that masks `ENC(...)`-backed properties and `jasypt.encryptor.*` master secrets in `/actuator/env` |
+| `jasypt.encryptor.cache-mode` | `MEMORY` | `7.1.0` | Decrypted property cache policy: `MEMORY` (cache until refresh), `NONE` (never retain plaintext in cache), or `TTL` (evict after `cache-ttl`) |
+| `jasypt.encryptor.cache-ttl` | `5m` | `7.1.0` | Time-to-live for cached decrypted values when `cache-mode=TTL` (Spring Boot `Duration`, e.g., `30s`, `5m`) |
 | `jasypt.encryptor.bootstrap` | `true` | `1.17` | Starter only: enables encryptable properties in a Spring Cloud bootstrap context |

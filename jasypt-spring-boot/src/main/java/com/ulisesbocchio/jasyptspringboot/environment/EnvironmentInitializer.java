@@ -1,6 +1,8 @@
 package com.ulisesbocchio.jasyptspringboot.environment;
 
 import com.ulisesbocchio.jasyptspringboot.*;
+import com.ulisesbocchio.jasyptspringboot.caching.CacheMode;
+import com.ulisesbocchio.jasyptspringboot.caching.CachePolicy;
 import com.ulisesbocchio.jasyptspringboot.configuration.EnvCopy;
 import com.ulisesbocchio.jasyptspringboot.detector.DefaultLazyPropertyDetector;
 import com.ulisesbocchio.jasyptspringboot.encryptor.DefaultLazyEncryptor;
@@ -9,10 +11,12 @@ import com.ulisesbocchio.jasyptspringboot.resolver.DefaultLazyPropertyResolver;
 import com.ulisesbocchio.jasyptspringboot.wrapper.EncryptableMutablePropertySourcesWrapper;
 import lombok.extern.slf4j.Slf4j;
 import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
 import org.springframework.core.convert.support.ConfigurableConversionService;
 import org.springframework.core.env.*;
 
+import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -94,7 +98,10 @@ public class EnvironmentInitializer {
         StringEncryptor actualEncryptor = Optional.ofNullable(encryptor).orElseGet(() -> new DefaultLazyEncryptor(environment));
         EncryptablePropertyDetector actualDetector = Optional.ofNullable(detector).orElseGet(() -> new DefaultLazyPropertyDetector(environment));
         EncryptablePropertyResolver actualResolver = Optional.ofNullable(resolver).orElseGet(() -> new DefaultLazyPropertyResolver(actualDetector, actualEncryptor, environment, environment));
-        return new EncryptablePropertySourceConverter(actualInterceptionMode, actualSkipPropertySourceClasses, actualResolver, actualFilter);
+        Binder binder = Binder.get(new EnvCopy(environment).get());
+        CacheMode cacheMode = binder.bind("jasypt.encryptor.cache-mode", CacheMode.class).orElse(CacheMode.MEMORY);
+        Duration cacheTtl = binder.bind("jasypt.encryptor.cache-ttl", Duration.class).orElse(CachePolicy.DEFAULT_TTL);
+        return new EncryptablePropertySourceConverter(actualInterceptionMode, actualSkipPropertySourceClasses, actualResolver, actualFilter, CachePolicy.of(cacheMode, cacheTtl));
     }
 
     static MutableConfigurablePropertyResolver createPropertyResolver(MutablePropertySources propertySources) {

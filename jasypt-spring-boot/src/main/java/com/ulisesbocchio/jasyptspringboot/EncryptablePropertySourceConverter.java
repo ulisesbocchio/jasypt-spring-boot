@@ -2,6 +2,7 @@ package com.ulisesbocchio.jasyptspringboot;
 
 import com.ulisesbocchio.jasyptspringboot.aop.EncryptableMutablePropertySourcesInterceptor;
 import com.ulisesbocchio.jasyptspringboot.aop.EncryptablePropertySourceMethodInterceptor;
+import com.ulisesbocchio.jasyptspringboot.caching.CachePolicy;
 import com.ulisesbocchio.jasyptspringboot.configuration.EnvCopy;
 import com.ulisesbocchio.jasyptspringboot.util.ClassUtils;
 import com.ulisesbocchio.jasyptspringboot.wrapper.*;
@@ -49,6 +50,7 @@ public class EncryptablePropertySourceConverter {
     private final List<Class<PropertySource<?>>> skipPropertySourceClasses;
     private final EncryptablePropertyResolver propertyResolver;
     private final EncryptablePropertyFilter propertyFilter;
+    private final CachePolicy cachePolicy;
 
     /**
      * <p>Constructor for EncryptablePropertySourceConverter.</p>
@@ -59,10 +61,25 @@ public class EncryptablePropertySourceConverter {
      * @param propertyFilter a {@link com.ulisesbocchio.jasyptspringboot.EncryptablePropertyFilter} object
      */
     public EncryptablePropertySourceConverter(InterceptionMode interceptionMode, List<Class<PropertySource<?>>> skipPropertySourceClasses, EncryptablePropertyResolver propertyResolver, EncryptablePropertyFilter propertyFilter) {
+        this(interceptionMode, skipPropertySourceClasses, propertyResolver, propertyFilter, CachePolicy.memory());
+    }
+
+    /**
+     * Creates an {@link EncryptablePropertySourceConverter} with an explicit {@link CachePolicy}.
+     *
+     * @param interceptionMode          wrapping or proxying mode
+     * @param skipPropertySourceClasses property source classes to leave unwrapped
+     * @param propertyResolver          property value resolver
+     * @param propertyFilter            property filter
+     * @param cachePolicy               cache retention policy ({@code null} defaults to {@link CachePolicy#memory()})
+     * @since 7.1.0
+     */
+    public EncryptablePropertySourceConverter(InterceptionMode interceptionMode, List<Class<PropertySource<?>>> skipPropertySourceClasses, EncryptablePropertyResolver propertyResolver, EncryptablePropertyFilter propertyFilter, CachePolicy cachePolicy) {
         this.interceptionMode = interceptionMode;
         this.skipPropertySourceClasses = Stream.concat(skipPropertySourceClasses.stream(), defaultSkipPropertySourceClasses().stream()).collect(toList());
         this.propertyResolver = propertyResolver;
         this.propertyFilter = propertyFilter;
+        this.cachePolicy = cachePolicy == null ? CachePolicy.memory() : cachePolicy;
         this.nestedPropertySourceClasses = nestedPropertySourceClasses();
     }
 
@@ -234,7 +251,7 @@ public class EncryptablePropertySourceConverter {
         proxyFactory.setProxyTargetClass(true);
         proxyFactory.addInterface(EncryptablePropertySource.class);
         proxyFactory.setTarget(propertySource);
-        proxyFactory.addAdvice(new EncryptablePropertySourceMethodInterceptor<>(propertySource, propertyResolver, propertyFilter));
+        proxyFactory.addAdvice(new EncryptablePropertySourceMethodInterceptor<>(propertySource, propertyResolver, propertyFilter, cachePolicy));
         return (PropertySource<T>) proxyFactory.getProxy();
     }
 
@@ -244,16 +261,16 @@ public class EncryptablePropertySourceConverter {
         if (needsProxyAnyway(propertySource)) {
             encryptablePropertySource = proxyPropertySource(propertySource);
         } else if (propertySource instanceof SystemEnvironmentPropertySource) {
-            encryptablePropertySource = (PropertySource<T>) new EncryptableSystemEnvironmentPropertySourceWrapper((SystemEnvironmentPropertySource) propertySource, propertyResolver, propertyFilter);
+            encryptablePropertySource = (PropertySource<T>) new EncryptableSystemEnvironmentPropertySourceWrapper((SystemEnvironmentPropertySource) propertySource, propertyResolver, propertyFilter, cachePolicy);
         } else if (propertySource instanceof MapPropertySource) {
-            encryptablePropertySource = (PropertySource<T>) new EncryptableMapPropertySourceWrapper((MapPropertySource) propertySource, propertyResolver, propertyFilter);
+            encryptablePropertySource = (PropertySource<T>) new EncryptableMapPropertySourceWrapper((MapPropertySource) propertySource, propertyResolver, propertyFilter, cachePolicy);
         } else if (propertySource instanceof CompositePropertySource || isNestedPropertySource(propertySource)) {
             // Keeps the original sources reachable for libraries that look for them by type
-            encryptablePropertySource = (PropertySource<T>) new EncryptableCompositePropertySourceWrapper((EnumerablePropertySource<?>) propertySource, propertyResolver, propertyFilter);
+            encryptablePropertySource = (PropertySource<T>) new EncryptableCompositePropertySourceWrapper((EnumerablePropertySource<?>) propertySource, propertyResolver, propertyFilter, cachePolicy);
         } else if (propertySource instanceof EnumerablePropertySource) {
-            encryptablePropertySource = new EncryptableEnumerablePropertySourceWrapper<>((EnumerablePropertySource) propertySource, propertyResolver, propertyFilter);
+            encryptablePropertySource = new EncryptableEnumerablePropertySourceWrapper<>((EnumerablePropertySource) propertySource, propertyResolver, propertyFilter, cachePolicy);
         } else {
-            encryptablePropertySource = new EncryptablePropertySourceWrapper<>(propertySource, propertyResolver, propertyFilter);
+            encryptablePropertySource = new EncryptablePropertySourceWrapper<>(propertySource, propertyResolver, propertyFilter, cachePolicy);
         }
         return encryptablePropertySource;
     }

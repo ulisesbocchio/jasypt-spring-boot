@@ -8,6 +8,7 @@ import com.ulisesbocchio.jasyptspringboot.util.KeyResourceLocations;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.SneakyThrows;
+import lombok.ToString;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.core.io.Resource;
@@ -34,9 +35,25 @@ public class SimpleGCMConfig {
     private ResourceLoader resourceLoader = new DefaultResourceLoader();
     private Resource secretKeyResource;
     private String secretKeyLocation;
+    @ToString.Exclude
     private String secretKey;
+    @ToString.Exclude
     private String secretKeyPassword;
     private String secretKeySalt;
+    /**
+     * Minimum raw AES key size in bits ({@code 256} by default; {@code 0} disables key-length enforcement).
+     * Ignored for non-extractable HSM/PKCS#11 {@link SecretKey} instances whose {@link SecretKey#getEncoded()} returns {@code null}.
+     *
+     * @since 7.1.0
+     */
+    private int minKeyBits = SimpleGCMByteEncryptor.AES_KEY_SIZE;
+    /**
+     * When {@code true} in password mode (without an explicit fixed salt), generates a fresh random 16-byte salt
+     * for every {@code encrypt()} call instead of reusing one salt per encryptor instance. Defaults to {@code false}.
+     *
+     * @since 7.1.0
+     */
+    private boolean perEncryptionSalt = false;
     private String algorithm = "AES/GCM/NoPadding";
     private String secretKeyAlgorithm = "PBKDF2WithHmacSHA256";
     /**
@@ -67,6 +84,7 @@ public class SimpleGCMConfig {
      * PBKDF2 iterations for the values described in {@link #legacyDecryption}.
      */
     private int legacySecretKeyIterations = KeyDerivationDefaults.LEGACY_ITERATIONS;
+    @ToString.Exclude
     private SecretKey actualKey = null;
     private SaltGenerator saltGenerator = null;
     private IvGenerator ivGenerator = null;
@@ -109,6 +127,10 @@ public class SimpleGCMConfig {
                 (secretKeySalt == null ?
                         null :
                         new FixedBase64ByteArraySaltGenerator(secretKeySalt));
+    }
+
+    boolean hasExplicitSalt() {
+        return saltGenerator != null || secretKeySalt != null;
     }
 
     /**

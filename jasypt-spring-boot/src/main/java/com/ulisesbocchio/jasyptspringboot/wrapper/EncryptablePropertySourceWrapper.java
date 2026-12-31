@@ -1,5 +1,6 @@
 package com.ulisesbocchio.jasyptspringboot.wrapper;
 
+import com.ulisesbocchio.jasyptspringboot.caching.CachePolicy;
 import com.ulisesbocchio.jasyptspringboot.caching.CachingDelegateEncryptablePropertySource;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyFilter;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyResolver;
@@ -27,8 +28,17 @@ public class EncryptablePropertySourceWrapper<T> extends PropertySource<T> imple
      * @param filter a {@link com.ulisesbocchio.jasyptspringboot.EncryptablePropertyFilter} object
      */
     public EncryptablePropertySourceWrapper(PropertySource<T> delegate, EncryptablePropertyResolver resolver, EncryptablePropertyFilter filter) {
+        this(delegate, resolver, filter, CachePolicy.memory());
+    }
+
+    /**
+     * Creates an {@link EncryptablePropertySourceWrapper} with an explicit {@link CachePolicy}.
+     *
+     * @since 7.1.0
+     */
+    public EncryptablePropertySourceWrapper(PropertySource<T> delegate, EncryptablePropertyResolver resolver, EncryptablePropertyFilter filter, CachePolicy cachePolicy) {
         super(delegate.getName(), delegate.getSource());
-        encryptableDelegate = new CachingDelegateEncryptablePropertySource<>(delegate, resolver, filter);
+        encryptableDelegate = new CachingDelegateEncryptablePropertySource<>(delegate, resolver, filter, cachePolicy);
     }
 
     /** {@inheritDoc} */

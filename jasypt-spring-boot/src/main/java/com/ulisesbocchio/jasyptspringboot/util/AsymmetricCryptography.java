@@ -294,6 +294,22 @@ public class AsymmetricCryptography {
      */
     @SneakyThrows
     public byte[] decrypt(byte[] msg, PrivateKey key, boolean expectHybrid, boolean strictHybrid) {
+        return decrypt(msg, key, expectHybrid, strictHybrid, false);
+    }
+
+    /**
+     * Decrypts a ciphertext while optionally enforcing hybrid mode and rejecting legacy unauthenticated v1 hybrid envelopes.
+     *
+     * @param msg            ciphertext bytes
+     * @param key            recipient RSA private key
+     * @param expectHybrid   expected hybrid mode when {@code strictHybrid} is enabled
+     * @param strictHybrid   when {@code true}, rejects raw RSA in hybrid mode and hybrid envelopes in raw mode
+     * @param rejectV1Hybrid when {@code true}, rejects legacy v1 hybrid envelopes ({@code JASYPT-HYBRID-GCM\0}, 128-bit DEK, no AAD)
+     * @return decrypted plaintext bytes
+     * @since 7.1.0
+     */
+    @SneakyThrows
+    public byte[] decrypt(byte[] msg, PrivateKey key, boolean expectHybrid, boolean strictHybrid, boolean rejectV1Hybrid) {
         boolean v2 = isHybridV2(msg);
         boolean v1 = !v2 && isHybrid(msg);
         boolean hybridEnvelope = v1 || v2;
@@ -301,6 +317,11 @@ public class AsymmetricCryptography {
             throw new IllegalArgumentException(expectHybrid
                     ? "Expected hybrid asymmetric ciphertext but received non-hybrid payload"
                     : "Received hybrid asymmetric ciphertext while hybrid mode is disabled");
+        }
+        if (v1 && rejectV1Hybrid) {
+            throw new IllegalArgumentException(
+                    "Legacy unauthenticated v1 hybrid asymmetric ciphertext (JASYPT-HYBRID-GCM, 128-bit DEK, no AAD) "
+                            + "is rejected because asymmetric-reject-v1-hybrid is enabled; re-encrypt to authenticated v2 hybrid (JASYPT-HYBRID-GCM2)");
         }
         if (v2) {
             return decryptHybrid(msg, key, HYBRID_V2_HEADER, true);

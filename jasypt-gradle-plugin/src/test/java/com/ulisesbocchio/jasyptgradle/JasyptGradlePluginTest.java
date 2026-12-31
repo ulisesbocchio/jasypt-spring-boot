@@ -316,6 +316,26 @@ class JasyptGradlePluginTest {
     }
 
     @Test
+    void inspectsEncryptedFileAndEmitsCycloneDxCbomWithoutKeys() throws Exception {
+        runner().withArguments("jasyptEncrypt").build();
+        Files.writeString(projectDir.resolve("build.gradle"), """
+                plugins {
+                    id 'com.github.ulisesbocchio.jasypt'
+                }
+
+                jasypt {
+                    inspectFormat = 'cbom'
+                }
+                """);
+
+        String output = runner().withArguments("jasyptInspect").build().getOutput();
+        assertThat(output)
+                .contains("\"bomFormat\": \"CycloneDX\"")
+                .contains("\"specVersion\": \"1.6\"")
+                .contains("JSB_V2_AES_256_GCM");
+    }
+
+    @Test
     void pluginMarkerPomMatchesGradlePluginCoordinates() throws Exception {
         Path markerPom = Path.of("..", "jasypt-gradle-plugin-marker", "pom.xml").normalize();
         assertThat(markerPom).isRegularFile();

@@ -17,18 +17,33 @@ import org.springframework.context.ConfigurableApplicationContext;
 public abstract class AbstractValueJasyptMojo extends AbstractJasyptMojo {
 
     /**
-     * The decrypted property suffix
+     * The value to encrypt or decrypt
      */
     @Parameter(property = "jasypt.plugin.value")
     private String value = null;
 
+    /**
+     * Environment variable name containing the value to encrypt or decrypt (secret-safe alternative to
+     * {@code -Djasypt.plugin.value=...}).
+     *
+     * @since 7.1.0
+     */
+    @Parameter(property = "jasypt.plugin.valueEnv")
+    private String valueEnv = null;
+
     @Override
     void run(EncryptionService encryptionService, ConfigurableApplicationContext context, String encryptPrefix, String encryptSuffix, String decryptPrefix, String decryptSuffix)
             throws MojoExecutionException {
-        if (value == null) {
+        boolean hasValue = value != null;
+        boolean hasValueEnv = valueEnv != null && !valueEnv.isBlank();
+        if (hasValue && hasValueEnv) {
+            throw new MojoExecutionException("jasypt.plugin.value and jasypt.plugin.valueEnv cannot be used together");
+        }
+        String resolvedValue = hasValueEnv ? requireEnv(valueEnv, "jasypt.plugin.valueEnv") : value;
+        if (resolvedValue == null) {
             throw new MojoExecutionException("No jasypt.plugin.value property provided");
         }
-        run(encryptionService, value, encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix);
+        run(encryptionService, resolvedValue, encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix);
     }
 
     /**

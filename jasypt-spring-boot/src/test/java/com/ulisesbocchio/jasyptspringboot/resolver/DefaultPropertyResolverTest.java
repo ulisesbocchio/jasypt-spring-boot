@@ -95,10 +95,11 @@ class DefaultPropertyResolverTest {
     }
 
     @Test
-    void wrapsDecryptionFailure() {
+    void wrapsDecryptionFailureWithoutLeakingRawOrResolvedValues() {
         assertThatThrownBy(() -> resolver(new MockEnvironment()).resolvePropertyValue("ENC(not-encrypted)"))
                 .isInstanceOf(DecryptionException.class)
-                .hasMessageContaining("Unable to decrypt property: ENC(not-encrypted)")
+                .hasMessageContaining("Unable to decrypt property.")
+                .hasMessageNotContaining("not-encrypted")
                 .hasCauseInstanceOf(EncryptionException.class);
     }
 

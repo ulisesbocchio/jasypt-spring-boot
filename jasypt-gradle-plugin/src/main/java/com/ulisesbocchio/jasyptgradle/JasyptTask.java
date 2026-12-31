@@ -3,9 +3,11 @@ package com.ulisesbocchio.jasyptgradle;
 import com.ulisesbocchio.jasyptcli.JasyptCli;
 import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
+import org.gradle.api.file.DirectoryProperty;
 import org.gradle.api.file.RegularFileProperty;
 import org.gradle.api.provider.Property;
 import org.gradle.api.tasks.Input;
+import org.gradle.api.tasks.InputDirectory;
 import org.gradle.api.tasks.InputFile;
 import org.gradle.api.tasks.Internal;
 import org.gradle.api.tasks.Optional;
@@ -36,12 +38,66 @@ public abstract class JasyptTask extends DefaultTask {
     @Internal
     public abstract Property<String> getValue();
 
+    /** @since 7.1.0 */
+    @Optional
+    @Input
+    public abstract Property<String> getValueEnv();
+
     @Internal
     public abstract Property<String> getPassword();
 
     @Optional
     @Input
     public abstract Property<String> getPasswordEnv();
+
+    /** @since 7.1.0 */
+    @Internal
+    public abstract RegularFileProperty getPasswordFile();
+
+    /** @since 7.1.0 */
+    @Optional
+    @Input
+    public abstract Property<String> getGcmSecretKeyPasswordEnv();
+
+    /** @since 7.1.0 */
+    @Internal
+    public abstract RegularFileProperty getGcmSecretKeyPasswordFile();
+
+    /** @since 7.1.0 */
+    @Optional
+    @Input
+    public abstract Property<Integer> getGcmMinKeyBits();
+
+    /** @since 7.1.0 */
+    @Optional
+    @Input
+    public abstract Property<Boolean> getGcmPerEncryptionSalt();
+
+    /** @since 7.1.0 */
+    @Optional
+    @Input
+    public abstract Property<Boolean> getAsymmetricRejectV1Hybrid();
+
+    /** @since 7.1.0 */
+    @Optional
+    @Input
+    public abstract Property<Boolean> getQuantumSafeOnly();
+
+    /** @since 7.1.0 */
+    @Optional
+    @InputDirectory
+    @PathSensitive(PathSensitivity.RELATIVE)
+    public abstract DirectoryProperty getInspectDir();
+
+    /** @since 7.1.0 */
+    @Optional
+    @Input
+    public abstract Property<String> getInspectFormat();
+
+    /** @since 7.1.0 */
+    @Optional
+    @Input
+    public abstract Property<String> getInspectFailOn();
 
     @Optional
     @Input
@@ -81,6 +137,10 @@ public abstract class JasyptTask extends DefaultTask {
     @Optional
     @Input
     public abstract Property<String> getOldPasswordEnv();
+
+    /** @since 7.1.0 */
+    @Internal
+    public abstract RegularFileProperty getOldPasswordFile();
 
     @Optional
     @Input
@@ -149,42 +209,63 @@ public abstract class JasyptTask extends DefaultTask {
 
     @TaskAction
     public void executeJasypt() {
+        String cmd = getCommand().get();
         List<String> arguments = new ArrayList<>();
-        arguments.add(getCommand().get());
+        arguments.add(cmd);
         add(arguments, "file", getFile().getOrNull() == null ? null : getFile().get().getAsFile().getPath());
         add(arguments, "value", getValue().getOrNull());
-        add(arguments, "password", getPassword().getOrNull());
-        add(arguments, "password-env", getPasswordEnv().getOrNull());
-        add(arguments, "algorithm", getAlgorithm().getOrNull());
-        add(arguments, "config", getConfig().getOrNull());
-        add(arguments, "profile", getProfile().getOrNull());
-        add(arguments, "encoding", getEncoding().getOrNull());
-        add(arguments, "encrypt-prefix", getEncryptPrefix().getOrNull());
-        add(arguments, "encrypt-suffix", getEncryptSuffix().getOrNull());
-        add(arguments, "decrypt-prefix", getDecryptPrefix().getOrNull());
-        add(arguments, "decrypt-suffix", getDecryptSuffix().getOrNull());
-        add(arguments, "old-password", getOldPassword().getOrNull());
-        add(arguments, "old-password-env", getOldPasswordEnv().getOrNull());
-        add(arguments, "old-algorithm", getOldAlgorithm().getOrNull());
-        add(arguments, "old-private-key-string", getOldPrivateKeyString().getOrNull());
-        add(arguments, "old-private-key-location", getOldPrivateKeyLocation().getOrNull());
-        add(arguments, "old-private-key-format", getOldPrivateKeyFormat().getOrNull());
-        add(arguments, "old-asymmetric-algorithm", getOldAsymmetricAlgorithm().getOrNull());
-        addBoolean(arguments, "old-asymmetric-hybrid", getOldAsymmetricHybrid().getOrNull());
-        addBoolean(arguments, "old-asymmetric-strict-hybrid", getOldAsymmetricStrictHybrid().getOrNull());
-        addBoolean(arguments, "old-asymmetric-hybrid-authenticated", getOldAsymmetricHybridAuthenticated().getOrNull());
-        if (getOldAsymmetricMinKeyBits().isPresent()) {
-            add(arguments, "old-asymmetric-min-key-bits", getOldAsymmetricMinKeyBits().get().toString());
-        }
-        add(arguments, "old-gcm-secret-key-string", getOldGcmSecretKeyString().getOrNull());
-        add(arguments, "old-gcm-secret-key-location", getOldGcmSecretKeyLocation().getOrNull());
-        add(arguments, "old-gcm-secret-key-password", getOldGcmSecretKeyPassword().getOrNull());
-        add(arguments, "old-gcm-secret-key-password-env", getOldGcmSecretKeyPasswordEnv().getOrNull());
-        add(arguments, "old-gcm-secret-key-salt", getOldGcmSecretKeySalt().getOrNull());
-        add(arguments, "old-gcm-secret-key-algorithm", getOldGcmSecretKeyAlgorithm().getOrNull());
-        addBoolean(arguments, "old-gcm-legacy-decryption", getOldGcmLegacyDecryption().getOrNull());
-        if (getOldMajorVersion().isPresent()) {
-            add(arguments, "old-major-version", getOldMajorVersion().get().toString());
+        add(arguments, "value-env", getValueEnv().getOrNull());
+        if ("inspect".equals(cmd)) {
+            add(arguments, "dir", getInspectDir().getOrNull() == null ? null : getInspectDir().get().getAsFile().getPath());
+            add(arguments, "format", getInspectFormat().getOrNull());
+            add(arguments, "fail-on", getInspectFailOn().getOrNull());
+            add(arguments, "encoding", getEncoding().getOrNull());
+            add(arguments, "encrypt-prefix", getEncryptPrefix().getOrNull());
+            add(arguments, "encrypt-suffix", getEncryptSuffix().getOrNull());
+        } else {
+            add(arguments, "password", getPassword().getOrNull());
+            add(arguments, "password-env", getPasswordEnv().getOrNull());
+            add(arguments, "password-file", getPasswordFile().getOrNull() == null ? null : getPasswordFile().get().getAsFile().getPath());
+            add(arguments, "gcm-secret-key-password-env", getGcmSecretKeyPasswordEnv().getOrNull());
+            add(arguments, "gcm-secret-key-password-file", getGcmSecretKeyPasswordFile().getOrNull() == null ? null : getGcmSecretKeyPasswordFile().get().getAsFile().getPath());
+            if (getGcmMinKeyBits().isPresent()) {
+                add(arguments, "gcm-min-key-bits", getGcmMinKeyBits().get().toString());
+            }
+            addBoolean(arguments, "gcm-per-encryption-salt", getGcmPerEncryptionSalt().getOrNull());
+            addBoolean(arguments, "asymmetric-reject-v1-hybrid", getAsymmetricRejectV1Hybrid().getOrNull());
+            addBoolean(arguments, "quantum-safe-only", getQuantumSafeOnly().getOrNull());
+            add(arguments, "algorithm", getAlgorithm().getOrNull());
+            add(arguments, "config", getConfig().getOrNull());
+            add(arguments, "profile", getProfile().getOrNull());
+            add(arguments, "encoding", getEncoding().getOrNull());
+            add(arguments, "encrypt-prefix", getEncryptPrefix().getOrNull());
+            add(arguments, "encrypt-suffix", getEncryptSuffix().getOrNull());
+            add(arguments, "decrypt-prefix", getDecryptPrefix().getOrNull());
+            add(arguments, "decrypt-suffix", getDecryptSuffix().getOrNull());
+            add(arguments, "old-password", getOldPassword().getOrNull());
+            add(arguments, "old-password-env", getOldPasswordEnv().getOrNull());
+            add(arguments, "old-password-file", getOldPasswordFile().getOrNull() == null ? null : getOldPasswordFile().get().getAsFile().getPath());
+            add(arguments, "old-algorithm", getOldAlgorithm().getOrNull());
+            add(arguments, "old-private-key-string", getOldPrivateKeyString().getOrNull());
+            add(arguments, "old-private-key-location", getOldPrivateKeyLocation().getOrNull());
+            add(arguments, "old-private-key-format", getOldPrivateKeyFormat().getOrNull());
+            add(arguments, "old-asymmetric-algorithm", getOldAsymmetricAlgorithm().getOrNull());
+            addBoolean(arguments, "old-asymmetric-hybrid", getOldAsymmetricHybrid().getOrNull());
+            addBoolean(arguments, "old-asymmetric-strict-hybrid", getOldAsymmetricStrictHybrid().getOrNull());
+            addBoolean(arguments, "old-asymmetric-hybrid-authenticated", getOldAsymmetricHybridAuthenticated().getOrNull());
+            if (getOldAsymmetricMinKeyBits().isPresent()) {
+                add(arguments, "old-asymmetric-min-key-bits", getOldAsymmetricMinKeyBits().get().toString());
+            }
+            add(arguments, "old-gcm-secret-key-string", getOldGcmSecretKeyString().getOrNull());
+            add(arguments, "old-gcm-secret-key-location", getOldGcmSecretKeyLocation().getOrNull());
+            add(arguments, "old-gcm-secret-key-password", getOldGcmSecretKeyPassword().getOrNull());
+            add(arguments, "old-gcm-secret-key-password-env", getOldGcmSecretKeyPasswordEnv().getOrNull());
+            add(arguments, "old-gcm-secret-key-salt", getOldGcmSecretKeySalt().getOrNull());
+            add(arguments, "old-gcm-secret-key-algorithm", getOldGcmSecretKeyAlgorithm().getOrNull());
+            addBoolean(arguments, "old-gcm-legacy-decryption", getOldGcmLegacyDecryption().getOrNull());
+            if (getOldMajorVersion().isPresent()) {
+                add(arguments, "old-major-version", getOldMajorVersion().get().toString());
+            }
         }
 
         ByteArrayOutputStream output = new ByteArrayOutputStream();

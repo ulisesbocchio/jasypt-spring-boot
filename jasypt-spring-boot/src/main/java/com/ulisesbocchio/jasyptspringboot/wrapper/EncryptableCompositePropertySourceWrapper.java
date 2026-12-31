@@ -3,6 +3,7 @@ package com.ulisesbocchio.jasyptspringboot.wrapper;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyFilter;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyResolver;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySource;
+import com.ulisesbocchio.jasyptspringboot.caching.CachePolicy;
 import com.ulisesbocchio.jasyptspringboot.caching.CachingDelegateEncryptablePropertySource;
 import org.springframework.core.env.CompositePropertySource;
 import org.springframework.core.env.EnumerablePropertySource;
@@ -40,9 +41,19 @@ public class EncryptableCompositePropertySourceWrapper extends CompositeProperty
      */
     @SuppressWarnings("unchecked")
     public EncryptableCompositePropertySourceWrapper(EnumerablePropertySource<?> delegate, EncryptablePropertyResolver resolver, EncryptablePropertyFilter filter) {
+        this(delegate, resolver, filter, CachePolicy.memory());
+    }
+
+    /**
+     * Creates an {@link EncryptableCompositePropertySourceWrapper} with an explicit {@link CachePolicy}.
+     *
+     * @since 7.1.0
+     */
+    @SuppressWarnings("unchecked")
+    public EncryptableCompositePropertySourceWrapper(EnumerablePropertySource<?> delegate, EncryptablePropertyResolver resolver, EncryptablePropertyFilter filter, CachePolicy cachePolicy) {
         super(delegate.getName());
         this.original = delegate;
-        this.encryptableDelegate = new CachingDelegateEncryptablePropertySource<>((PropertySource<Object>) delegate, resolver, filter);
+        this.encryptableDelegate = new CachingDelegateEncryptablePropertySource<>((PropertySource<Object>) delegate, resolver, filter, cachePolicy);
     }
 
     /** {@inheritDoc} */

@@ -180,11 +180,7 @@ public class DefaultPropertyResolver implements EncryptablePropertyResolver {
             markNestedDecryption();
             return embeddedMode ? escapeDecryptedPlaceholders(decrypted) : decrypted;
         } catch (EncryptionException e) {
-            if (embeddedMode) {
-                throw new DecryptionException("Unable to decrypt property. Decryption of Properties failed, make sure encryption/decryption passwords match", e);
-            }
-            throw new DecryptionException("Unable to decrypt property: " + originalValue + " resolved to: " + resolvedValue + ". Decryption of Properties failed,  make sure encryption/decryption " +
-                    "passwords match", e);
+            throw new DecryptionException("Unable to decrypt property. Decryption of Properties failed, make sure encryption/decryption passwords match", e);
         }
     }
 

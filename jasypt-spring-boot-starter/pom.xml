@@ -4,7 +4,7 @@
     <parent>
         <groupId>com.github.ulisesbocchio</groupId>
         <artifactId>jasypt-spring-boot-parent</artifactId>
-        <version>7.2.1-SNAPSHOT</version>
+        <version>7.2.1</version>
     </parent>
 
     <artifactId>jasypt-spring-boot-starter</artifactId>

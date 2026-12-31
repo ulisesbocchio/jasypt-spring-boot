@@ -242,16 +242,33 @@ def check_changelog_and_since_metadata() -> list[str]:
         else:
             print(res.stdout.strip())
 
-    # Verify Since column exists in reference tables
+    # Verify Since column exists in EVERY Markdown table in reference files
+    sep_row_re = re.compile(r"^\s*\|?(?:\s*:?-+:?\s*\|)+\s*:?-+:?\s*\|?\s*$")
     for ref_rel in (
         "docs/reference/configuration-properties.md",
         "docs/reference/cli-and-plugin-commands.md",
     ):
         ref_path = ROOT / ref_rel
         if ref_path.is_file():
-            text = ref_path.read_text(encoding="utf-8")
-            if "| Since |" not in text:
-                errors.append(f"{ref_rel}: missing 'Since' column in reference tables")
+            lines = ref_path.read_text(encoding="utf-8").splitlines()
+            table_count = 0
+            in_code_fence = False
+            for idx in range(len(lines) - 1):
+                stripped = lines[idx].strip()
+                if stripped.startswith("```"):
+                    in_code_fence = not in_code_fence
+                    continue
+                if in_code_fence:
+                    continue
+                if "|" in lines[idx] and sep_row_re.match(lines[idx + 1]):
+                    table_count += 1
+                    headers = [cell.strip() for cell in lines[idx].strip().strip("|").split("|")]
+                    if "Since" not in headers:
+                        errors.append(
+                            f"{ref_rel}:{idx + 1}: reference table header missing 'Since' column: {lines[idx].strip()}"
+                        )
+            if table_count == 0:
+                errors.append(f"{ref_rel}: expected at least one reference table with a 'Since' column")
 
     # Verify @since Javadoc tags on public types in crypto & compat SPI modules
     checked_java = 0

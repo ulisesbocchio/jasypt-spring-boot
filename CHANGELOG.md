@@ -63,10 +63,11 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ---
 
-## [6.1.4] - 2026-12-20
+## [6.1.4] - 2026-12-28
 
 ### Security
 - Added opt-in hardened asymmetric properties: `asymmetric-strict-hybrid`, `asymmetric-hybrid-authenticated` (`JASYPT-HYBRID-GCM2\0`), and `asymmetric-min-key-bits`.
+- Added `jasypt.encryptor.gcm-max-decryption-iterations` cap on PBKDF2 iterations accepted from ciphertext headers.
 - Restricted key-location loading via `KeyResourceLocations` to local `classpath:` and `file:` resources.
 
 ### Added
@@ -75,14 +76,28 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ---
 
-## [6.0.0] - 2026-04-01
+## [6.1.1] - 2026-12-24
+
+### Added
+- `jasypt-gradle-plugin` (`com.github.ulisesbocchio.jasypt`) with `jasyptEncrypt`, `jasyptDecrypt`, `jasyptEncryptValue`, `jasyptDecryptValue`, `jasyptReencrypt`, and `jasyptUpgrade` tasks.
+
+---
+
+## [6.1.0] - 2026-12-23
+
+### Added
+- Standalone `jasypt-cli` module (`encrypt`, `decrypt`, `encrypt-value`, `decrypt-value`, `reencrypt`, `upgrade`).
+
+---
+
+## [6.0.0] - 2026-12-06
 
 ### ⚠️ Breaking Changes
 - **Strengthened PBKDF2 defaults (CVE-2026-9370):** Default `key-obtention-iterations` increased from `1000` to `210000` (`PBEWITHHMACSHA512ANDAES_256`) / `600000` (other PBKDF2 algorithms), and password-based AES-GCM switched to per-ciphertext `JSB\x02` salted headers.
   - *Migration:* See [`docs/migration/upgrading-to-6.x.md`](docs/migration/upgrading-to-6.x.md) (`jasypt upgrade --old-major-version 5` or `key-obtention-iterations=1000` / `gcm-legacy-decryption=true`).
 
 ### Added
-- Early property wrapping (`jasypt.encryptor.early`), `jasypt:upgrade` `5.x` preset, `jasypt-cli` (`6.1.0+`), and `jasypt-gradle-plugin` (`6.1.1+`).
+- Early property wrapping (`jasypt.encryptor.early`) and `5.x` upgrade preset (`jasypt:upgrade --old-major-version=5`).
 
 ---
 
@@ -111,6 +126,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 [6.2.1]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-6.2.0...jasypt-spring-boot-parent-6.2.1
 [6.2.0]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-6.1.4...jasypt-spring-boot-parent-6.2.0
 [6.1.4]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-6.1.3...jasypt-spring-boot-parent-6.1.4
+[6.1.1]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-6.1.0...jasypt-spring-boot-parent-6.1.1
+[6.1.0]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-6.0.0...jasypt-spring-boot-parent-6.1.0
 [6.0.0]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-5.0.0...jasypt-spring-boot-parent-6.0.0
 [5.0.0]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-4.0.4...jasypt-spring-boot-parent-5.0.0
 [4.0.4]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-4.0.3...jasypt-spring-boot-parent-4.0.4

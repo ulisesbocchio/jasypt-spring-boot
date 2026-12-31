@@ -33,7 +33,7 @@ import static java.util.Collections.singletonList;
  *
  * @author Ulises Bocchio
  * @version $Id: $Id
- * @since 1.16
+ * @since 1.5
  */
 @SuppressWarnings("ConfigurationProperties")
 @ConfigurationProperties(prefix = "jasypt.encryptor", ignoreUnknownFields = true)

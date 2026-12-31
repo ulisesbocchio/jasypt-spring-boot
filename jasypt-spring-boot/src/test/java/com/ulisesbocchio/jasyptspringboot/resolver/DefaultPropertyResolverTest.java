@@ -561,6 +561,180 @@ class DefaultPropertyResolverTest {
     }
 
     @Test
+    void embeddedModePreventsBoundaryPlaceholderCollisionsWithTrailingEscapeAndDollarCharacters() {
+        StringEncryptor boundaryEncryptor = new StringEncryptor() {
+            @Override
+            public String encrypt(String message) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public String decrypt(String encryptedMessage) {
+                switch (encryptedMessage) {
+                    case "c-backslash":
+                        return "p@ss\\";
+                    case "c-double-backslash":
+                        return "p@ss\\\\";
+                    case "c-dollar":
+                        return "ab$";
+                    case "c-backslash-dollar":
+                        return "ab\\$";
+                    case "c-unclosed-prefix":
+                        return "p@ss${host";
+                    case "c-brace-host":
+                        return "{host}";
+                    case "c-close-brace":
+                        return "}";
+                    case "c-empty":
+                        return "";
+                    case "c-literal-placeholder":
+                        return "${host}";
+                    case "c-secret-with-placeholder":
+                        return "foo${other.secret}";
+                    case "c-literal-enc":
+                        return "ENC(literal)";
+                    case "c-payload-secret":
+                        return "secret";
+                    default:
+                        throw new EncryptionException();
+                }
+            }
+        };
+
+        StandardEnvironment env = new StandardEnvironment();
+        DefaultPropertyResolver resolver = new DefaultPropertyResolver(boundaryEncryptor, new DefaultPropertyDetector(), env, true);
+        EncryptablePropertyFilter filter = (source, name) -> !name.startsWith("excluded.");
+        MapPropertySource source = new MapPropertySource("props", Map.ofEntries(
+                Map.entry("host", "redis"),
+                Map.entry("redis", "LEAKED_NESTED"),
+                Map.entry("other.secret", "LEAKED"),
+                Map.entry("emptyProp", ""),
+                Map.entry("slashProp", "mid\\"),
+                Map.entry("dollarProp", "mid$"),
+                Map.entry("encryptedPlaceholderProp", "ENC(c-secret-with-placeholder)"),
+                Map.entry("excluded.literal", "ENC(not-encrypted)"),
+                Map.entry("circular", "${circular}"),
+                Map.entry("payloadKey", "c-payload-secret"),
+                Map.entry("wholeLiteralEnc", "ENC(c-literal-enc)"),
+                Map.entry("chainedBackslashLeaf", "ENC(c-backslash)${host}"),
+                Map.entry("chainedBackslashMid", "ENC(c-backslash)${chainedBackslashLeaf}"),
+                Map.entry("chainedBackslashTop", "ENC(c-backslash)${chainedBackslashMid}"),
+                Map.entry("chainedPayloadProp", "ENC(${payloadKey})"),
+                Map.entry("chainedBackslashToPayload", "ENC(c-backslash)${chainedPayloadProp}"),
+                Map.entry("chainedDefaultProp", "${missing:ENC(c-dollar)}"),
+                Map.entry("chainedBackslashToDefault", "ENC(c-backslash)${chainedDefaultProp}"),
+                Map.entry("chainedMixedLiteralAndBackslash", "${wholeLiteralEnc}ENC(c-backslash)${host}"),
+                Map.entry("chainedBackslashToMixed", "ENC(c-backslash)${chainedMixedLiteralAndBackslash}"),
+                Map.entry("aliasToTrailingBackslash", "${chainedBackslashLeaf}"),
+                Map.entry("mutualCircA", "ENC(c-backslash)${mutualCircB}"),
+                Map.entry("mutualCircB", "ENC(c-backslash)${mutualCircA}"),
+                Map.entry("selfCircBackslash", "ENC(c-backslash)${selfCircBackslash}"),
+                // 1. Trailing backslash immediately before an active placeholder
+                Map.entry("trailingBackslashBeforePlaceholder", "ENC(c-backslash)${host}"),
+                Map.entry("doubleBackslashBeforePlaceholder", "ENC(c-double-backslash)${host}"),
+                Map.entry("trailingBackslashEmptyThenPlaceholder", "ENC(c-backslash)ENC(c-empty)${host}"),
+                Map.entry("trailingBackslashEmptyPropThenPlaceholder", "ENC(c-backslash)${emptyProp}${host}"),
+                Map.entry("trailingBackslashSlashPropThenPlaceholder", "ENC(c-backslash)${slashProp}${host}"),
+                Map.entry("trailingBackslashDollarPropThenBrace", "ENC(c-backslash)${dollarProp}{host}"),
+                Map.entry("trailingBackslashBeforeMissingPlaceholder", "ENC(c-backslash)${missing}"),
+                Map.entry("trailingBackslashBeforeMissingAndHost", "ENC(c-backslash)${missing}${host}"),
+                Map.entry("trailingBackslashBeforeEscapedTemplate", "ENC(c-backslash)\\${host}"),
+                Map.entry("trailingBackslashBeforeEncryptedPlaceholder", "ENC(c-backslash)${encryptedPlaceholderProp}"),
+                Map.entry("trailingBackslashBeforeExcludedPlaceholder", "ENC(c-backslash)${excluded.literal}"),
+                Map.entry("trailingBackslashBeforePresentDefault", "ENC(c-backslash)${host:ENC(corrupted)}"),
+                Map.entry("trailingBackslashBeforeAbsentDefault", "ENC(c-backslash)${missing:ENC(c-literal-placeholder)}"),
+                Map.entry("trailingBackslashBeforeCircular", "ENC(c-backslash)${circular}"),
+                // 2. Trailing dollar immediately before {host} or adjacent secret
+                Map.entry("trailingDollarBeforeBrace", "ENC(c-dollar){host}"),
+                Map.entry("trailingDollarBeforeUnclosedBrace", "ENC(c-dollar){unclosed"),
+                Map.entry("trailingBackslashDollarBeforeBrace", "ENC(c-backslash-dollar){host}"),
+                Map.entry("trailingDollarBeforePlaceholder", "ENC(c-dollar)${host}"),
+                Map.entry("trailingDollarBeforeNestedPlaceholder", "ENC(c-dollar){${host}}"),
+                Map.entry("adjacentSecretsFormingPlaceholder", "ENC(c-dollar)ENC(c-brace-host)"),
+                Map.entry("emptySecretCollapsingBackslashBeforePlaceholder", "\\ENC(c-empty)${host}"),
+                Map.entry("emptySecretCollapsingDollarBeforeBrace", "$ENC(c-empty){host}"),
+                Map.entry("emptySecretCollapsingBackslashDollarBeforeBrace", "\\$ENC(c-empty){host}"),
+                // 3. Other cross-boundary placeholder formations
+                Map.entry("unclosedPrefixClosedByTemplate", "ENC(c-unclosed-prefix)}"),
+                Map.entry("unclosedPrefixWithTemplatePlaceholderAndClose", "ENC(c-unclosed-prefix) ${host}}"),
+                Map.entry("templateDollarBeforeSecretBrace", "$ENC(c-brace-host)"),
+                Map.entry("templateBackslashDollarBeforeSecretBrace", "\\$ENC(c-brace-host)"),
+                Map.entry("templatePrefixClosedBySecretBrace", "${hostENC(c-close-brace)"),
+                Map.entry("templateUnclosedEscapedClosedBySecretBrace", "\\${hostENC(c-close-brace)"),
+                Map.entry("templateClosedEscapedWithSecretBrace", "\\${aENC(c-close-brace)}"),
+                // 4. Default branch boundaries
+                Map.entry("defaultBranchTrailingBackslash", "${missing:ENC(c-backslash)}${host}"),
+                Map.entry("defaultBranchTrailingDollar", "${missing:ENC(c-dollar)}{host}"),
+                Map.entry("nestedDefaultTrailingBackslash", "ENC(c-backslash)${missing:${host},ENC(c-dollar)}"),
+                // 5. Whole-value references via Spring placeholder parts
+                Map.entry("wholeBackslash", "ENC(c-backslash)"),
+                Map.entry("wholeDollar", "ENC(c-dollar)"),
+                Map.entry("wholeUnclosed", "ENC(c-unclosed-prefix)"),
+                Map.entry("refWholeBackslash", "${wholeBackslash}${host}"),
+                Map.entry("refWholeDollar", "${wholeDollar}{host}"),
+                Map.entry("refWholeUnclosed", "${wholeUnclosed}}")
+        ));
+        env.getPropertySources().addFirst(new EncryptableMapPropertySourceWrapper(source, resolver, filter));
+
+        assertThat(env.getProperty("trailingBackslashBeforePlaceholder")).isEqualTo("p@ss\\redis");
+        assertThat(env.getProperty("doubleBackslashBeforePlaceholder")).isEqualTo("p@ss\\\\redis");
+        assertThat(env.getProperty("trailingBackslashEmptyThenPlaceholder")).isEqualTo("p@ss\\redis");
+        assertThat(env.getProperty("trailingBackslashEmptyPropThenPlaceholder")).isEqualTo("p@ss\\redis");
+        assertThat(env.getProperty("trailingBackslashSlashPropThenPlaceholder")).isEqualTo("p@ss\\mid\\redis");
+        assertThat(env.getProperty("trailingBackslashDollarPropThenBrace")).isEqualTo("p@ss\\mid${host}");
+        assertThat(env.getProperty("trailingBackslashBeforeMissingPlaceholder")).isEqualTo("p@ss\\${missing}");
+        assertThat(env.getProperty("trailingBackslashBeforeMissingAndHost")).isEqualTo("p@ss\\${missing}redis");
+        assertThat(env.getProperty("trailingBackslashBeforeEscapedTemplate")).isEqualTo("p@ss\\${host}");
+        assertThat(env.getProperty("trailingBackslashBeforeEncryptedPlaceholder")).isEqualTo("p@ss\\foo${other.secret}");
+        assertThat(env.getProperty("trailingBackslashBeforeExcludedPlaceholder")).isEqualTo("p@ss\\ENC(not-encrypted)");
+        assertThat(env.getProperty("trailingBackslashBeforePresentDefault")).isEqualTo("p@ss\\redis");
+        assertThat(env.getProperty("trailingBackslashBeforeAbsentDefault")).isEqualTo("p@ss\\${host}");
+        assertThatThrownBy(() -> env.getProperty("trailingBackslashBeforeCircular"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Circular placeholder reference");
+
+        assertThat(env.getProperty("trailingDollarBeforeBrace")).isEqualTo("ab${host}");
+        assertThat(env.getProperty("trailingDollarBeforeUnclosedBrace")).isEqualTo("ab${unclosed");
+        assertThat(env.getProperty("trailingBackslashDollarBeforeBrace")).isEqualTo("ab\\${host}");
+        assertThat(env.getProperty("trailingDollarBeforePlaceholder")).isEqualTo("ab$redis");
+        assertThat(env.getProperty("trailingDollarBeforeNestedPlaceholder")).isEqualTo("ab${redis}");
+        assertThat(env.getProperty("adjacentSecretsFormingPlaceholder")).isEqualTo("ab${host}");
+        assertThat(env.getProperty("emptySecretCollapsingBackslashBeforePlaceholder")).isEqualTo("\\redis");
+        assertThat(env.getProperty("emptySecretCollapsingDollarBeforeBrace")).isEqualTo("${host}");
+        assertThat(env.getProperty("emptySecretCollapsingBackslashDollarBeforeBrace")).isEqualTo("\\${host}");
+
+        assertThat(env.getProperty("unclosedPrefixClosedByTemplate")).isEqualTo("p@ss${host}");
+        assertThat(env.getProperty("unclosedPrefixWithTemplatePlaceholderAndClose")).isEqualTo("p@ss${host redis}");
+        assertThat(env.getProperty("templateDollarBeforeSecretBrace")).isEqualTo("${host}");
+        assertThat(env.getProperty("templateBackslashDollarBeforeSecretBrace")).isEqualTo("\\${host}");
+        assertThat(env.getProperty("templatePrefixClosedBySecretBrace")).isEqualTo("${host}");
+        assertThat(env.getProperty("templateUnclosedEscapedClosedBySecretBrace")).isEqualTo("\\${host}");
+        assertThat(env.getProperty("templateClosedEscapedWithSecretBrace")).isEqualTo("${a}}");
+
+        assertThat(env.getProperty("defaultBranchTrailingBackslash")).isEqualTo("p@ss\\redis");
+        assertThat(env.getProperty("defaultBranchTrailingDollar")).isEqualTo("ab${host}");
+        assertThat(env.getProperty("nestedDefaultTrailingBackslash")).isEqualTo("p@ss\\redis,ab$");
+
+        assertThat(env.getProperty("refWholeBackslash")).isEqualTo("p@ss\\redis");
+        assertThat(env.getProperty("refWholeDollar")).isEqualTo("ab${host}");
+        assertThat(env.getProperty("refWholeUnclosed")).isEqualTo("p@ss${host}");
+
+        // 6. Chained encrypted properties and cycles across trailing-escape lookups
+        assertThat(env.getProperty("chainedBackslashMid")).isEqualTo("p@ss\\p@ss\\redis");
+        assertThat(env.getProperty("chainedBackslashTop")).isEqualTo("p@ss\\p@ss\\p@ss\\redis");
+        assertThat(env.getProperty("chainedBackslashToPayload")).isEqualTo("p@ss\\secret");
+        assertThat(env.getProperty("chainedBackslashToDefault")).isEqualTo("p@ss\\ab$");
+        assertThat(env.getProperty("chainedBackslashToMixed")).isEqualTo("p@ss\\ENC(literal)p@ss\\redis");
+        assertThat(env.getProperty("aliasToTrailingBackslash")).isEqualTo("p@ss\\redis");
+        assertThatThrownBy(() -> env.getProperty("mutualCircA"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Circular placeholder reference");
+        assertThatThrownBy(() -> env.getProperty("selfCircBackslash"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Circular placeholder reference");
+    }
+
+    @Test
     void cachingResolverDoesNotPublishInFlightMissAfterConcurrentRefresh() {
         MapPropertySource source = new MapPropertySource("props", Map.of("config", "password: ENC(enc:secret)"));
         AtomicInteger resolveCalls = new AtomicInteger();

@@ -29,22 +29,50 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class HardeningAndHygiene71Test {
 
     @Test
-    void rejectsRawAes128KeyByDefaultAndAllowsExplicitOptOut() {
+    void allowsRawAes128KeyByDefaultForBackwardsCompatAndEnforcesWhenConfigured() {
         String key128 = Base64.getEncoder().encodeToString(new byte[16]);
+
+        // Default (minKeyBits=0): preserves 7.0.x backwards compatibility for 128-bit raw keys
+        SimpleGCMConfig compat = new SimpleGCMConfig();
+        compat.setSecretKey(key128);
+        SimpleGCMStringEncryptor compatEncryptor = new SimpleGCMStringEncryptor(compat);
+        String enc = compatEncryptor.encrypt("secret");
+        assertThat(compatEncryptor.decrypt(enc)).isEqualTo("secret");
+
+        // Opt-in enforcement (minKeyBits=256): rejects 128-bit raw keys
         SimpleGCMConfig strict = new SimpleGCMConfig();
         strict.setSecretKey(key128);
+        strict.setMinKeyBits(256);
         SimpleGCMStringEncryptor strictEncryptor = new SimpleGCMStringEncryptor(strict);
         assertThatThrownBy(() -> strictEncryptor.encrypt("secret"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("128 bits")
                 .hasMessageContaining("256 bits");
 
-        SimpleGCMConfig relaxed = new SimpleGCMConfig();
-        relaxed.setSecretKey(key128);
-        relaxed.setMinKeyBits(128);
-        SimpleGCMStringEncryptor relaxedEncryptor = new SimpleGCMStringEncryptor(relaxed);
-        String enc = relaxedEncryptor.encrypt("secret");
-        assertThat(relaxedEncryptor.decrypt(enc)).isEqualTo("secret");
+        // quantum-safe-only=true automatically enforces 256-bit minimum even when gcm-min-key-bits is default 0
+        JasyptEncryptorConfigurationProperties qso = new JasyptEncryptorConfigurationProperties();
+        qso.setGcmSecretKeyString(key128);
+        qso.setQuantumSafeOnly(true);
+        StringEncryptor qsoEnc = new StringEncryptorBuilder(qso, "jasypt.encryptor").build();
+        assertThatThrownBy(() -> qsoEnc.encrypt("secret"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("128 bits")
+                .hasMessageContaining("256 bits");
+    }
+
+    @Test
+    void validateRawKeyBitsDoesNotZeroCallerOwnedBackingArray() {
+        byte[] backing = new byte[32];
+        Arrays.fill(backing, (byte) 0x42);
+        SecretKey customKey = new SecretKey() {
+            @Override public String getAlgorithm() { return "AES"; }
+            @Override public String getFormat() { return "RAW"; }
+            @Override public byte[] getEncoded() { return backing; }
+        };
+        SimpleGCMByteEncryptor.validateRawKeyBits(customKey, 256);
+        for (byte b : backing) {
+            assertThat(b).isEqualTo((byte) 0x42);
+        }
     }
 
     @Test
@@ -246,5 +274,28 @@ class HardeningAndHygiene71Test {
         assertThatThrownBy(() -> CachePolicy.ttl(Duration.ZERO)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> CachePolicy.ttl(Duration.ofSeconds(-1))).isInstanceOf(IllegalArgumentException.class);
         assertThat(clockNanos.get()).isPositive();
+    }
+
+    @Test
+    void customStandardEncryptableEnvironmentPicksUpCacheModeAddedAfterConstruction() {
+        AtomicInteger decryptCalls = new AtomicInteger();
+        StringEncryptor countingEncryptor = new StringEncryptor() {
+            @Override public String encrypt(String message) { return message; }
+            @Override public String decrypt(String encryptedMessage) {
+                return "val-" + decryptCalls.incrementAndGet();
+            }
+        };
+        com.ulisesbocchio.jasyptspringboot.environment.StandardEncryptableEnvironment env =
+                com.ulisesbocchio.jasyptspringboot.environment.StandardEncryptableEnvironment.builder()
+                        .encryptor(countingEncryptor)
+                        .build();
+        // Simulate application.yml being added after environment construction
+        env.getPropertySources().addLast(new MapPropertySource("applicationConfig", Map.of(
+                "jasypt.encryptor.cache-mode", "NONE",
+                "app.secret", "ENC(cipher)"
+        )));
+        assertThat(env.getProperty("app.secret")).isEqualTo("val-1");
+        assertThat(env.getProperty("app.secret")).isEqualTo("val-2");
+        assertThat(decryptCalls.get()).isEqualTo(2);
     }
 }

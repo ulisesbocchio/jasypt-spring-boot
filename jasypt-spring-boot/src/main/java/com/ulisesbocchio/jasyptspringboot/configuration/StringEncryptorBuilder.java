@@ -91,11 +91,16 @@ public class StringEncryptorBuilder {
         config.setSecretKeyAlgorithm(get(configProps::getGcmSecretKeyAlgorithm, propertyPrefix + ".gcm-secret-key-algorithm", "PBKDF2WithHmacSHA256"));
         config.setProviderName(get(configProps::getProviderName, propertyPrefix + ".provider-name", null));
         config.setProviderClassName(get(configProps::getProviderClassName, propertyPrefix + ".provider-class-name", null));
-        config.setMinKeyBits(get(configProps::getGcmMinKeyBits, propertyPrefix + ".gcm-min-key-bits", SimpleGCMByteEncryptor.AES_KEY_SIZE));
+        config.setMinKeyBits(get(configProps::getGcmMinKeyBits, propertyPrefix + ".gcm-min-key-bits", 0));
         config.setPerEncryptionSalt(get(configProps::isGcmPerEncryptionSalt, propertyPrefix + ".gcm-per-encryption-salt", false));
-        if (configProps.isQuantumSafeOnly() && config.getMinKeyBits() < SimpleGCMByteEncryptor.AES_KEY_SIZE) {
-            throw new IllegalStateException(propertyPrefix + ".quantum-safe-only=true requires "
-                    + propertyPrefix + ".gcm-min-key-bits >= 256 (AES-256 retains 128-bit post-quantum security)");
+        if (configProps.isQuantumSafeOnly()) {
+            if (config.getMinKeyBits() > 0 && config.getMinKeyBits() < SimpleGCMByteEncryptor.AES_KEY_SIZE) {
+                throw new IllegalStateException(propertyPrefix + ".quantum-safe-only=true requires "
+                        + propertyPrefix + ".gcm-min-key-bits >= 256 (AES-256 retains 128-bit post-quantum security)");
+            }
+            if (config.getMinKeyBits() == 0) {
+                config.setMinKeyBits(SimpleGCMByteEncryptor.AES_KEY_SIZE);
+            }
         }
         Integer iterations = configProps.getKeyObtentionIterationsInt();
         if (config.getSecretKeyPassword() != null) {

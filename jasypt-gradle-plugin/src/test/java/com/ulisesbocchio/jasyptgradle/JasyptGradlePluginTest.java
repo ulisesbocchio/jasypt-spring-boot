@@ -333,6 +333,23 @@ class JasyptGradlePluginTest {
                 .contains("\"bomFormat\": \"CycloneDX\"")
                 .contains("\"specVersion\": \"1.6\"")
                 .contains("JSB_V2_AES_256_GCM");
+
+        // When inspectFailOn matches, Gradle must still emit the report before failing
+        Files.writeString(file(), "legacy.secret=ENC(MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=)\n");
+        Files.writeString(projectDir.resolve("build.gradle"), """
+                plugins {
+                    id 'com.github.ulisesbocchio.jasypt'
+                }
+
+                jasypt {
+                    inspectFormat = 'text'
+                    inspectFailOn = 'legacy'
+                }
+                """);
+        String failedOutput = runner().withArguments("jasyptInspect").buildAndFail().getOutput();
+        assertThat(failedOutput)
+                .contains("legacy.secret")
+                .contains("OPAQUE_UNVERSIONED");
     }
 
     @Test

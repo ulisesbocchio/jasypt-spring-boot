@@ -91,7 +91,8 @@ public class InspectMojo extends AbstractMojo {
         }
 
         List<InspectedProperty> inspected = new ArrayList<>();
-        if (value != null && !value.isBlank()) {
+        boolean hasExplicitValue = value != null;
+        if (hasExplicitValue) {
             String trimmed = value.trim();
             String token = trimmed.startsWith(encryptPrefix) && trimmed.endsWith(encryptSuffix)
                     && trimmed.length() >= encryptPrefix.length() + encryptSuffix.length()
@@ -112,7 +113,7 @@ public class InspectMojo extends AbstractMojo {
         if (path != null && !path.isBlank()) {
             Path filePath = Path.of(stripFilePrefix(path));
             inspected.addAll(CiphertextInspector.inspectText(filePath.toString(), readFile(filePath, charset), encryptPrefix, encryptSuffix));
-        } else if (inspected.isEmpty() && (dir == null || dir.isBlank()) && (value == null || value.isBlank())) {
+        } else if (!hasExplicitValue && (dir == null || dir.isBlank())) {
             Path defaultPath = Path.of("src/main/resources/application.properties");
             if (!Files.isRegularFile(defaultPath)) {
                 throw new MojoExecutionException("Provide jasypt.plugin.path, jasypt.plugin.dir, or jasypt.plugin.value");

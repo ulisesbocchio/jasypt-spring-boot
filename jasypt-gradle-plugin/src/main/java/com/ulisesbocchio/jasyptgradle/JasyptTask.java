@@ -273,11 +273,14 @@ public abstract class JasyptTask extends DefaultTask {
         int exitCode = JasyptCli.run(arguments.toArray(String[]::new),
                 new PrintStream(output, true, StandardCharsets.UTF_8),
                 new PrintStream(errors, true, StandardCharsets.UTF_8));
+        String result = output.toString(StandardCharsets.UTF_8);
+        if ("inspect".equals(cmd) && !result.isBlank()) {
+            getLogger().lifecycle(result.stripTrailing());
+        }
         if (exitCode != 0) {
             throw new GradleException(errors.toString(StandardCharsets.UTF_8));
         }
-        String result = output.toString(StandardCharsets.UTF_8);
-        if (!result.isBlank()) {
+        if (!"inspect".equals(cmd) && !result.isBlank()) {
             getLogger().lifecycle(result.stripTrailing());
         }
     }

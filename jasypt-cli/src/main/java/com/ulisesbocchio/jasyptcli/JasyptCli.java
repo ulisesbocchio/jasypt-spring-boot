@@ -883,7 +883,7 @@ public final class JasyptCli {
                       --gcm-secret-key-salt <b64>           Optional Base64 salt for password GCM
                       --gcm-secret-key-algorithm <alg>      PBKDF2 algorithm (default PBKDF2WithHmacSHA256)
                       --gcm-legacy-decryption <bool>        Allow pre-6.0 password GCM decryption
-                      --gcm-min-key-bits <n>                Minimum raw AES key bits (default 256; 0 disables)
+                      --gcm-min-key-bits <n>                Minimum raw AES key bits (0 disables; 256 recommended)
                       --gcm-per-encryption-salt <bool>      Generate a fresh random salt per encrypt() call
 
                     Asymmetric RSA Options:

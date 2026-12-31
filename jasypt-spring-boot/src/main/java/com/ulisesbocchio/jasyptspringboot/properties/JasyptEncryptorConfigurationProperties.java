@@ -342,10 +342,12 @@ public class JasyptEncryptorConfigurationProperties {
     private String gcmMaxDecryptionIterations = null;
 
     /**
-     * Minimum raw AES-GCM key size in bits ({@code 256} by default; {@code 0} disables enforcement for legacy
-     * 128-bit/192-bit keys). Non-extractable HSM/PKCS#11 keys are unaffected. Since 7.1.0.
+     * Minimum raw AES-GCM key size in bits ({@code 0} by default in 7.1.x for backwards compatibility with existing
+     * 128-bit/192-bit raw keys; set to {@code 256} to enforce NIST/CNSA 2.0 AES-256 keys). Automatically enforced
+     * as {@code 256} when {@link #quantumSafeOnly} is {@code true}. Non-extractable HSM/PKCS#11 keys are unaffected.
+     * Since 7.1.0.
      */
-    private int gcmMinKeyBits = SimpleGCMByteEncryptor.AES_KEY_SIZE;
+    private int gcmMinKeyBits = 0;
 
     /**
      * When {@code true} in password-mode AES-GCM without an explicit {@link #gcmSecretKeySalt}, generates a fresh

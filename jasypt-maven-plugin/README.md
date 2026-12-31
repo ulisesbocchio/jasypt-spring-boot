@@ -13,6 +13,7 @@ The Jasypt Maven Plugin offers several goals to help manage encrypted properties
 - **reencrypt**: Re-encrypt properties with new configuration
 - **upgrade**: Upgrade encrypted properties to new default configuration
 - **load**: Load and decrypt properties into Maven properties
+- **inspect**: Inspect `ENC(...)` wire formats, generate CycloneDX 1.6 CBOMs, and enforce CI policy gates without keys or decryption (`7.1.0+`)
 
 ## Installation
 
@@ -292,6 +293,37 @@ mvn jasypt:load flyway:migrate -Djasypt.encryptor.password="mypassword"
 ```bash
 mvn jasypt:load flyway:migrate -Djasypt.encryptor.password="mypassword" -Djasypt.plugin.keyPrefix="db."
 ```
+
+### inspect *(since `7.1.0`)*
+
+Inspects `ENC(...)` wire headers across a file, directory, or single value without requiring any encryption key and without decrypting plaintext. Outputs `text`, `json`, or CycloneDX 1.6 `cbom`, and optionally fails the build when policy findings match `jasypt.plugin.failOn`.
+
+```bash
+mvn jasypt:inspect \
+  -Djasypt.plugin.dir="src/main/resources" \
+  -Djasypt.plugin.format="cbom" \
+  -Djasypt.plugin.outputFile="target/cbom.json" \
+  -Djasypt.plugin.failOn="quantum-vulnerable,weak-kdf"
+```
+
+**Parameters:**
+- `jasypt.plugin.dir` - Directory to scan recursively for `.properties`, `.yml`, and `.yaml` files
+- `jasypt.plugin.path` - Single configuration file to inspect
+- `jasypt.plugin.value` - Single encrypted token (with or without `ENC(...)`) to inspect
+- `jasypt.plugin.format` - Output format: `text` (default), `json`, or `cbom` (CycloneDX 1.6)
+- `jasypt.plugin.failOn` - Comma-separated findings that fail the goal: `legacy`, `weak-kdf`, `weak-key`, `quantum-vulnerable`, `unauthenticated`, `invalid`, or `any`
+- `jasypt.plugin.outputFile` - Write the rendered report atomically to a file instead of logging to stdout
+- `jasypt.plugin.encoding`, `jasypt.plugin.encrypt.prefix`, `jasypt.plugin.encrypt.suffix` - Charset and custom delimiters
+
+### Secret-Safe Environment Inputs *(since `7.1.0`)*
+
+To avoid passing secrets in `-D` process arguments, supply the **name** of an environment variable instead:
+- `jasypt.plugin.passwordEnv` - Environment variable name holding `jasypt.encryptor.password`
+- `jasypt.plugin.gcmSecretKeyPasswordEnv` - Environment variable name holding `jasypt.encryptor.gcm-secret-key-password`
+- `jasypt.plugin.valueEnv` - Environment variable name holding the single value for `encrypt-value` / `decrypt-value`
+- `jasypt.plugin.old.passwordEnv` / `jasypt.plugin.old.gcmSecretKeyPasswordEnv` - Environment variable names holding old secrets for `reencrypt`
+
+See [Audit, Inspect & CycloneDX CBOM](../docs/how-to/audit-and-cbom-inspection.md) and [CLI & Plugin Command Reference](../docs/reference/cli-and-plugin-commands.md) for the complete parameter reference.
 
 ## File Path Configuration
 

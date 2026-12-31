@@ -10,23 +10,29 @@ import org.springframework.boot.actuate.endpoint.SanitizingFunction;
 import org.springframework.boot.origin.OriginTrackedValue;
 import org.springframework.core.env.CompositePropertySource;
 import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.core.env.EnumerablePropertySource;
 import org.springframework.core.env.PropertySource;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Set;
 
 /**
  * Spring Boot Actuator {@link SanitizingFunction} that masks any property backed by an encrypted ({@code ENC(...)})
- * value — regardless of property name — as well as {@code jasypt.encryptor.*} master secret properties, preventing
- * decrypted secrets from leaking through {@code /actuator/env} or {@code /actuator/configprops} when
- * {@code show-values} is enabled.
+ * value — directly, via relaxed binding (for example kebab-case to camelCase in {@code /actuator/configprops}), or
+ * transitively via {@code ${...}} placeholder aliases — as well as {@code jasypt.encryptor.*} master secret
+ * properties, preventing decrypted secrets from leaking through {@code /actuator/env} or {@code /actuator/configprops}
+ * when {@code show-values} is enabled.
  *
  * @since 7.1.0
  */
 public class EncryptablePropertySanitizingFunction implements SanitizingFunction {
 
     private static final String CONFIGURATION_PROPERTIES_SOURCE_NAME = "configurationProperties";
+    private static final int MAX_PLACEHOLDER_DEPTH = 16;
 
     private static final Set<String> SENSITIVE_JASYPT_KEYS = Set.of(
             "jasyptencryptorpassword",
@@ -63,27 +69,45 @@ public class EncryptablePropertySanitizingFunction implements SanitizingFunction
         if (data.getValue() instanceof String currentString && isEncryptedOrEmbedded(currentString, decryptEmbedded)) {
             return data.withSanitizedValue();
         }
+        Set<String> visitedKeys = new HashSet<>();
+        if (key != null && !key.isEmpty()) {
+            visitedKeys.add(normalizeKey(key));
+        }
         PropertySource<?> source = data.getPropertySource();
-        if (source != null && hasEncryptedRawValue(source, key, decryptEmbedded, Collections.newSetFromMap(new IdentityHashMap<>()))) {
+        if (source != null && hasEncryptedOrAliasedRawValue(source, key, decryptEmbedded,
+                Collections.newSetFromMap(new IdentityHashMap<>()), visitedKeys, 0)) {
             return data.withSanitizedValue();
         }
-        if (key != null && !key.isEmpty()) {
-            Set<PropertySource<?>> visited = Collections.newSetFromMap(new IdentityHashMap<>());
-            for (PropertySource<?> candidate : environment.getPropertySources()) {
-                if (CONFIGURATION_PROPERTIES_SOURCE_NAME.equals(candidate.getName())) {
-                    continue;
-                }
-                if (hasEncryptedRawValue(candidate, key, decryptEmbedded, visited)) {
-                    return data.withSanitizedValue();
-                }
-            }
+        if (key != null && !key.isEmpty() && keyResolvesToEncrypted(key, decryptEmbedded, visitedKeys, 0)) {
+            return data.withSanitizedValue();
         }
         return data;
     }
 
-    private boolean hasEncryptedRawValue(PropertySource<?> source, String key, boolean decryptEmbedded,
-                                         Set<PropertySource<?>> visited) {
-        if (source == null || key == null || !visited.add(source)) {
+    private boolean keyResolvesToEncrypted(String key, boolean decryptEmbedded,
+                                           Set<String> visitedKeys, int depth) {
+        if (key == null || key.isEmpty() || depth > MAX_PLACEHOLDER_DEPTH) {
+            return false;
+        }
+        if (isSensitiveJasyptKey(key)) {
+            return true;
+        }
+        Set<PropertySource<?>> visitedSources = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (PropertySource<?> candidate : environment.getPropertySources()) {
+            if (CONFIGURATION_PROPERTIES_SOURCE_NAME.equals(candidate.getName())) {
+                continue;
+            }
+            if (hasEncryptedOrAliasedRawValue(candidate, key, decryptEmbedded, visitedSources, visitedKeys, depth)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean hasEncryptedOrAliasedRawValue(PropertySource<?> source, String key, boolean decryptEmbedded,
+                                                  Set<PropertySource<?>> visitedSources,
+                                                  Set<String> visitedKeys, int depth) {
+        if (source == null || key == null || !visitedSources.add(source)) {
             return false;
         }
         PropertySource<?> raw = unwrapToRaw(source);
@@ -92,24 +116,129 @@ public class EncryptablePropertySanitizingFunction implements SanitizingFunction
         }
         if (raw instanceof CompositePropertySource composite) {
             for (PropertySource<?> child : composite.getPropertySources()) {
-                if (hasEncryptedRawValue(child, key, decryptEmbedded, visited)) {
+                if (hasEncryptedOrAliasedRawValue(child, key, decryptEmbedded, visitedSources, visitedKeys, depth)) {
                     return true;
                 }
             }
             return false;
         }
-        Object rawValue = readRawProperty(raw, key);
-        if (rawValue instanceof OriginTrackedValue tracked) {
-            rawValue = tracked.getValue();
-        }
-        if (rawValue instanceof String str) {
-            return isEncryptedOrEmbedded(str, decryptEmbedded);
+        for (String str : readRawStringValues(raw, key)) {
+            if (rawStringIsEncryptedOrAliasesSecret(str, decryptEmbedded, visitedKeys, depth)) {
+                return true;
+            }
         }
         return false;
     }
 
-    private static Object readRawProperty(PropertySource<?> raw, String key) {
-        return raw.getProperty(key);
+    private boolean rawStringIsEncryptedOrAliasesSecret(String str, boolean decryptEmbedded,
+                                                        Set<String> visitedKeys, int depth) {
+        if (isEncryptedOrEmbedded(str, decryptEmbedded)) {
+            return true;
+        }
+        if (depth >= MAX_PLACEHOLDER_DEPTH || !str.contains("${")) {
+            return false;
+        }
+        for (String placeholderBody : extractPlaceholderBodies(str)) {
+            int colonIdx = findTopLevelColon(placeholderBody);
+            String referencedKey = (colonIdx >= 0 ? placeholderBody.substring(0, colonIdx) : placeholderBody).trim();
+            if (!referencedKey.isEmpty()) {
+                if (isSensitiveJasyptKey(referencedKey)) {
+                    return true;
+                }
+                String normalizedRef = normalizeKey(referencedKey);
+                if (visitedKeys.add(normalizedRef)) {
+                    try {
+                        if (keyResolvesToEncrypted(referencedKey, decryptEmbedded, visitedKeys, depth + 1)) {
+                            return true;
+                        }
+                    } finally {
+                        visitedKeys.remove(normalizedRef);
+                    }
+                }
+            }
+            if (colonIdx >= 0) {
+                String defaultPart = placeholderBody.substring(colonIdx + 1);
+                if (rawStringIsEncryptedOrAliasesSecret(defaultPart, decryptEmbedded, visitedKeys, depth + 1)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static List<String> readRawStringValues(PropertySource<?> raw, String key) {
+        List<String> values = new ArrayList<>(2);
+        Object exact = unwrapOriginTracked(raw.getProperty(key));
+        if (exact instanceof String str) {
+            values.add(str);
+        }
+        if (raw instanceof EnumerablePropertySource<?> enumerable) {
+            String normalizedTarget = normalizeKey(key);
+            if (!normalizedTarget.isEmpty()) {
+                for (String candidateName : enumerable.getPropertyNames()) {
+                    if (candidateName == null || candidateName.equals(key)) {
+                        continue;
+                    }
+                    if (normalizeKey(candidateName).equals(normalizedTarget)) {
+                        Object val = unwrapOriginTracked(raw.getProperty(candidateName));
+                        if (val instanceof String str) {
+                            values.add(str);
+                        }
+                    }
+                }
+            }
+        }
+        return values;
+    }
+
+    private static Object unwrapOriginTracked(Object value) {
+        return value instanceof OriginTrackedValue tracked ? tracked.getValue() : value;
+    }
+
+    private static List<String> extractPlaceholderBodies(String text) {
+        List<String> bodies = new ArrayList<>();
+        int idx = 0;
+        int len = text.length();
+        while (idx < len - 1) {
+            int start = text.indexOf("${", idx);
+            if (start < 0) {
+                break;
+            }
+            int depth = 1;
+            int cursor = start + 2;
+            while (cursor < len && depth > 0) {
+                if (text.charAt(cursor) == '$' && cursor + 1 < len && text.charAt(cursor + 1) == '{') {
+                    depth++;
+                    cursor += 2;
+                } else if (text.charAt(cursor) == '}') {
+                    depth--;
+                    if (depth == 0) {
+                        bodies.add(text.substring(start + 2, cursor));
+                    }
+                    cursor++;
+                } else {
+                    cursor++;
+                }
+            }
+            idx = cursor;
+        }
+        return bodies;
+    }
+
+    private static int findTopLevelColon(String expr) {
+        int depth = 0;
+        for (int i = 0; i < expr.length(); i++) {
+            char c = expr.charAt(i);
+            if (c == '$' && i + 1 < expr.length() && expr.charAt(i + 1) == '{') {
+                depth++;
+                i++;
+            } else if (c == '}' && depth > 0) {
+                depth--;
+            } else if (c == ':' && depth == 0) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private static PropertySource<?> unwrapToRaw(PropertySource<?> source) {
@@ -137,12 +266,15 @@ public class EncryptablePropertySanitizingFunction implements SanitizingFunction
         }
         String prefix = delimiterDetector.getPrefix();
         String suffix = delimiterDetector.getSuffix();
-        if (prefix == null || suffix == null || prefix.isEmpty() || suffix.isEmpty()) {
+        if (prefix == null || prefix.isEmpty()) {
             return false;
         }
         int start = value.indexOf(prefix);
         if (start < 0) {
             return false;
+        }
+        if (suffix == null || suffix.isEmpty()) {
+            return start + prefix.length() < value.length();
         }
         int end = value.indexOf(suffix, start + prefix.length());
         return end > start + prefix.length();
@@ -171,8 +303,12 @@ public class EncryptablePropertySanitizingFunction implements SanitizingFunction
     }
 
     private static boolean isSensitiveJasyptKey(String key) {
+        return SENSITIVE_JASYPT_KEYS.contains(normalizeKey(key));
+    }
+
+    private static String normalizeKey(String key) {
         if (key == null || key.isEmpty()) {
-            return false;
+            return "";
         }
         StringBuilder normalized = new StringBuilder(key.length());
         for (int i = 0; i < key.length(); i++) {
@@ -181,6 +317,6 @@ public class EncryptablePropertySanitizingFunction implements SanitizingFunction
                 normalized.append(Character.toLowerCase(c));
             }
         }
-        return SENSITIVE_JASYPT_KEYS.contains(normalized.toString());
+        return normalized.toString();
     }
 }

@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -43,8 +44,8 @@ public final class CiphertextInspector {
     }
 
     /**
-     * Inspects a single encoded ciphertext token (with or without {@code ENC(...)} wrapper — callers should unwrap
-     * custom prefixes/suffixes beforehand) using only its binary wire header.
+     * Inspects a single encoded ciphertext token (automatically unwrapping the default {@code ENC(...)} wrapper when
+     * present; callers using custom delimiters should unwrap beforehand) using only its binary wire header.
      *
      * @param encodedToken Base64 or Hex encoded ciphertext string
      * @return metadata-only {@link CiphertextInspection}
@@ -53,7 +54,14 @@ public final class CiphertextInspector {
         if (encodedToken == null || encodedToken.isBlank()) {
             return invalid("Empty or blank ciphertext token");
         }
-        String stripped = stripAsciiWhitespace(encodedToken);
+        String trimmed = encodedToken.trim();
+        if (trimmed.startsWith("ENC(") && trimmed.endsWith(")") && trimmed.length() >= 5) {
+            trimmed = trimmed.substring(4, trimmed.length() - 1);
+            if (trimmed.isBlank()) {
+                return invalid("Empty or blank ciphertext token");
+            }
+        }
+        String stripped = stripAsciiWhitespace(trimmed);
         DecodedPayload decoded = decodePayload(stripped);
         if (decoded == null) {
             return invalid("Token is neither valid Base64 nor valid Hex");
@@ -76,31 +84,41 @@ public final class CiphertextInspector {
     /**
      * Scans configuration text ({@code .properties}, {@code .yml}, {@code .yaml}) for tokens enclosed by
      * {@code encryptPrefix} and {@code encryptSuffix} using linear {@code indexOf} scanning and inspects each token
-     * without decrypting anything.
+     * without decrypting anything. Supports empty {@code encryptSuffix} (scanning to end of logical value/line) and
+     * {@code .properties} backslash-newline continuations.
      *
      * @param sourceName    logical file path or source label
      * @param text          file contents
-     * @param encryptPrefix encrypted token prefix (default {@code "ENC("})
-     * @param encryptSuffix encrypted token suffix (default {@code ")"})
+     * @param encryptPrefix encrypted token prefix (default {@code "ENC("}; must not be null or empty)
+     * @param encryptSuffix encrypted token suffix (default {@code ")"}; may be empty)
      * @return list of inspected property metadata records
      */
     public static List<InspectedProperty> inspectText(String sourceName, String text,
                                                       String encryptPrefix, String encryptSuffix) {
-        if (text == null || text.isEmpty()
-                || encryptPrefix == null || encryptPrefix.isEmpty()
-                || encryptSuffix == null || encryptSuffix.isEmpty()) {
+        if (encryptPrefix == null || encryptPrefix.isEmpty()) {
+            throw new IllegalArgumentException("encryptPrefix must not be null or empty");
+        }
+        if (text == null || text.isEmpty()) {
             return Collections.emptyList();
+        }
+        String effectiveSuffix = encryptSuffix == null ? "" : encryptSuffix;
+        boolean propertiesFile = isPropertiesSource(sourceName);
+        if (propertiesFile) {
+            return inspectLogicalLines(sourceName, parsePropertiesLogicalLines(text), encryptPrefix, effectiveSuffix);
+        }
+        if (effectiveSuffix.isEmpty()) {
+            return inspectLogicalLines(sourceName, splitPhysicalLines(text), encryptPrefix, "");
         }
         List<InspectedProperty> results = new ArrayList<>();
         int prefixLen = encryptPrefix.length();
-        int suffixLen = encryptSuffix.length();
+        int suffixLen = effectiveSuffix.length();
         int start = text.indexOf(encryptPrefix);
         int line = 1;
         int counted = 0;
         int previousEnd = 0;
         while (start >= 0) {
             int contentStart = start + prefixLen;
-            int end = text.indexOf(encryptSuffix, contentStart);
+            int end = text.indexOf(effectiveSuffix, contentStart);
             if (end < 0) {
                 break;
             }
@@ -111,6 +129,139 @@ public final class CiphertextInspector {
             results.add(new InspectedProperty(sourceName, line, key, inspect(token)));
             previousEnd = end + suffixLen;
             start = text.indexOf(encryptPrefix, previousEnd);
+        }
+        return Collections.unmodifiableList(results);
+    }
+
+    private static boolean isPropertiesSource(String sourceName) {
+        return sourceName != null && sourceName.toLowerCase(Locale.ROOT).endsWith(".properties");
+    }
+
+    private record LogicalLine(int physicalLine, String content) {
+    }
+
+    private static List<LogicalLine> splitPhysicalLines(String text) {
+        List<LogicalLine> lines = new ArrayList<>();
+        int len = text.length();
+        int lineNo = 1;
+        int pos = 0;
+        while (pos < len) {
+            int nl = findLineEnd(text, pos);
+            lines.add(new LogicalLine(lineNo++, text.substring(pos, nl)));
+            pos = advancePastLineBreak(text, nl);
+        }
+        return lines;
+    }
+
+    private static List<LogicalLine> parsePropertiesLogicalLines(String text) {
+        List<LogicalLine> lines = new ArrayList<>();
+        int len = text.length();
+        int lineNo = 1;
+        int pos = 0;
+        while (pos < len) {
+            int startLineNo = lineNo;
+            int nl = findLineEnd(text, pos);
+            String rawLine = text.substring(pos, nl);
+            pos = advancePastLineBreak(text, nl);
+            lineNo++;
+
+            int firstNonWs = 0;
+            while (firstNonWs < rawLine.length() && isPropertiesWhitespace(rawLine.charAt(firstNonWs))) {
+                firstNonWs++;
+            }
+            boolean comment = firstNonWs < rawLine.length()
+                    && (rawLine.charAt(firstNonWs) == '#' || rawLine.charAt(firstNonWs) == '!');
+            if (comment || !endsWithContinuationBackslash(rawLine)) {
+                lines.add(new LogicalLine(startLineNo, rawLine));
+                continue;
+            }
+            StringBuilder logical = new StringBuilder(rawLine.substring(0, rawLine.length() - 1));
+            while (pos < len) {
+                int contNl = findLineEnd(text, pos);
+                String cont = text.substring(pos, contNl);
+                pos = advancePastLineBreak(text, contNl);
+                lineNo++;
+                int ws = 0;
+                while (ws < cont.length() && isPropertiesWhitespace(cont.charAt(ws))) {
+                    ws++;
+                }
+                String trimmedCont = cont.substring(ws);
+                if (endsWithContinuationBackslash(trimmedCont)) {
+                    logical.append(trimmedCont, 0, trimmedCont.length() - 1);
+                } else {
+                    logical.append(trimmedCont);
+                    break;
+                }
+            }
+            lines.add(new LogicalLine(startLineNo, logical.toString()));
+        }
+        return lines;
+    }
+
+    private static boolean endsWithContinuationBackslash(String line) {
+        int backslashes = 0;
+        for (int i = line.length() - 1; i >= 0 && line.charAt(i) == '\\'; i--) {
+            backslashes++;
+        }
+        return (backslashes & 1) == 1;
+    }
+
+    private static boolean isPropertiesWhitespace(char c) {
+        return c == ' ' || c == '\t' || c == '\f';
+    }
+
+    private static int findLineEnd(String text, int start) {
+        for (int i = start; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '\n' || c == '\r') {
+                return i;
+            }
+        }
+        return text.length();
+    }
+
+    private static int advancePastLineBreak(String text, int nl) {
+        if (nl >= text.length()) {
+            return nl;
+        }
+        if (text.charAt(nl) == '\r' && nl + 1 < text.length() && text.charAt(nl + 1) == '\n') {
+            return nl + 2;
+        }
+        return nl + 1;
+    }
+
+    private static List<InspectedProperty> inspectLogicalLines(String sourceName, List<LogicalLine> lines,
+                                                               String encryptPrefix, String encryptSuffix) {
+        List<InspectedProperty> results = new ArrayList<>();
+        int prefixLen = encryptPrefix.length();
+        int suffixLen = encryptSuffix.length();
+        for (LogicalLine logicalLine : lines) {
+            String lineText = logicalLine.content();
+            int previousEnd = 0;
+            int start = lineText.indexOf(encryptPrefix);
+            while (start >= 0) {
+                int contentStart = start + prefixLen;
+                String key = extractSafeKey(lineText, start, previousEnd);
+                if (suffixLen == 0) {
+                    String rawToken = lineText.substring(contentStart).trim();
+                    if (start > 0) {
+                        char before = lineText.charAt(start - 1);
+                        if ((before == '"' || before == '\'') && rawToken.endsWith(String.valueOf(before))) {
+                            rawToken = rawToken.substring(0, rawToken.length() - 1);
+                        }
+                    }
+                    results.add(new InspectedProperty(sourceName, logicalLine.physicalLine(), key, inspect(rawToken)));
+                    break;
+                }
+                int end = lineText.indexOf(encryptSuffix, contentStart);
+                if (end < 0) {
+                    break;
+                }
+                String token = lineText.substring(contentStart, end);
+                results.add(new InspectedProperty(sourceName, logicalLine.physicalLine(), key, inspect(token)));
+                previousEnd = end + suffixLen;
+                start = lineText.indexOf(encryptPrefix, previousEnd);
+            }
         }
         return Collections.unmodifiableList(results);
     }
@@ -451,8 +602,8 @@ public final class CiphertextInspector {
             hint = "Unversioned payload (" + bytes.length + " bytes) — raw AES-256-GCM key mode (no header) or legacy PBE-CBC. "
                     + "Raw 256-bit AES-GCM keys are quantum-safe; legacy PBE should be upgraded with 'jasypt upgrade'.";
         } else {
-            findings.add(CiphertextFinding.INVALID);
-            hint = "Unversioned payload is unusually short (" + bytes.length + " bytes).";
+            hint = "Unversioned opaque payload (" + bytes.length + " bytes) — likely legacy PBE without an IV "
+                    + "(for example PBEWithMD5AndDES) or a short unversioned format. Migrate to authenticated AES-256-GCM with 'jasypt upgrade'.";
         }
         return new CiphertextInspection(
                 CiphertextFormat.OPAQUE_UNVERSIONED,

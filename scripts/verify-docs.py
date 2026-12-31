@@ -228,6 +228,7 @@ def check_cli_flags_in_docs() -> list[str]:
                                 "password-stdin",
                                 "old-password-stdin",
                                 "gcm-secret-key-password-stdin",
+                                "old-gcm-secret-key-password-stdin",
                             ):
                                 skip_next = True
     print(f"Checked {commands_checked} documented jasypt CLI invocations against JasyptCli.java.")

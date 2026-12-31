@@ -43,7 +43,7 @@ Complete reference for all `jasypt.encryptor.*` properties bound by `JasyptEncry
 | `jasypt.encryptor.asymmetric-strict-hybrid` | `true` | `6.1.4` *(default `true` since `7.0.0`)* | Reject raw-RSA payloads in hybrid mode and reject hybrid envelopes when hybrid mode is disabled |
 | `jasypt.encryptor.asymmetric-hybrid-authenticated` | `true` | `6.1.4` *(default `true` since `7.0.0`)* | Write v2 hybrid envelopes (`JASYPT-HYBRID-GCM2\0`, AES-256 DEK, GCM AAD over header + wrapped key) |
 | `jasypt.encryptor.asymmetric-min-key-bits` | `2048` | `6.1.4` *(default `2048` since `7.0.0`)* | Minimum RSA modulus size in bits (`0` disables validation) |
-| `jasypt.encryptor.asymmetric-reject-v1-hybrid` | `false` | `7.1.0` | Reject legacy v1 `JASYPT-HYBRID-GCM\0` envelopes (128-bit DEK, no AAD) and accept only v2 authenticated envelopes |
+| `jasypt.encryptor.asymmetric-reject-v1-hybrid` | `false` | `7.1.0` | Reject legacy v1 `JASYPT-HYBRID-GCM\0` envelopes (128-bit DEK, no AAD). For a strict v2-only reader, also keep `asymmetric-hybrid=true` and `asymmetric-strict-hybrid=true` (both default `true` in `7.0+`) |
 
 ---
 
@@ -59,8 +59,8 @@ Complete reference for all `jasypt.encryptor.*` properties bound by `JasyptEncry
 | `jasypt.encryptor.gcm-legacy-decryption` | `false` | `6.0.0` | Temporarily allow pre-6.0 password-based AES-GCM values during `upgrade` / migration |
 | `jasypt.encryptor.gcm-max-decryption-iterations` | `1000000` | `6.1.4` | Maximum PBKDF2 iteration count accepted from password-mode AES-GCM ciphertext headers |
 | `jasypt.encryptor.gcm-derived-key-cache-size` | `512` | `6.2.0` | Maximum distinct `(salt, iterations)` derived keys kept in the password-mode AES-GCM LRU cache |
-| `jasypt.encryptor.gcm-min-key-bits` | `256` | `7.1.0` | Minimum raw AES key size in bits for `gcm-secret-key-*` (`0` disables validation; NIST/CNSA 2.0 quantum-safe baseline is `256`) |
-| `jasypt.encryptor.gcm-per-encryption-salt` | `false` | `7.1.0` | Derive a fresh random 16-byte PBKDF2 salt on every `encrypt()` call in password-based AES-256-GCM mode (slower, eliminates salt reuse across ciphertexts) |
+| `jasypt.encryptor.gcm-min-key-bits` | `0` | `7.1.0` | Minimum raw AES key size in bits for `gcm-secret-key-*` (`0` disables validation for backwards compatibility; set to `256` to enforce the NIST/CNSA 2.0 AES-256 baseline — automatically enforced as `256` when `quantum-safe-only=true`) |
+| `jasypt.encryptor.gcm-per-encryption-salt` | `false` | `7.1.0` | Derive a fresh random 16-byte PBKDF2 salt on every `encrypt()` call in password-based AES-256-GCM mode when no explicit `gcm-secret-key-salt` is configured (remove `gcm-secret-key-salt` when enabling) |
 | `jasypt.encryptor.quantum-safe-only` | `false` | `7.1.0` | Fail fast if configured with quantum-vulnerable RSA (`private-key-*`/`public-key-*`), legacy PBE, legacy fallback flags, or `gcm-min-key-bits < 256` |
 
 ---

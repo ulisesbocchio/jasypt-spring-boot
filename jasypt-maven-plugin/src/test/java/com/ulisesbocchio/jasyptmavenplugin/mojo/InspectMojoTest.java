@@ -66,6 +66,14 @@ class InspectMojoTest {
         assertThatThrownBy(gated::execute)
                 .isInstanceOf(MojoFailureException.class)
                 .hasMessageContaining("failOn=quantum-vulnerable");
+
+        // Explicitly supplied blank value is inspected as INVALID rather than falling back to default file
+        InspectMojo blankValue = new InspectMojo();
+        setField(blankValue, "value", "   ");
+        setField(blankValue, "failOn", "invalid");
+        assertThatThrownBy(blankValue::execute)
+                .isInstanceOf(MojoFailureException.class)
+                .hasMessageContaining("failOn=invalid");
     }
 
     private static void setField(Object target, String name, Object value) throws Exception {

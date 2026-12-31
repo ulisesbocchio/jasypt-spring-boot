@@ -137,4 +137,44 @@ class CiphertextInspectorTest {
         assertFalse(CiphertextInspector.matchesFailOn(items, CiphertextFinding.parseFailOn("weak-kdf")));
         assertTrue(CiphertextInspector.matchesFailOn(items, CiphertextFinding.parseFailOn("any")));
     }
+
+    @Test
+    void unwrapsDefaultEncWrapperSupportsEmptySuffixPropertiesContinuationsAndShortLegacyPbe() {
+        String jsbToken = makeJsbV2(600_000);
+        // Default ENC(...) wrapper auto-unwrapped in inspect()
+        CiphertextInspection wrapped = CiphertextInspector.inspect("ENC(" + jsbToken + ")");
+        assertEquals(CiphertextFormat.JSB_V2_AES_256_GCM, wrapped.format());
+        assertTrue(wrapped.findings().isEmpty());
+
+        // Empty suffix supported (e.g., prefix=ENC://, suffix="")
+        String emptySuffixDoc = "app.secret=ENC://" + jsbToken + "\n";
+        List<InspectedProperty> emptySuffixItems = CiphertextInspector.inspectText("app.properties", emptySuffixDoc, "ENC://", "");
+        assertEquals(1, emptySuffixItems.size());
+        assertEquals("app.secret", emptySuffixItems.get(0).propertyKey());
+        assertEquals(CiphertextFormat.JSB_V2_AES_256_GCM, emptySuffixItems.get(0).inspection().format());
+
+        // Empty prefix explicitly rejected
+        assertThrows(IllegalArgumentException.class,
+                () -> CiphertextInspector.inspectText("app.properties", emptySuffixDoc, "", ")"));
+
+        // .properties backslash-newline continuation preserves physical start line and decodes properly
+        String splitToken = jsbToken.substring(0, 12) + "\\\n    " + jsbToken.substring(12);
+        String propsDoc = "# comment\ncontinued.secret=ENC(" + splitToken + ")\nother.secret=ENC(" + jsbToken + ")\n";
+        List<InspectedProperty> contItems = CiphertextInspector.inspectText("application.properties", propsDoc, "ENC(", ")");
+        assertEquals(2, contItems.size());
+        assertEquals(2, contItems.get(0).line());
+        assertEquals("continued.secret", contItems.get(0).propertyKey());
+        assertEquals(CiphertextFormat.JSB_V2_AES_256_GCM, contItems.get(0).inspection().format());
+        assertEquals(4, contItems.get(1).line());
+
+        // 16-byte opaque legacy PBEWithMD5AndDES payload (8-byte salt + 8-byte block) is LEGACY, NOT INVALID
+        byte[] legacy16 = new byte[16];
+        for (int i = 0; i < legacy16.length; i++) {
+            legacy16[i] = (byte) (i + 1);
+        }
+        CiphertextInspection b64Short = CiphertextInspector.inspect(Base64.getEncoder().encodeToString(legacy16));
+        assertEquals(CiphertextFormat.OPAQUE_UNVERSIONED, b64Short.format());
+        assertTrue(b64Short.findings().contains(CiphertextFinding.LEGACY));
+        assertFalse(b64Short.findings().contains(CiphertextFinding.INVALID));
+    }
 }

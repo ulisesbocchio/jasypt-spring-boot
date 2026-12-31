@@ -10,10 +10,14 @@ import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.env.PropertySource;
 
+import java.lang.ref.WeakReference;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
 
@@ -27,6 +31,11 @@ import java.util.function.LongSupplier;
 @Slf4j
 public class CachingResolver {
     private static final ThreadLocal<Integer> RESOLUTION_DEPTH = new ThreadLocal<>();
+    private static final ScheduledExecutorService TTL_EVICTOR = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "jasypt-cache-ttl-evictor");
+        t.setDaemon(true);
+        return t;
+    });
 
     private final EncryptablePropertyResolver resolver;
     private final EncryptablePropertyFilter filter;
@@ -106,7 +115,11 @@ public class CachingResolver {
             return originalValue;
         }
 
-        CacheMode mode = cachePolicy.getMode();
+        CachePolicy activePolicy = cachePolicy.resolve();
+        CacheMode mode = activePolicy.getMode();
+        if (mode == CacheMode.NONE && !cache.isEmpty()) {
+            cache.clear();
+        }
         CachedValue cachedValue = mode == CacheMode.NONE ? null : cache.get(name);
         if (cachedValue != null && mode == CacheMode.TTL
                 && cachedValue.expiresAtNanos - nanoTimeSupplier.getAsLong() <= 0) {
@@ -162,17 +175,36 @@ public class CachingResolver {
             cache.remove(name);
             return resolved;
         }
-        long expiresAtNanos = mode == CacheMode.TTL ? nanoTimeSupplier.getAsLong() + cachePolicy.getTtlNanos() : 0L;
+        long ttlNanos = mode == CacheMode.TTL ? activePolicy.getTtlNanos() : 0L;
+        long expiresAtNanos = mode == CacheMode.TTL ? nanoTimeSupplier.getAsLong() + ttlNanos : 0L;
         CachedValue newCachedValue = new CachedValue(originStringValue, resolved, undecryptable, startGeneration, expiresAtNanos);
         // If the mapping relationship in the cache changes during
         // the calculation process, then ignore it directly.
+        boolean stored;
         if (cachedValue == null) {
-            cache.putIfAbsent(name, newCachedValue);
+            stored = cache.putIfAbsent(name, newCachedValue) == null;
         } else {
-            cache.replace(name, cachedValue, newCachedValue);
+            stored = cache.replace(name, cachedValue, newCachedValue);
+        }
+        if (stored && mode == CacheMode.TTL) {
+            scheduleEviction(name, newCachedValue, ttlNanos);
         }
         // return the result calculated this time
         return resolved;
+    }
+
+    private void scheduleEviction(String name, CachedValue entry, long ttlNanos) {
+        WeakReference<ConcurrentHashMap<String, CachedValue>> cacheRef = new WeakReference<>(cache);
+        TTL_EVICTOR.schedule(() -> {
+            ConcurrentHashMap<String, CachedValue> map = cacheRef.get();
+            if (map != null) {
+                map.remove(name, entry);
+            }
+        }, Math.max(1L, ttlNanos), TimeUnit.NANOSECONDS);
+    }
+
+    int cacheSize() {
+        return cache.size();
     }
 
     private boolean isIncludedByFilter(String name) {

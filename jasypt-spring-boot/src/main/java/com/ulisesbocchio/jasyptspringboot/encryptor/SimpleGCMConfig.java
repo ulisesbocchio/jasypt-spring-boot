@@ -41,12 +41,13 @@ public class SimpleGCMConfig {
     private String secretKeyPassword;
     private String secretKeySalt;
     /**
-     * Minimum raw AES key size in bits ({@code 256} by default; {@code 0} disables key-length enforcement).
+     * Minimum raw AES key size in bits ({@code 0} by default in 7.1.x for backwards compatibility with existing
+     * 128-bit/192-bit raw keys; set to {@code 256} to enforce NIST/CNSA 2.0 AES-256 keys).
      * Ignored for non-extractable HSM/PKCS#11 {@link SecretKey} instances whose {@link SecretKey#getEncoded()} returns {@code null}.
      *
      * @since 7.1.0
      */
-    private int minKeyBits = SimpleGCMByteEncryptor.AES_KEY_SIZE;
+    private int minKeyBits = 0;
     /**
      * When {@code true} in password mode (without an explicit fixed salt), generates a fresh random 16-byte salt
      * for every {@code encrypt()} call instead of reusing one salt per encryptor instance. Defaults to {@code false}.

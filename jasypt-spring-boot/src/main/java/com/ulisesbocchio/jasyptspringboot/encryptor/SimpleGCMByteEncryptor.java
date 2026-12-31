@@ -232,18 +232,14 @@ public class SimpleGCMByteEncryptor implements ByteEncryptor {
         if (encoded == null) {
             return;
         }
-        try {
-            int bits = encoded.length * Byte.SIZE;
-            if (bits != 128 && bits != 192 && bits != 256) {
-                throw new IllegalArgumentException("Invalid AES-GCM key length: " + bits
-                        + " bits (expected 128, 192, or 256 bits)");
-            }
-            if (minKeyBits > 0 && bits < minKeyBits) {
-                throw new IllegalArgumentException("AES-GCM key size " + bits
-                        + " bits is below the configured minimum of " + minKeyBits + " bits");
-            }
-        } finally {
-            Arrays.fill(encoded, (byte) 0);
+        int bits = encoded.length * Byte.SIZE;
+        if (bits != 128 && bits != 192 && bits != 256) {
+            throw new IllegalArgumentException("Invalid AES-GCM key length: " + bits
+                    + " bits (expected 128, 192, or 256 bits)");
+        }
+        if (minKeyBits > 0 && bits < minKeyBits) {
+            throw new IllegalArgumentException("AES-GCM key size " + bits
+                    + " bits is below the configured minimum of " + minKeyBits + " bits");
         }
     }
 

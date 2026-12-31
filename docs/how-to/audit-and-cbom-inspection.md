@@ -41,7 +41,7 @@ jasypt inspect --dir src/main/resources --format json --fail-on legacy,quantum-v
 <summary><b>Maven Plugin (<code>mvn jasypt:inspect</code>)</b></summary>
 
 ```bash
-mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.0.0:inspect \
+mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.1.0:inspect \
   -Djasypt.plugin.dir=src/main/resources \
   -Djasypt.plugin.format=cbom \
   -Djasypt.plugin.outputFile=target/jasypt-cbom.json \

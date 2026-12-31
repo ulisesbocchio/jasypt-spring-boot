@@ -272,6 +272,53 @@ class JasyptCli72Test {
                 .contains("wrapped-dek: " + rawNewDek)
                 .doesNotContain(rawOldDek);
 
+        // 11b. Folded (.properties backslash-continuation) raw wrapped-dek is refused for direct target AND rotated when dest DEK is supplied
+        String foldedOldDek = rawOldDek.substring(0, 20) + "\\\n    " + rawOldDek.substring(20).replace("=", "\\=");
+        Path foldedDekFile = tempDir.resolve("folded-dek.properties");
+        Files.writeString(foldedDekFile,
+                "jasypt.encryptor.wrapped-dek=" + foldedOldDek + "\napp.secret=" + compactCt + "\n",
+                StandardCharsets.UTF_8);
+        RunResult foldedDirectFail = runCli(Map.of(), "",
+                "reencrypt",
+                "--file", foldedDekFile.toString(),
+                "--suite", "xaes-256-gcm",
+                "--gcm-secret-key-location", "file:" + xaesKey,
+                "--old-pq-private-key-location", "file:" + privPem,
+                "--old-wrapped-dek", rawOldDek);
+        assertThat(foldedDirectFail.code).isNotZero();
+        assertThat(foldedDirectFail.stderr).contains("wrapped-dek");
+
+        RunResult foldedRotateOk = runCli(Map.of(), "",
+                "reencrypt",
+                "--file", foldedDekFile.toString(),
+                "--suite", "xaes-256-gcm",
+                "--gcm-secret-key-location", "file:" + xaesKey,
+                "--wrapped-dek", newDekStr,
+                "--old-pq-private-key-location", "file:" + privPem,
+                "--old-wrapped-dek", rawOldDek);
+        assertThat(foldedRotateOk.code).isZero();
+        assertThat(Files.readString(foldedDekFile))
+                .contains("jasypt.encryptor.wrapped-dek=" + rawNewDek)
+                .doesNotContain(rawOldDek.substring(0, 20));
+
+        // 11c. keygen preserves existing public key when private-key output is a symlink
+        Path existingPub = tempDir.resolve("existing-pub.pem");
+        Path privTarget = tempDir.resolve("priv-target.pem");
+        Path privLink = tempDir.resolve("priv-link.pem");
+        Files.writeString(existingPub, "ORIGINAL-PUB-KEY", StandardCharsets.UTF_8);
+        Files.writeString(privTarget, "ORIGINAL-PRIV-TARGET", StandardCharsets.UTF_8);
+        try {
+            Files.createSymbolicLink(privLink, privTarget);
+            RunResult symlinkFail = runCli(Map.of(), "",
+                    "keygen", "--suite", "p384-ml-kem-1024",
+                    "--public-out", existingPub.toString(),
+                    "--private-out", privLink.toString());
+            assertThat(symlinkFail.code).isNotZero();
+            assertThat(Files.readString(existingPub)).isEqualTo("ORIGINAL-PUB-KEY");
+        } catch (UnsupportedOperationException | java.io.IOException ignored) {
+            // Symlinks unavailable
+        }
+
         // 12. reencrypt honors --old-argon2-max-iterations override for high-cost source files
         RunResult highIterEnc = runCli(Map.of("PW", "argon-high-pw"), "",
                 "encrypt-value",

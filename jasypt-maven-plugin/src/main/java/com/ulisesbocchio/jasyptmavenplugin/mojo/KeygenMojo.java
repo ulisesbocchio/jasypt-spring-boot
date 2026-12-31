@@ -67,9 +67,13 @@ public class KeygenMojo extends AbstractMojo {
             throw new MojoExecutionException("jasypt.plugin.publicOut and jasypt.plugin.privateOut must refer to different files");
         }
         PostQuantumKeys.GeneratedKeyPair kp = PostQuantumKeys.generateKeyPair(parsed, null);
-        writeKeyFile(Path.of(publicOut), kp.publicKeyPem(), false);
+        try {
+            AtomicFileWriter.writeKeyPair(Path.of(publicOut), kp.publicKeyPem(),
+                    Path.of(privateOut), kp.privateKeyPem(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new MojoExecutionException("Unable to write key pair: " + e.getMessage(), e);
+        }
         log.info("Wrote {} public key to {}", parsed.cliName(), publicOut);
-        writeKeyFile(Path.of(privateOut), kp.privateKeyPem(), true);
         log.info("Wrote {} private key (0600) to {}", parsed.cliName(), privateOut);
     }
 

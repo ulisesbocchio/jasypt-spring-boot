@@ -308,17 +308,99 @@ public class EncryptionService {
                     }
                     return encryptor.encrypt(oldService.decryptValue(value));
                 });
-        // Also handle raw (unwrapped, non-ENC(...)) wrapped-dek tokens in configuration files
-        if (oldDek != null && result.contains(oldDek.wrappedDek())) {
-            if (destDek == null) {
-                throw new IllegalStateException("Refusing to reencrypt a file containing jasypt.encryptor.wrapped-dek "
-                        + "into a direct (non-wrapped-dek) target; remove wrapped-dek from the file first or specify a destination wrapped-dek");
-            }
-            if (!oldDek.wrappedDek().equals(destDek.wrappedDek())) {
-                result = result.replace(oldDek.wrappedDek(), destDek.wrappedDek());
-            }
+        // Also handle raw (unwrapped, non-ENC(...)) wrapped-dek tokens, including .properties backslash-folded lines
+        if (oldDek != null) {
+            result = replaceRawWrappedDekToken(result, oldDek.wrappedDek(),
+                    destDek != null ? destDek.wrappedDek() : null);
         }
         return result;
+    }
+
+    /**
+     * Scans {@code text} in linear time for raw occurrences of {@code oldToken}, tolerating Java {@code .properties}
+     * backslash-newline continuations ({@code \LF} / {@code \CRLF} + leading whitespace) and {@code \=} padding escapes.
+     * Replaces matches with {@code newToken} when non-null, or fails fast when {@code newToken} is {@code null}.
+     */
+    private static String replaceRawWrappedDekToken(String text, String oldToken, String newToken) {
+        if (oldToken == null || oldToken.isEmpty() || text.isEmpty()) {
+            return text;
+        }
+        int textLen = text.length();
+        int tokLen = oldToken.length();
+        char firstChar = oldToken.charAt(0);
+        StringBuilder out = null;
+        int cursor = 0;
+        for (int i = 0; i < textLen; i++) {
+            char c = text.charAt(i);
+            boolean firstPossible = (c == firstChar)
+                    || (firstChar == '=' && c == '\\' && i + 1 < textLen && text.charAt(i + 1) == '=');
+            if (!firstPossible) {
+                continue;
+            }
+            int pos = i;
+            int k = 0;
+            while (k < tokLen && pos < textLen) {
+                if (k > 0) {
+                    pos = skipPropertiesContinuation(text, pos);
+                }
+                if (pos >= textLen) {
+                    break;
+                }
+                char tc = oldToken.charAt(k);
+                if (tc == '=' && pos + 1 < textLen && text.charAt(pos) == '\\' && text.charAt(pos + 1) == '=') {
+                    pos += 2;
+                    k++;
+                } else if (text.charAt(pos) == tc) {
+                    pos++;
+                    k++;
+                } else {
+                    break;
+                }
+            }
+            if (k == tokLen) {
+                if (newToken == null) {
+                    throw new IllegalStateException("Refusing to reencrypt a file containing jasypt.encryptor.wrapped-dek "
+                            + "into a direct (non-wrapped-dek) target; remove wrapped-dek from the file first or specify a destination wrapped-dek");
+                }
+                if (!oldToken.equals(newToken)) {
+                    if (out == null) {
+                        out = new StringBuilder(textLen);
+                    }
+                    out.append(text, cursor, i);
+                    out.append(newToken);
+                    cursor = pos;
+                }
+                i = pos - 1;
+            }
+        }
+        if (out == null) {
+            return text;
+        }
+        out.append(text, cursor, textLen);
+        return out.toString();
+    }
+
+    private static int skipPropertiesContinuation(String text, int pos) {
+        int len = text.length();
+        while (pos + 1 < len && text.charAt(pos) == '\\') {
+            char next = text.charAt(pos + 1);
+            if (next == '\n') {
+                pos += 2;
+            } else if (next == '\r') {
+                pos += (pos + 2 < len && text.charAt(pos + 2) == '\n') ? 3 : 2;
+            } else {
+                break;
+            }
+            while (pos < len) {
+                char ws = text.charAt(pos);
+                if (ws == ' ' || ws == '\t' || ws == '\f') {
+                    pos++;
+                } else {
+                    break;
+                }
+            }
+        }
+        return pos;
     }
 
     private static WrappedDekStringEncryptor unwrapWrappedDek(StringEncryptor candidate) {

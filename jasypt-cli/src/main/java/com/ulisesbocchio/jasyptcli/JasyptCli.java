@@ -340,9 +340,13 @@ public final class JasyptCli {
         }
         PostQuantumKeys.GeneratedKeyPair kp = PostQuantumKeys.generateKeyPair(suite, provider);
         if (pubOut != null) {
-            writeKeyFile(Path.of(pubOut), kp.publicKeyPem(), false);
+            try {
+                AtomicFileWriter.writeKeyPair(Path.of(pubOut), kp.publicKeyPem(),
+                        Path.of(privOut), kp.privateKeyPem(), StandardCharsets.UTF_8);
+            } catch (IOException e) {
+                throw new CliException("Unable to write key pair: " + e.getMessage(), e);
+            }
             output.println("Wrote " + suite.cliName() + " public key to " + pubOut);
-            writeKeyFile(Path.of(privOut), kp.privateKeyPem(), true);
             output.println("Wrote " + suite.cliName() + " private key (0600) to " + privOut);
         } else {
             output.print(kp.publicKeyPem());

@@ -63,22 +63,79 @@ public final class AtomicFileWriter {
         writeInternal(path, contents, charset, true);
     }
 
-    private static void writeInternal(final Path path, final String contents, final Charset charset, final boolean ownerOnly) throws IOException {
-        if (Files.isSymbolicLink(path)) {
-            throw new IOException("Refusing to write through symbolic link " + path);
+    /**
+     * Atomically writes a public/private key pair, validating both destinations (symlink refusal and distinct-path
+     * check) and staging both sibling temporary files (with owner-only permissions on the private key from the first
+     * byte written) before replacing either target file.
+     *
+     * @param publicPath     public key output path
+     * @param publicContent  public key PEM content
+     * @param privatePath    private key output path
+     * @param privateContent private key PEM content
+     * @param charset        character encoding
+     * @throws IOException if either path is a symlink, paths collide, staging fails, or replacement fails
+     * @since 7.2.0
+     */
+    public static void writeKeyPair(final Path publicPath, final String publicContent,
+                                    final Path privatePath, final String privateContent,
+                                    final Charset charset) throws IOException {
+        if (Files.isSymbolicLink(publicPath)) {
+            throw new IOException("Refusing to write key through symbolic link " + publicPath);
         }
+        if (Files.isSymbolicLink(privatePath)) {
+            throw new IOException("Refusing to write key through symbolic link " + privatePath);
+        }
+        if (isSameOutputPath(publicPath, privatePath)) {
+            throw new IOException("Public and private key output paths must refer to different files");
+        }
+        byte[] pubBytes = encodeStrict(publicContent, charset);
+        byte[] privBytes = encodeStrict(privateContent, charset);
+        Path absPub = publicPath.toAbsolutePath();
+        Path absPriv = privatePath.toAbsolutePath();
+        Path pubParent = absPub.getParent();
+        Path privParent = absPriv.getParent();
+        if (pubParent == null || privParent == null) {
+            java.util.Arrays.fill(privBytes, (byte) 0);
+            throw new IOException("Target path has no parent directory");
+        }
+        Files.createDirectories(pubParent);
+        Files.createDirectories(privParent);
+
+        Path pubTemp = null;
+        Path privTemp = null;
+        boolean pubMoved = false;
+        boolean privMoved = false;
+        try {
+            pubTemp = stageTempFile(absPub, pubParent, pubBytes, false);
+            privTemp = stageTempFile(absPriv, privParent, privBytes, true);
+            // Both temp files are fully written and validated before touching either destination.
+            moveReplace(privTemp, absPriv);
+            privMoved = true;
+            moveReplace(pubTemp, absPub);
+            pubMoved = true;
+        } finally {
+            java.util.Arrays.fill(privBytes, (byte) 0);
+            if (privTemp != null && !privMoved) {
+                deleteQuietly(privTemp);
+            }
+            if (pubTemp != null && !pubMoved) {
+                deleteQuietly(pubTemp);
+            }
+        }
+    }
+
+    private static byte[] encodeStrict(final String contents, final Charset charset) throws IOException {
         ByteBuffer encoded = charset.newEncoder()
                 .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
                 .encode(CharBuffer.wrap(contents));
         byte[] bytes = new byte[encoded.remaining()];
         encoded.get(bytes);
+        return bytes;
+    }
 
-        Path absoluteTarget = path.toAbsolutePath();
-        Path parent = absoluteTarget.getParent();
-        if (parent == null) {
-            throw new IOException("Target path has no parent directory: " + path);
-        }
+    private static Path stageTempFile(final Path absoluteTarget, final Path parent,
+                                      final byte[] bytes, final boolean ownerOnly) throws IOException {
         Set<PosixFilePermission> ownerOnlyPerms = PosixFilePermissions.fromString("rw-------");
         Set<PosixFilePermission> existingPermissions = null;
         if (!ownerOnly && Files.exists(absoluteTarget)) {
@@ -101,7 +158,7 @@ public final class AtomicFileWriter {
         } else {
             tempFile = Files.createTempFile(parent, ".jasypt-", ".tmp");
         }
-        boolean moved = false;
+        boolean ok = false;
         try {
             if (ownerOnly) {
                 if (posixOwnerApplied) {
@@ -117,20 +174,52 @@ public final class AtomicFileWriter {
                 }
             }
             Files.write(tempFile, bytes);
-            try {
-                Files.move(tempFile, absoluteTarget, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(tempFile, absoluteTarget, StandardCopyOption.REPLACE_EXISTING);
+            ok = true;
+            return tempFile;
+        } finally {
+            if (!ok) {
+                deleteQuietly(tempFile);
             }
+        }
+    }
+
+    private static void moveReplace(final Path tempFile, final Path absoluteTarget) throws IOException {
+        try {
+            Files.move(tempFile, absoluteTarget, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(tempFile, absoluteTarget, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    private static void deleteQuietly(final Path tempFile) {
+        try {
+            Files.deleteIfExists(tempFile);
+        } catch (IOException ignored) {
+            // Preserve original exception
+        }
+    }
+
+    private static void writeInternal(final Path path, final String contents, final Charset charset, final boolean ownerOnly) throws IOException {
+        if (Files.isSymbolicLink(path)) {
+            throw new IOException("Refusing to write through symbolic link " + path);
+        }
+        byte[] bytes = encodeStrict(contents, charset);
+        Path absoluteTarget = path.toAbsolutePath();
+        Path parent = absoluteTarget.getParent();
+        if (parent == null) {
+            java.util.Arrays.fill(bytes, (byte) 0);
+            throw new IOException("Target path has no parent directory: " + path);
+        }
+        Path tempFile = null;
+        boolean moved = false;
+        try {
+            tempFile = stageTempFile(absoluteTarget, parent, bytes, ownerOnly);
+            moveReplace(tempFile, absoluteTarget);
             moved = true;
         } finally {
             java.util.Arrays.fill(bytes, (byte) 0);
-            if (!moved) {
-                try {
-                    Files.deleteIfExists(tempFile);
-                } catch (IOException ignored) {
-                    // Preserve original exception
-                }
+            if (tempFile != null && !moved) {
+                deleteQuietly(tempFile);
             }
         }
     }

@@ -242,8 +242,9 @@ def check_changelog_and_since_metadata() -> list[str]:
         else:
             print(res.stdout.strip())
 
-    # Verify Since column exists in EVERY Markdown table in reference files
+    # Verify Since column exists in EVERY Markdown table in reference files (respecting CommonMark fences)
     sep_row_re = re.compile(r"^\s*\|?(?:\s*:?-+:?\s*\|)+\s*:?-+:?\s*\|?\s*$")
+    open_fence_re = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$")
     for ref_rel in (
         "docs/reference/configuration-properties.md",
         "docs/reference/cli-and-plugin-commands.md",
@@ -252,20 +253,30 @@ def check_changelog_and_since_metadata() -> list[str]:
         if ref_path.is_file():
             lines = ref_path.read_text(encoding="utf-8").splitlines()
             table_count = 0
-            in_code_fence = False
-            for idx in range(len(lines) - 1):
-                stripped = lines[idx].strip()
-                if stripped.startswith("```"):
-                    in_code_fence = not in_code_fence
+            fence_char: str | None = None
+            fence_len = 0
+            for idx in range(len(lines)):
+                line = lines[idx]
+                if fence_char is not None:
+                    close_re = re.compile(rf"^[ ]{{0,3}}{re.escape(fence_char)}{{{fence_len},}}[ \t]*$")
+                    if close_re.match(line):
+                        fence_char = None
+                        fence_len = 0
                     continue
-                if in_code_fence:
-                    continue
-                if "|" in lines[idx] and sep_row_re.match(lines[idx + 1]):
+                m_open = open_fence_re.match(line)
+                if m_open:
+                    marker, info = m_open.group(1), m_open.group(2)
+                    # CommonMark: backtick fence info strings cannot contain backticks
+                    if marker[0] == "~" or "`" not in info:
+                        fence_char = marker[0]
+                        fence_len = len(marker)
+                        continue
+                if idx + 1 < len(lines) and "|" in line and sep_row_re.match(lines[idx + 1]):
                     table_count += 1
-                    headers = [cell.strip() for cell in lines[idx].strip().strip("|").split("|")]
+                    headers = [cell.strip() for cell in line.strip().strip("|").split("|")]
                     if "Since" not in headers:
                         errors.append(
-                            f"{ref_rel}:{idx + 1}: reference table header missing 'Since' column: {lines[idx].strip()}"
+                            f"{ref_rel}:{idx + 1}: reference table header missing 'Since' column: {line.strip()}"
                         )
             if table_count == 0:
                 errors.append(f"{ref_rel}: expected at least one reference table with a 'Since' column")

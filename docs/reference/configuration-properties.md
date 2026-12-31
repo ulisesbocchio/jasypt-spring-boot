@@ -20,8 +20,8 @@ Complete reference for all `jasypt.encryptor.*` properties bound by `JasyptEncry
 | `jasypt.encryptor.password-gcm-legacy-algorithm` | `PBEWITHHMACSHA512ANDAES_256` | `6.2.0` | Legacy PBE algorithm used for non-`JSB\x02` fallback reads when `password-gcm-dual-read=true` |
 | `jasypt.encryptor.key-obtention-iterations` | `600000` (`210000` for HMAC-SHA512 PBE) | `1.0.0` *(hardened `6.0.0`)* | PBKDF2 / key-derivation iterations (default `600000` for default `AES-256-GCM` / `PBKDF2WithHmacSHA256` and non-SHA512 PBE; `210000` for HMAC-SHA512 PBE) |
 | `jasypt.encryptor.pool-size` | `1` | `1.0.0` | Positive integer pool size setting |
-| `jasypt.encryptor.provider-name` | `-` | `1.0.0` | Registered JCA `Provider` name (PBE, AES-GCM, and Asymmetric since `6.1.5`) |
-| `jasypt.encryptor.provider-class-name` | `-` | `3.0.1` | Fully-qualified JCA `Provider` class name (PBE, AES-GCM, and Asymmetric since `6.1.5`) |
+| `jasypt.encryptor.provider-name` | `-` | `1.0.0` | Registered JCA `Provider` name (PBE; AES-GCM since `6.0.0`; Asymmetric since `6.2.0`) |
+| `jasypt.encryptor.provider-class-name` | `-` | `2.1.2` | Fully-qualified JCA `Provider` class name (PBE; AES-GCM since `6.0.0`; Asymmetric since `6.2.0`) |
 | `jasypt.encryptor.salt-generator-classname` | `com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomSaltGenerator` | `1.0.0` | Salt generator class name (`com.ulisesbocchio.jasyptspringboot.crypto.*` since `6.2.0`; legacy `org.jasypt.salt.*` aliases supported) |
 | `jasypt.encryptor.iv-generator-classname` | `com.ulisesbocchio.jasyptspringboot.encryptor.SecureRandomIvGenerator` | `2.1.1` | IV generator class name (`com.ulisesbocchio.jasyptspringboot.crypto.*` since `6.2.0`; legacy `org.jasypt.iv.*` aliases supported; also applies to AES-GCM) |
 | `jasypt.encryptor.string-output-type` | `base64` | `1.0.0` | String encoding for PBE ciphertext: `base64` or `hexadecimal` |
@@ -69,8 +69,8 @@ Complete reference for all `jasypt.encryptor.*` properties bound by `JasyptEncry
 | `jasypt.encryptor.property.prefix` | `ENC(` | `1.10` | Prefix identifying an encrypted value |
 | `jasypt.encryptor.property.suffix` | `)` | `1.10` | Suffix identifying an encrypted value |
 | `jasypt.encryptor.property.decrypt-embedded` | `false` | `6.1.4` | Decrypt `prefix`...`suffix` fragments embedded inside larger single-line or multi-line property values |
-| `jasypt.encryptor.property.detector-bean` | `encryptablePropertyDetector` | `1.12` | Bean name for a custom `EncryptablePropertyDetector` |
-| `jasypt.encryptor.property.resolver-bean` | `encryptablePropertyResolver` | `1.12` | Bean name for a custom `EncryptablePropertyResolver` |
+| `jasypt.encryptor.property.detector-bean` | `encryptablePropertyDetector` | `1.10` | Bean name for a custom `EncryptablePropertyDetector` |
+| `jasypt.encryptor.property.resolver-bean` | `encryptablePropertyResolver` | `1.10` | Bean name for a custom `EncryptablePropertyResolver` |
 | `jasypt.encryptor.property.filter-bean` | `encryptablePropertyFilter` | `2.1.0` | Bean name for a custom `EncryptablePropertyFilter` |
 | `jasypt.encryptor.property.filter.include-sources` | `-` | `2.1.0` | Full-match regex patterns for property source names to include |
 | `jasypt.encryptor.property.filter.exclude-sources` | `-` | `2.1.0` | Full-match regex patterns for property source names to exclude |
@@ -88,4 +88,4 @@ Complete reference for all `jasypt.encryptor.*` properties bound by `JasyptEncry
 | `jasypt.encryptor.refreshed-event-classes` | *(empty)* | `3.0.4` | Extra `ApplicationEvent` class names that trigger decrypted-property cache invalidation |
 | `jasypt.encryptor.reset-logging-system` | `true` | `5.0.0` | Re-initialize Spring Boot's `LoggingSystem` after wrapping property sources so logging config can use `ENC(...)` |
 | `jasypt.encryptor.early` | `false` | `6.0.0` | Wrap property sources during environment preparation for integrations reading properties in a `BeanDefinitionRegistryPostProcessor` |
-| `jasypt.encryptor.bootstrap` | `true` | `2.0.0` | Starter only: enables encryptable properties in a Spring Cloud bootstrap context |
+| `jasypt.encryptor.bootstrap` | `true` | `1.17` | Starter only: enables encryptable properties in a Spring Cloud bootstrap context |

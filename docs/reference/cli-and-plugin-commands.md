@@ -15,8 +15,8 @@ Objective command and option reference for `jasypt` CLI (`6.1.0+`, Homebrew/inst
 | Print version | `jasypt --version` / `-V` | — | — | `6.2.1` |
 | Encrypt file in place (`DEC(...)` → `ENC(...)`) | `jasypt encrypt --file ...` | `mvn jasypt:encrypt` | `./gradlew jasyptEncrypt` | Maven `3.0.0` · CLI `6.1.0` · Gradle `6.1.1` |
 | Print decrypted file to stdout | `jasypt decrypt --file ...` | `mvn jasypt:decrypt` | `./gradlew jasyptDecrypt` | Maven `3.0.0` · CLI `6.1.0` · Gradle `6.1.1` |
-| Encrypt a single value | `jasypt encrypt-value --value ...` | `mvn jasypt:encrypt-value` | `./gradlew jasyptEncryptValue` | Maven `3.0.0` · CLI `6.1.0` · Gradle `6.1.1` |
-| Decrypt a single value | `jasypt decrypt-value --value ...` | `mvn jasypt:decrypt-value` | `./gradlew jasyptDecryptValue` | Maven `3.0.0` · CLI `6.1.0` · Gradle `6.1.1` |
+| Encrypt a single value | `jasypt encrypt-value --value ...` | `mvn jasypt:encrypt-value` | `./gradlew jasyptEncryptValue` | Maven `3.0.2` · CLI `6.1.0` · Gradle `6.1.1` |
+| Decrypt a single value | `jasypt decrypt-value --value ...` | `mvn jasypt:decrypt-value` | `./gradlew jasyptDecryptValue` | Maven `3.0.2` · CLI `6.1.0` · Gradle `6.1.1` |
 | Rotate keys/settings in place | `jasypt reencrypt --file ...` | `mvn jasypt:reencrypt` | `./gradlew jasyptReencrypt` | Maven `3.0.3` · CLI `6.1.0` · Gradle `6.1.1` |
 | Upgrade from an older major version | `jasypt upgrade --file ...` | `mvn jasypt:upgrade` | `./gradlew jasyptUpgrade` | Maven `3.0.3` · CLI `6.1.0` · Gradle `6.1.1` |
 | Load decrypted properties into build | — | `mvn jasypt:load` | — | `3.0.0` |
@@ -95,7 +95,7 @@ Objective command and option reference for `jasypt` CLI (`6.1.0+`, Homebrew/inst
 | `--old-gcm-secret-key-password-env <name>` / `--old-gcm-secret-key-password <val>` | `6.1.4` | Previous GCM password for `reencrypt` |
 | `--old-gcm-secret-key-location` / `--old-gcm-secret-key-string` / `--old-gcm-secret-key-salt` / `--old-gcm-secret-key-algorithm` / `--old-gcm-legacy-decryption` | `6.1.4` | Previous GCM settings for `reencrypt` |
 | `--old-private-key-location` / `--old-private-key-string` / `--old-private-key-format` / `--old-asymmetric-*` | `6.1.4` *(hardened `6.2.0`)* | Previous asymmetric settings for `reencrypt` |
-| `--old-algorithm` / `--old-key-obtention-iterations` / `--old-salt-generator-classname` / `--old-iv-generator-classname` / `--old-string-output-type` / `--old-provider-name` / `--old-provider-class-name` / `--old-pool-size` | `6.1.0`–`6.1.4` | Previous PBE settings for `reencrypt` |
+| `--old-algorithm` / `--old-key-obtention-iterations` / `--old-salt-generator-classname` / `--old-iv-generator-classname` / `--old-string-output-type` / `--old-provider-name` / `--old-provider-class-name` / `--old-pool-size` | `6.1.0` | Previous PBE settings for `reencrypt` |
 
 > Tip: Use `--option=value` when a value begins with `--`.
 
@@ -112,5 +112,5 @@ Objective command and option reference for `jasypt` CLI (`6.1.0+`, Homebrew/inst
 
 - **Safe replacement writes (`6.1.4+`):** File-mutating commands (`encrypt`, `reencrypt`, `upgrade`) write to a sibling temp file and perform a best-effort atomic rename (falling back to a non-atomic replace on filesystems that do not support atomic moves, where a mid-move failure cannot guarantee an intact target).
 - **No-op preservation:** Files are untouched when no values change; comments, indentation, and formatting are preserved.
-- **Strict encoding (`6.0.0+`):** Invalid byte sequences for the configured `--encoding` / `jasypt.plugin.encoding` fail fast instead of silently substituting replacement characters.
-- **Secret redaction (`6.0.0+`):** CLI parse errors and environment-variable errors never echo secret values back to stderr.
+- **Strict encoding (`5.0.0+`):** Invalid byte sequences for the configured `--encoding` / `jasypt.plugin.encoding` fail fast instead of silently substituting replacement characters.
+- **Secret redaction (`6.1.4+`):** CLI parse errors and environment-variable errors never echo secret values back to stderr.

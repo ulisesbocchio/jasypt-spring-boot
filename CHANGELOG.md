@@ -97,11 +97,11 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
   - *Migration:* See [`docs/migration/upgrading-to-6.x.md`](docs/migration/upgrading-to-6.x.md) (`jasypt upgrade --old-major-version 5` or `key-obtention-iterations=1000` / `gcm-legacy-decryption=true`).
 
 ### Added
-- Early property wrapping (`jasypt.encryptor.early`) and `5.x` upgrade preset (`jasypt:upgrade --old-major-version=5`).
+- Early property wrapping (`jasypt.encryptor.early`) and `5.x` upgrade preset (`mvn jasypt:upgrade -Djasypt.plugin.old.major-version=5`).
 
 ---
 
-## [5.0.0] - 2026-01-15
+## [5.0.0] - 2026-12-05
 
 ### ⚠️ Breaking Changes
 - **Spring Boot 4.0+ baseline:** Upgraded to Spring Boot 4 / Spring Framework 7 (`4.x` maintenance line remains available for Spring Boot 3.5).
@@ -109,14 +109,14 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ---
 
-## [4.0.4] - 2025-11-01
+## [4.0.4] - 2026-01-25
 
 ### Maintenance Line (`support/4.x`)
 - Spring Boot `3.5.x` / Java `17+` maintenance line. See [`support/4.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x) and [`support/4.x` samples](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/support/4.x).
 
 ---
 
-## [3.0.5] - 2023-01-23
+## [3.0.5] - 2022-12-15
 
 ### Legacy Line
 - Final Spring Boot `2.x` release. See [`jasypt-spring-boot-parent-3.0.5` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/jasypt-spring-boot-parent-3.0.5).

@@ -114,6 +114,14 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
+          if [ -z "$RESUME_TAG" ]; then
+            [ -f scripts/extract-release-notes.py ] && [ -f CHANGELOG.md ] \
+              || fail "A new release requires scripts/extract-release-notes.py and CHANGELOG.md on ${GITHUB_REF_NAME}."
+            curated_notes=$(python3 scripts/extract-release-notes.py --changelog CHANGELOG.md --version "$version" --fallback-unreleased) \
+              || fail "Could not extract curated release notes for $version from CHANGELOG.md."
+            [ -n "$curated_notes" ] || fail "CHANGELOG.md has no curated release notes for $version."
+          fi
+
           tag_status=0
           tag_refs=$(git ls-remote --exit-code --refs --tags "$SCM_URL" "refs/tags/$tag") || tag_status=$?
           case "$tag_status" in
@@ -318,7 +326,12 @@ jobs:
             python3 "${CHECKOUT_DIR}/scripts/extract-release-notes.py" \
               --changelog "${CHECKOUT_DIR}/CHANGELOG.md" \
               --version "$VERSION" \
-              --fallback-unreleased > "$NOTES_FILE" || true
+              --fallback-unreleased > "$NOTES_FILE" || {
+                echo "::warning::Could not extract curated notes for $VERSION from CHANGELOG.md; publishing generated notes only."
+                : > "$NOTES_FILE"
+              }
+          else
+            echo "::warning::No curated notes for $VERSION: scripts/extract-release-notes.py or CHANGELOG.md is missing from ${CHECKOUT_DIR}; publishing generated notes only."
           fi
           GEN_ARGS=(-f "tag_name=$TAG" -f "target_commitish=${GITHUB_REF_NAME}")
           if [ -n "${PREVIOUS_TAG:-}" ]; then

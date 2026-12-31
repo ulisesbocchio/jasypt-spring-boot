@@ -92,7 +92,7 @@ Complete reference for all `jasypt.encryptor.*` properties bound by `JasyptEncry
 | `jasypt.encryptor.refreshed-event-classes` | *(empty)* | `3.0.4` | Extra `ApplicationEvent` class names that trigger decrypted-property cache invalidation |
 | `jasypt.encryptor.reset-logging-system` | `true` | `5.0.0` | Re-initialize Spring Boot's `LoggingSystem` after wrapping property sources so logging config can use `ENC(...)` |
 | `jasypt.encryptor.early` | `false` | `6.0.0` | Wrap property sources during environment preparation for integrations reading properties in a `BeanDefinitionRegistryPostProcessor` |
-| `jasypt.encryptor.sanitize-actuator` | `true` | `7.1.0` | Auto-configure a Spring Boot Actuator `SanitizingFunction` that masks `ENC(...)`-backed properties and `jasypt.encryptor.*` master secrets in `/actuator/env` |
+| `jasypt.encryptor.sanitize-actuator` | `true` | `7.1.0` | Auto-configure a Spring Boot Actuator `SanitizingFunction` that masks `ENC(...)`-backed properties (and their `${...}` aliases) plus all `jasypt.encryptor.*` encryption settings in `/actuator/env` and `/actuator/configprops` |
 | `jasypt.encryptor.cache-mode` | `MEMORY` | `7.1.0` | Decrypted property cache policy: `MEMORY` (cache until refresh), `NONE` (never retain plaintext in cache), or `TTL` (evict after `cache-ttl`) |
 | `jasypt.encryptor.cache-ttl` | `5m` | `7.1.0` | Time-to-live for cached decrypted values when `cache-mode=TTL` (Spring Boot `Duration`, e.g., `30s`, `5m`) |
 | `jasypt.encryptor.bootstrap` | `true` | `1.17` | Starter only: enables encryptable properties in a Spring Cloud bootstrap context |

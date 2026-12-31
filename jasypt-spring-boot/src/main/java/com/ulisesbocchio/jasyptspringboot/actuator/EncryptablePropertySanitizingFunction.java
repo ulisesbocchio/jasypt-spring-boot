@@ -18,14 +18,15 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /**
  * Spring Boot Actuator {@link SanitizingFunction} that masks any property backed by an encrypted ({@code ENC(...)})
  * value — directly, via relaxed binding (for example kebab-case to camelCase in {@code /actuator/configprops}), or
- * transitively via {@code ${...}} placeholder aliases — as well as {@code jasypt.encryptor.*} master secret
- * properties, preventing decrypted secrets from leaking through {@code /actuator/env} or {@code /actuator/configprops}
- * when {@code show-values} is enabled.
+ * transitively via {@code ${...}} placeholder aliases — as well as all {@code jasypt.encryptor.*} encryption settings
+ * and master secrets, preventing decrypted secrets and cryptographic configuration from leaking through
+ * {@code /actuator/env} or {@code /actuator/configprops} when {@code show-values} is enabled.
  *
  * @since 7.1.0
  */
@@ -33,13 +34,6 @@ public class EncryptablePropertySanitizingFunction implements SanitizingFunction
 
     private static final String CONFIGURATION_PROPERTIES_SOURCE_NAME = "configurationProperties";
     private static final int MAX_PLACEHOLDER_DEPTH = 16;
-
-    private static final Set<String> SENSITIVE_JASYPT_KEYS = Set.of(
-            "jasyptencryptorpassword",
-            "jasyptencryptorprivatekeystring",
-            "jasyptencryptorgcmsecretkeystring",
-            "jasyptencryptorgcmsecretkeypassword"
-    );
 
     private final ConfigurableEnvironment environment;
     private final EncryptablePropertyDetector detector;
@@ -303,7 +297,34 @@ public class EncryptablePropertySanitizingFunction implements SanitizingFunction
     }
 
     private static boolean isSensitiveJasyptKey(String key) {
-        return SENSITIVE_JASYPT_KEYS.contains(normalizeKey(key));
+        if (key == null || key.isEmpty()) {
+            return false;
+        }
+        String lower = key.toLowerCase(Locale.ROOT);
+        int len = lower.length();
+        int idx = 0;
+        while (idx < len && isSeparator(lower.charAt(idx))) {
+            idx++;
+        }
+        int firstStart = idx;
+        while (idx < len && !isSeparator(lower.charAt(idx))) {
+            idx++;
+        }
+        if (!"jasypt".equals(lower.substring(firstStart, idx))) {
+            return false;
+        }
+        while (idx < len && isSeparator(lower.charAt(idx))) {
+            idx++;
+        }
+        int secondStart = idx;
+        while (idx < len && !isSeparator(lower.charAt(idx))) {
+            idx++;
+        }
+        return "encryptor".equals(lower.substring(secondStart, idx));
+    }
+
+    private static boolean isSeparator(char c) {
+        return c == '.' || c == '-' || c == '_';
     }
 
     private static String normalizeKey(String key) {

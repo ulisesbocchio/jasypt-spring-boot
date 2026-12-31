@@ -180,8 +180,9 @@ public class JasyptEncryptorConfigurationProperties {
 
     /**
      * Whether to auto-configure a Spring Boot Actuator {@code SanitizingFunction} that masks every property backed
-     * by an encrypted ({@code ENC(...)}) value in {@code /actuator/env} and {@code /actuator/configprops} regardless
-     * of property name. Defaults to {@code true}. Since 7.1.0.
+     * by an encrypted ({@code ENC(...)}) value (including placeholder aliases and relaxed names) as well as all
+     * {@code jasypt.encryptor.*} encryption settings in {@code /actuator/env} and {@code /actuator/configprops}
+     * regardless of property name. Defaults to {@code true}. Since 7.1.0.
      */
     private boolean sanitizeActuator = true;
 

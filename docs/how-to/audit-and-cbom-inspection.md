@@ -100,7 +100,7 @@ jasypt:
     # Fail fast at startup if RSA, legacy PBE, dual-read fallback, or <256-bit AES keys are configured
     quantum-safe-only: true
 
-    # Minimum raw AES-GCM key size in bits (default 256; set 0 only for legacy 128/192-bit keys)
+    # Optional: enforce 256-bit raw AES-GCM keys (0 by default for backwards compatibility; auto-enforced when quantum-safe-only=true)
     gcm-min-key-bits: 256
 
     # Optional: generate a fresh 16-byte random salt on every password-mode AES-GCM encrypt() call
@@ -114,7 +114,7 @@ jasypt:
 
 ## 4. Actuator Sanitization & Bounded Plaintext Cache
 
-- **Actuator `/actuator/env` & `/actuator/configprops` sanitization (`sanitize-actuator=true` by default):** Whenever Spring Boot Actuator is on the classpath, `jasypt-spring-boot` auto-registers `EncryptablePropertySanitizingFunction`, masking **every** property backed by an `ENC(...)` value (even non-standard property names like `app.stripe.dsn` or `db.uri`) as well as `jasypt.encryptor.*` master secrets — even when `management.endpoint.env.show-values=ALWAYS`. Set `jasypt.encryptor.sanitize-actuator=false` only if you intentionally manage sanitization yourself.
+- **Actuator `/actuator/env` & `/actuator/configprops` sanitization (`sanitize-actuator=true` by default):** Whenever Spring Boot Actuator is on the classpath, `jasypt-spring-boot` auto-registers `EncryptablePropertySanitizingFunction`, masking **every** property backed by an `ENC(...)` value (including non-standard names like `app.stripe.dsn`, relaxed kebab-to-camelCase bindings in `/actuator/configprops`, and transitive `${...}` placeholder aliases) as well as **all** `jasypt.encryptor.*` encryption settings and master secrets — even when `management.endpoint.env.show-values=ALWAYS` or `management.endpoint.configprops.show-values=ALWAYS`. Set `jasypt.encryptor.sanitize-actuator=false` only if you intentionally manage sanitization yourself.
 - **Heap-retention control (`cache-mode` & `cache-ttl`):**
 
 ```yaml

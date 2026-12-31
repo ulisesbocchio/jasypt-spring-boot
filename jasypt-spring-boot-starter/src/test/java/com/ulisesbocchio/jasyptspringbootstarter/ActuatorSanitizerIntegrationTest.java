@@ -74,6 +74,9 @@ class ActuatorSanitizerIntegrationTest {
                 .withUserConfiguration(SamplePropsConfig.class)
                 .withPropertyValues(
                         "jasypt.encryptor.gcm-secret-key-string=" + key,
+                        "jasypt.encryptor.algorithm=AES-256-GCM",
+                        "jasypt.encryptor.key-obtention-iterations=600000",
+                        "jasypt.encryptor.gcm-min-key-bits=256",
                         "management.endpoints.web.exposure.include=env,configprops",
                         "management.endpoint.env.show-values=ALWAYS",
                         "management.endpoint.configprops.show-values=ALWAYS",
@@ -98,7 +101,7 @@ class ActuatorSanitizerIntegrationTest {
                     assertThat(bound.getAccessToken()).isEqualTo("super-secret-access-token");
                     assertThat(bound.getPublicLabel()).isEqualTo("hello-world");
 
-                    // Actuator /actuator/env masks direct ENC(...), placeholder aliases, and jasypt master key
+                    // Actuator /actuator/env masks direct ENC(...), placeholder aliases, and all jasypt.encryptor.* settings
                     EnvironmentEndpoint endpoint = context.getBean(EnvironmentEndpoint.class);
                     assertThat(endpoint.environmentEntry("app.stripe.dsn").getProperty().getValue())
                             .isEqualTo(SanitizableData.SANITIZED_VALUE);
@@ -107,6 +110,12 @@ class ActuatorSanitizerIntegrationTest {
                     assertThat(endpoint.environmentEntry("app.stripe.chained").getProperty().getValue())
                             .isEqualTo(SanitizableData.SANITIZED_VALUE);
                     assertThat(endpoint.environmentEntry("jasypt.encryptor.gcm-secret-key-string").getProperty().getValue())
+                            .isEqualTo(SanitizableData.SANITIZED_VALUE);
+                    assertThat(endpoint.environmentEntry("jasypt.encryptor.algorithm").getProperty().getValue())
+                            .isEqualTo(SanitizableData.SANITIZED_VALUE);
+                    assertThat(endpoint.environmentEntry("jasypt.encryptor.key-obtention-iterations").getProperty().getValue())
+                            .isEqualTo(SanitizableData.SANITIZED_VALUE);
+                    assertThat(endpoint.environmentEntry("jasypt.encryptor.gcm-min-key-bits").getProperty().getValue())
                             .isEqualTo(SanitizableData.SANITIZED_VALUE);
                     assertThat(endpoint.environmentEntry("app.public.label").getProperty().getValue())
                             .isEqualTo("hello-world");
@@ -119,6 +128,18 @@ class ActuatorSanitizerIntegrationTest {
                             .getBeans().values().iterator().next().getProperties();
                     assertThat(propsMap.get("accessToken")).isEqualTo(SanitizableData.SANITIZED_VALUE);
                     assertThat(propsMap.get("publicLabel")).isEqualTo("hello-world");
+
+                    // Actuator /actuator/configprops also masks jasypt.encryptor.* encryption configuration
+                    var jasyptDescriptor = configPropsEndpoint.configurationPropertiesWithPrefix("jasypt.encryptor");
+                    jasyptDescriptor.getContexts().values().forEach(ctxDesc ->
+                            ctxDesc.getBeans().values().forEach(beanDesc ->
+                                    beanDesc.getProperties().forEach((propName, propValue) -> {
+                                        if (propValue instanceof String || propValue instanceof Number || propValue instanceof Boolean) {
+                                            assertThat(propValue)
+                                                    .as("jasypt.encryptor.%s should be sanitized", propName)
+                                                    .isEqualTo(SanitizableData.SANITIZED_VALUE);
+                                        }
+                                    })));
                 });
     }
 

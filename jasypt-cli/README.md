@@ -9,8 +9,8 @@ Standalone command-line tool for encrypting, decrypting, rotating, and upgrading
 brew install ulisesbocchio/tap/jasypt
 
 # Or auditable installer script with SHA-256 verification
-curl -fsSLO https://github.com/ulisesbocchio/jasypt-spring-boot/releases/download/jasypt-spring-boot-parent-7.0.0/install.sh
-bash install.sh --version 7.0.0
+curl -fsSLO https://github.com/ulisesbocchio/jasypt-spring-boot/releases/download/jasypt-spring-boot-parent-7.2.0/install.sh
+bash install.sh --version 7.2.0
 ```
 
 See [Install the `jasypt` CLI](../docs/how-to/install-cli.md) for direct GitHub Releases / Maven Central checksum verification and JBang usage.

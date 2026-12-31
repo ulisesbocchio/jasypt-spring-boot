@@ -1,6 +1,6 @@
 [← Documentation Index](../README.md)
 
-> **Applies to:** `7.0.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/tutorials/first-encrypted-app.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** 3.0.4 (AES-256-GCM) · CLI Homebrew since 6.2.1
+> **Applies to:** `7.2.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/tutorials/first-encrypted-app.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** 3.0.4 (AES-256-GCM) · CLI Homebrew since 6.2.1
 
 # Tutorial: Your First Encrypted Spring Boot App
 
@@ -31,7 +31,7 @@ Add the starter to your Spring Boot 4 project's `pom.xml`:
 <dependency>
     <groupId>com.github.ulisesbocchio</groupId>
     <artifactId>jasypt-spring-boot-starter</artifactId>
-    <version>7.0.0</version>
+    <version>7.2.0</version>
 </dependency>
 ```
 

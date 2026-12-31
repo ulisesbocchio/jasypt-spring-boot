@@ -1,6 +1,6 @@
 [← Documentation Index](../README.md) · [Configuration Reference](../reference/configuration-properties.md#asymmetric-rsa--hybrid-encryption)
 
-> **Applies to:** `7.0.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/how-to/encrypt-with-asymmetric-rsa.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** RSA 2.1.1 · Hybrid 6.0.0 · Hardened OAEP + Hybrid v2 6.1.4 (default 7.0.0)
+> **Applies to:** `7.2.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/how-to/encrypt-with-asymmetric-rsa.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** RSA 2.1.1 · Hybrid 6.0.0 · Hardened OAEP + Hybrid v2 6.1.4 (default 7.0.0)
 
 # How to Encrypt Properties with Asymmetric RSA & Hybrid Keys
 
@@ -60,7 +60,7 @@ jasypt encrypt-value \
 <summary><b>Maven Plugin</b></summary>
 
 ```bash
-mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.0.0:encrypt-value \
+mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.2.0:encrypt-value \
   -Djasypt.encryptor.public-key-location="file:src/main/resources/public_key.pem" \
   -Djasypt.encryptor.public-key-format="PEM" \
   -Djasypt.plugin.value="my-prod-secret"
@@ -100,7 +100,7 @@ jasypt encrypt \
 
 ## 3. Configure Spring Boot (Runtime Uses the Private Key)
 
-Add `jasypt-spring-boot-starter` (`7.0.0`) and put `private-key-format: PEM` + `ENC(...)` values in `application.yml` (hardened OAEP-SHA256 + strict authenticated v2 hybrid + 2048-bit minimum key size are enabled by default in `7.0+`):
+Add `jasypt-spring-boot-starter` (`7.2.0`) and put `private-key-format: PEM` + `ENC(...)` values in `application.yml` (hardened OAEP-SHA256 + strict authenticated v2 hybrid + 2048-bit minimum key size are enabled by default in `7.0+`):
 
 ```yaml
 # src/main/resources/application.yml

@@ -1,6 +1,6 @@
 [← Documentation Index](../README.md) · [Configuration Reference](../reference/configuration-properties.md#authenticated-aes-256-gcm-encryption)
 
-> **Applies to:** `7.0.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/how-to/encrypt-with-aes-gcm-key.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** 3.0.4
+> **Applies to:** `7.2.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/how-to/encrypt-with-aes-gcm-key.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** 3.0.4
 
 # How to Encrypt Properties with AES-256-GCM (256-Bit Key)
 
@@ -47,7 +47,7 @@ jasypt encrypt-value \
 <summary><b>Maven Plugin</b></summary>
 
 ```bash
-mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.0.0:encrypt-value \
+mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.2.0:encrypt-value \
   -Djasypt.encryptor.gcm-secret-key-location="file:/etc/myapp/secret_key.b64" \
   -Djasypt.plugin.value="my-db-secret"
 ```
@@ -96,7 +96,7 @@ Every `DEC(...)` value is replaced in place with `ENC(...)`.
 
 ## 3. Configure Spring Boot
 
-Add `jasypt-spring-boot-starter` (`7.0.0`), store the encrypted value in `application.yml`, and supply the key at runtime via environment variable:
+Add `jasypt-spring-boot-starter` (`7.2.0`), store the encrypted value in `application.yml`, and supply the key at runtime via environment variable:
 
 ```yaml
 # src/main/resources/application.yml

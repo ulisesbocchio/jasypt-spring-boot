@@ -1,6 +1,6 @@
 [← Documentation Index](../README.md) · [Configuration Reference](../reference/configuration-properties.md#authenticated-aes-256-gcm-encryption)
 
-> **Applies to:** `7.0.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/how-to/encrypt-with-aes-gcm-password.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** gcm-secret-key-password 3.0.4 · password + AES-256-GCM 6.2.0 (default 7.0.0)
+> **Applies to:** `7.2.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/how-to/encrypt-with-aes-gcm-password.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** gcm-secret-key-password 3.0.4 · password + AES-256-GCM 6.2.0 (default 7.0.0)
 
 # How to Encrypt Properties with AES-256-GCM (Password)
 
@@ -24,7 +24,7 @@ export JASYPT_ENCRYPTOR_PASSWORD="my-strong-passphrase"
 
 ### Encrypt a Single Value
 
-> **Tooling version:** The shortened commands below omit `--algorithm AES-256-GCM` because `7.0.0+` defaults password mode to `AES-256-GCM`. Ensure your `jasypt` CLI (`jasypt --version`, upgrade via `brew upgrade jasypt` or `install.sh --version 7.0.0`) and Gradle plugin (`7.0.0+`) are updated first; if you are still on `6.2.x` tooling, pass `--algorithm AES-256-GCM` / `JASYPT_ENCRYPTOR_ALGORITHM="AES-256-GCM"` explicitly.
+> **Tooling version:** The shortened commands below omit `--algorithm AES-256-GCM` because `7.0.0+` defaults password mode to `AES-256-GCM`. Ensure your `jasypt` CLI (`jasypt --version`, upgrade via `brew upgrade jasypt` or `install.sh --version 7.2.0`) and Gradle plugin (`7.0.0+`) are updated first; if you are still on `6.2.x` tooling, pass `--algorithm AES-256-GCM` / `JASYPT_ENCRYPTOR_ALGORITHM="AES-256-GCM"` explicitly.
 
 <details open>
 <summary><b>CLI (<code>jasypt</code>)</b></summary>
@@ -49,7 +49,7 @@ JASYPT_GCM_PASSWORD="my-strong-passphrase" jasypt encrypt-value \
 <summary><b>Maven Plugin</b></summary>
 
 ```bash
-mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.0.0:encrypt-value \
+mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.2.0:encrypt-value \
   -Djasypt.encryptor.password="$JASYPT_ENCRYPTOR_PASSWORD" \
   -Djasypt.plugin.value="my-api-token"
 ```
@@ -92,7 +92,7 @@ jasypt encrypt \
 
 ## 3. Configure Spring Boot
 
-Add `jasypt-spring-boot-starter` (`7.0.0`) and place `ENC(...)` in `application.yml` (no extra `jasypt.encryptor.*` properties needed):
+Add `jasypt-spring-boot-starter` (`7.2.0`) and place `ENC(...)` in `application.yml` (no extra `jasypt.encryptor.*` properties needed):
 
 ```yaml
 # src/main/resources/application.yml

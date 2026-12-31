@@ -1,6 +1,6 @@
 [← Documentation Index](../README.md) · [CLI & Plugin Reference](../reference/cli-and-plugin-commands.md) · [Configuration Reference](../reference/configuration-properties.md)
 
-> **Applies to:** `7.1.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/README.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** `inspect` / CycloneDX CBOM / `quantum-safe-only` / Actuator sanitizer / `cache-mode` / stdin inputs `7.1.0`
+> **Applies to:** `7.2.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/README.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** `inspect` / CycloneDX CBOM / `quantum-safe-only` / Actuator sanitizer / `cache-mode` / stdin inputs `7.1.0`
 
 # How to Audit Ciphertexts, Generate CycloneDX CBOMs & Harden Runtime Hygiene
 
@@ -41,7 +41,7 @@ jasypt inspect --dir src/main/resources --format json --fail-on legacy,quantum-v
 <summary><b>Maven Plugin (<code>mvn jasypt:inspect</code>)</b></summary>
 
 ```bash
-mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.1.0:inspect \
+mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.2.0:inspect \
   -Djasypt.plugin.dir=src/main/resources \
   -Djasypt.plugin.format=cbom \
   -Djasypt.plugin.outputFile=target/jasypt-cbom.json \

@@ -199,6 +199,26 @@ jobs:
               *) echo "::warning::Could not check the Central credentials (HTTP $status); continuing." ;;
             esac
           fi
+      # Sync current-version README/docs snippets and banners to $VERSION before release:prepare cuts the tag
+      # so every published tag and GitHub landing page reflects the newly released version automatically.
+      - name: Sync documentation versions
+        if: inputs.resume_tag == ''
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          BRANCH_NAME: ${{ steps.release.outputs.branch }}
+        run: |
+          python3 scripts/sync-doc-versions.py --version "$VERSION"
+          python3 scripts/verify-docs.py --version "$VERSION"
+          if ! git diff --quiet; then
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "Dry run: doc-version sync diff verified; restoring clean working tree for release:prepare dryRun."
+              git checkout -- .
+            else
+              git add -u
+              git commit -m "chore(docs): sync documentation version snippets to ${VERSION}"
+              git push "$SCM_URL" "HEAD:refs/heads/${BRANCH_NAME}"
+            fi
+          fi
       # The whole build, the tests, the javadoc and sources jars and the signing run here, before the release commit and
       # the tag are pushed. A failure in this step leaves nothing behind.
       - name: Prepare release

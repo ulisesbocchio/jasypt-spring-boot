@@ -591,6 +591,10 @@ class DefaultPropertyResolverTest {
                         return "${host}";
                     case "c-secret-with-placeholder":
                         return "foo${other.secret}";
+                    case "c-literal-enc":
+                        return "ENC(literal)";
+                    case "c-payload-secret":
+                        return "secret";
                     default:
                         throw new EncryptionException();
                 }
@@ -610,6 +614,21 @@ class DefaultPropertyResolverTest {
                 Map.entry("encryptedPlaceholderProp", "ENC(c-secret-with-placeholder)"),
                 Map.entry("excluded.literal", "ENC(not-encrypted)"),
                 Map.entry("circular", "${circular}"),
+                Map.entry("payloadKey", "c-payload-secret"),
+                Map.entry("wholeLiteralEnc", "ENC(c-literal-enc)"),
+                Map.entry("chainedBackslashLeaf", "ENC(c-backslash)${host}"),
+                Map.entry("chainedBackslashMid", "ENC(c-backslash)${chainedBackslashLeaf}"),
+                Map.entry("chainedBackslashTop", "ENC(c-backslash)${chainedBackslashMid}"),
+                Map.entry("chainedPayloadProp", "ENC(${payloadKey})"),
+                Map.entry("chainedBackslashToPayload", "ENC(c-backslash)${chainedPayloadProp}"),
+                Map.entry("chainedDefaultProp", "${missing:ENC(c-dollar)}"),
+                Map.entry("chainedBackslashToDefault", "ENC(c-backslash)${chainedDefaultProp}"),
+                Map.entry("chainedMixedLiteralAndBackslash", "${wholeLiteralEnc}ENC(c-backslash)${host}"),
+                Map.entry("chainedBackslashToMixed", "ENC(c-backslash)${chainedMixedLiteralAndBackslash}"),
+                Map.entry("aliasToTrailingBackslash", "${chainedBackslashLeaf}"),
+                Map.entry("mutualCircA", "ENC(c-backslash)${mutualCircB}"),
+                Map.entry("mutualCircB", "ENC(c-backslash)${mutualCircA}"),
+                Map.entry("selfCircBackslash", "ENC(c-backslash)${selfCircBackslash}"),
                 // 1. Trailing backslash immediately before an active placeholder
                 Map.entry("trailingBackslashBeforePlaceholder", "ENC(c-backslash)${host}"),
                 Map.entry("doubleBackslashBeforePlaceholder", "ENC(c-double-backslash)${host}"),
@@ -699,6 +718,20 @@ class DefaultPropertyResolverTest {
         assertThat(env.getProperty("refWholeBackslash")).isEqualTo("p@ss\\redis");
         assertThat(env.getProperty("refWholeDollar")).isEqualTo("ab${host}");
         assertThat(env.getProperty("refWholeUnclosed")).isEqualTo("p@ss${host}");
+
+        // 6. Chained encrypted properties and cycles across trailing-escape lookups
+        assertThat(env.getProperty("chainedBackslashMid")).isEqualTo("p@ss\\p@ss\\redis");
+        assertThat(env.getProperty("chainedBackslashTop")).isEqualTo("p@ss\\p@ss\\p@ss\\redis");
+        assertThat(env.getProperty("chainedBackslashToPayload")).isEqualTo("p@ss\\secret");
+        assertThat(env.getProperty("chainedBackslashToDefault")).isEqualTo("p@ss\\ab$");
+        assertThat(env.getProperty("chainedBackslashToMixed")).isEqualTo("p@ss\\ENC(literal)p@ss\\redis");
+        assertThat(env.getProperty("aliasToTrailingBackslash")).isEqualTo("p@ss\\redis");
+        assertThatThrownBy(() -> env.getProperty("mutualCircA"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Circular placeholder reference");
+        assertThatThrownBy(() -> env.getProperty("selfCircBackslash"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Circular placeholder reference");
     }
 
     @Test

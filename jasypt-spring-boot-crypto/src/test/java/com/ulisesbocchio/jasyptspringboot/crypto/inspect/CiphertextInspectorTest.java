@@ -247,5 +247,35 @@ class CiphertextInspectorTest {
         CiphertextInspection badA2 = CiphertextInspector.inspect(Base64.getEncoder().encodeToString(badPayload));
         assertEquals(CiphertextFormat.INVALID_ENCODING, badA2.format());
         assertTrue(badA2.findings().contains(CiphertextFinding.INVALID));
+
+        // Structured keyId preserves delimiter characters like "prod]; retired" and distinguishes absent vs literal "null"
+        String rawKeyB64 = com.ulisesbocchio.jasyptspringboot.crypto.jsb3.PostQuantumKeys.generateRawAes256KeyBase64();
+        var trickyKidEnc = new com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Encryptor(
+                com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Encryptor.Config
+                        .builder(com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Suite.XAES_256_GCM)
+                        .keyId("prod]; retired")
+                        .rawKeyBase64(rawKeyB64).build());
+        var trickyInfo = CiphertextInspector.inspect(trickyKidEnc.encrypt("v"));
+        assertEquals("prod]; retired", trickyInfo.keyId());
+
+        var noKidEnc = new com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Encryptor(
+                com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Encryptor.Config
+                        .builder(com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Suite.XAES_256_GCM)
+                        .rawKeyBase64(rawKeyB64).build());
+        var literalNullKidEnc = new com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Encryptor(
+                com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Encryptor.Config
+                        .builder(com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Suite.XAES_256_GCM)
+                        .keyId("null")
+                        .rawKeyBase64(rawKeyB64).build());
+        var noKidInfo = CiphertextInspector.inspect(noKidEnc.encrypt("a"));
+        var literalNullInfo = CiphertextInspector.inspect(literalNullKidEnc.encrypt("b"));
+        assertNull(noKidInfo.keyId());
+        assertEquals("null", literalNullInfo.keyId());
+        String distinctCbom = CiphertextInspector.formatCbomJson(List.of(
+                new InspectedProperty("app.yml", 1, "unkeyed", noKidInfo),
+                new InspectedProperty("app.yml", 2, "litnull", literalNullInfo)), "7.2.0");
+        assertTrue(distinctCbom.contains("\"bom-ref\": \"crypto-asset-1\""));
+        assertTrue(distinctCbom.contains("\"bom-ref\": \"crypto-asset-2\""));
+        assertTrue(distinctCbom.contains("\"name\": \"jasypt:keyId\", \"value\": \"null\""));
     }
 }

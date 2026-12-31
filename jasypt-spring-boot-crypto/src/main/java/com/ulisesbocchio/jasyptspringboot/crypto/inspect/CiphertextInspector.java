@@ -534,14 +534,19 @@ public final class CiphertextInspector {
         String version = (toolVersion == null || toolVersion.isBlank()) ? "unknown" : toolVersion.trim();
 
         // Group inspected properties into deduplicated cryptographic-asset components
-        Map<String, List<InspectedProperty>> grouped = new LinkedHashMap<>();
+        // Typed key preserves nullable keyId so absent keyId (null) never collides with literal "null".
+        record CbomGroupKey(CiphertextFormat format, String algorithm, Integer symmetricKeyBits,
+                            Integer asymmetricKeyBits, Integer kdfIterations, String keyId) {}
+        Map<CbomGroupKey, List<InspectedProperty>> grouped = new LinkedHashMap<>();
         for (InspectedProperty item : list) {
             CiphertextInspection info = item.inspection();
-            String key = info.format().name() + "|" + info.algorithm()
-                    + "|" + info.symmetricKeyBits()
-                    + "|" + info.asymmetricKeyBits()
-                    + "|" + info.kdfIterations()
-                    + "|" + info.keyId();
+            CbomGroupKey key = new CbomGroupKey(
+                    info.format(),
+                    info.algorithm(),
+                    info.symmetricKeyBits(),
+                    info.asymmetricKeyBits(),
+                    info.kdfIterations(),
+                    info.keyId());
             grouped.computeIfAbsent(key, ignored -> new ArrayList<>()).add(item);
         }
 
@@ -725,7 +730,8 @@ public final class CiphertextInspector {
                 Boolean.TRUE,
                 bytes.length,
                 findings,
-                note
+                note,
+                env.keyId().isEmpty() ? null : env.keyId()
         );
     }
 

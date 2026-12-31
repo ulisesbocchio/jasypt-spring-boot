@@ -160,6 +160,48 @@ class JasyptCli72Test {
                 "--suite", "argon2id-xaes-256-gcm");
         assertThat(decUpgraded.code).isZero();
         assertThat(decUpgraded.stdout).contains("db.secret=DEC(migrated-v6-secret)");
+
+        // 8. keygen rejects equal --public-out and --private-out before writing
+        Path samePath = tempDir.resolve("same.pem");
+        RunResult badKg = runCli(Map.of(), "",
+                "keygen", "--suite", "p384-ml-kem-1024",
+                "--public-out", samePath.toString(),
+                "--private-out", tempDir.resolve("./same.pem").toString());
+        assertThat(badKg.code).isNotZero();
+        assertThat(samePath).doesNotExist();
+
+        // 9. reencrypt into wrapped-dek with same master preserves destination wrapped-dek metadata
+        Path migrateFile = tempDir.resolve("migrate-wrapped.yml");
+        RunResult oldGcmEnc = runCli(Map.of(), "",
+                "encrypt-value",
+                "--gcm-secret-key-location", "file:" + xaesKey,
+                "--value", "migrated-gcm-to-wrapped-dek");
+        assertThat(oldGcmEnc.code).isZero();
+        RunResult gcmWrappedDek = runCli(Map.of(), "",
+                "wrap-dek",
+                "--gcm-secret-key-location", "file:" + xaesKey);
+        assertThat(gcmWrappedDek.code).isZero();
+        String gcmDestDek = gcmWrappedDek.stdout.trim();
+        Files.writeString(migrateFile,
+                "jasypt:\n  encryptor:\n    wrapped-dek: " + gcmDestDek + "\napp:\n  secret: " + oldGcmEnc.stdout.trim() + "\n",
+                StandardCharsets.UTF_8);
+        RunResult reencSameMaster = runCli(Map.of(), "",
+                "reencrypt",
+                "--file", migrateFile.toString(),
+                "--gcm-secret-key-location", "file:" + xaesKey,
+                "--wrapped-dek", gcmDestDek,
+                "--old-gcm-secret-key-location", "file:" + xaesKey);
+        assertThat(reencSameMaster.code).isZero();
+        assertThat(Files.readString(migrateFile)).contains("wrapped-dek: " + gcmDestDek);
+        RunResult decMigrated = runCli(Map.of(), "",
+                "decrypt",
+                "--file", migrateFile.toString(),
+                "--gcm-secret-key-location", "file:" + xaesKey,
+                "--wrapped-dek", gcmDestDek);
+        assertThat(decMigrated.code).isZero();
+        assertThat(decMigrated.stdout)
+                .contains("wrapped-dek: " + gcmDestDek)
+                .contains("secret: DEC(migrated-gcm-to-wrapped-dek)");
     }
 
     private record RunResult(int code, String stdout, String stderr) {

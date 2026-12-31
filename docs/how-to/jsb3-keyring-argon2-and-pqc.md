@@ -71,11 +71,11 @@ mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.2.0:encrypt-value \
 ```
 
 ```groovy
-// Gradle
+// Gradle (place `jasypt.encryptor.gcm-secret-key-location: file:./secrets/xaes-2026-q1.key`
+// in src/main/resources/application.yml, or point `config` at your config directory)
 jasypt {
     suite = 'xaes-256-gcm'
     keyId = '2026-q1'
-    gcmSecretKeyLocation = 'file:./secrets/xaes-2026-q1.key'
     value = 'my-db-secret'
 }
 // ./gradlew jasyptEncryptValue

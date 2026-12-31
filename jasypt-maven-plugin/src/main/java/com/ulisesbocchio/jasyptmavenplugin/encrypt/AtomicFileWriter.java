@@ -1,5 +1,6 @@
 package com.ulisesbocchio.jasyptmavenplugin.encrypt;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
@@ -9,8 +10,15 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.nio.file.attribute.UserPrincipal;
+import java.util.EnumSet;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -35,9 +43,15 @@ public final class AtomicFileWriter {
     }
 
     /**
-     * Atomically writes sensitive secret material (such as symmetric or private keys) to {@code path}, creating the
-     * sibling temporary file with owner-only {@code rw-------} ({@code 0600}) permissions from the very first byte
-     * written and never inheriting broader permissions from any pre-existing target file.
+     * Atomically writes sensitive secret material (such as symmetric or private keys) to {@code path}, restricting
+     * the sibling temporary file to the file owner before any secret bytes are written and never inheriting broader
+     * permissions from any pre-existing target file:
+     * <ul>
+     *   <li>On POSIX filesystems: creates the temporary file atomically with {@code rw-------} ({@code 0600}) permissions.</li>
+     *   <li>On non-POSIX filesystems (such as Windows NTFS): restricts the empty temporary file via
+     *       {@link AclFileAttributeView} to the file owner (falling back to {@link File#setReadable(boolean, boolean)} /
+     *       {@link File#setWritable(boolean, boolean)}) before writing any secret bytes.</li>
+     * </ul>
      *
      * @param path     the target file path
      * @param contents the secret contents to encode and write
@@ -75,10 +89,12 @@ public final class AtomicFileWriter {
             }
         }
         Path tempFile;
+        boolean posixOwnerApplied = false;
         if (ownerOnly) {
             try {
                 tempFile = Files.createTempFile(parent, ".jasypt-", ".tmp",
                         PosixFilePermissions.asFileAttribute(ownerOnlyPerms));
+                posixOwnerApplied = true;
             } catch (UnsupportedOperationException ignored) {
                 tempFile = Files.createTempFile(parent, ".jasypt-", ".tmp");
             }
@@ -88,10 +104,10 @@ public final class AtomicFileWriter {
         boolean moved = false;
         try {
             if (ownerOnly) {
-                try {
+                if (posixOwnerApplied) {
                     Files.setPosixFilePermissions(tempFile, ownerOnlyPerms);
-                } catch (UnsupportedOperationException ignored) {
-                    // Non-POSIX filesystem
+                } else {
+                    restrictNonPosixOwnerOnly(tempFile);
                 }
             } else if (existingPermissions != null) {
                 try {
@@ -117,5 +133,25 @@ public final class AtomicFileWriter {
                 }
             }
         }
+    }
+
+    private static void restrictNonPosixOwnerOnly(final Path tempFile) throws IOException {
+        AclFileAttributeView aclView = Files.getFileAttributeView(tempFile, AclFileAttributeView.class);
+        if (aclView != null) {
+            UserPrincipal owner = Files.getOwner(tempFile);
+            AclEntry ownerEntry = AclEntry.newBuilder()
+                    .setType(AclEntryType.ALLOW)
+                    .setPrincipal(owner)
+                    .setPermissions(EnumSet.allOf(AclEntryPermission.class))
+                    .build();
+            aclView.setAcl(List.of(ownerEntry));
+            return;
+        }
+        File file = tempFile.toFile();
+        file.setReadable(false, false);
+        file.setWritable(false, false);
+        file.setExecutable(false, false);
+        file.setReadable(true, true);
+        file.setWritable(true, true);
     }
 }

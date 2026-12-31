@@ -159,6 +159,13 @@ class Jsb3AndKeyRing72Test {
         entry.setPassword("ring-pw");
         var override = new JasyptEncryptorConfigurationProperties.Argon2OverrideProperties();
         override.setIterations(3); // only override iterations; memoryKib & maxMemoryKib stay global!
+        var merged = override.mergeWith(props.getArgon2());
+        assertThat(merged.getMemoryKib()).isEqualTo(2048);
+        assertThat(merged.getIterations()).isEqualTo(3);
+        assertThat(merged.getParallelism()).isEqualTo(props.getArgon2().getParallelism());
+        assertThat(merged.getMaxMemoryKib()).isEqualTo(131072);
+        assertThat(merged.getMaxIterations()).isEqualTo(props.getArgon2().getMaxIterations());
+        assertThat(merged.getMaxParallelism()).isEqualTo(props.getArgon2().getMaxParallelism());
         entry.setArgon2(override);
         props.setKeys(Map.of("k1", entry));
 

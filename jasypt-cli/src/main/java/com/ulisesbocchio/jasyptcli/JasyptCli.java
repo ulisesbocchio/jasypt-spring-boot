@@ -330,9 +330,12 @@ public final class JasyptCli {
             throw new CliException("keygen --suite supports aes-256-gcm, xaes-256-gcm, ml-kem-1024, x25519-ml-kem-768, or p384-ml-kem-1024");
         }
         Provider provider = resolveCliProvider(arguments);
-        PostQuantumKeys.GeneratedKeyPair kp = PostQuantumKeys.generateKeyPair(suite, provider);
         String pubOut = arguments.get("public-out", null);
         String privOut = arguments.get("private-out", null);
+        if (pubOut != null && privOut != null && isSameOutputPath(Path.of(pubOut), Path.of(privOut))) {
+            throw new CliException("--public-out and --private-out must refer to different files");
+        }
+        PostQuantumKeys.GeneratedKeyPair kp = PostQuantumKeys.generateKeyPair(suite, provider);
         if (pubOut != null || privOut != null) {
             if (pubOut != null) {
                 writeKeyFile(Path.of(pubOut), kp.publicKeyPem(), false);
@@ -347,6 +350,22 @@ public final class JasyptCli {
             output.print(kp.privateKeyPem());
         }
         return 0;
+    }
+
+    private static boolean isSameOutputPath(Path a, Path b) {
+        Path normA = a.toAbsolutePath().normalize();
+        Path normB = b.toAbsolutePath().normalize();
+        if (normA.equals(normB)) {
+            return true;
+        }
+        if (Files.exists(normA) && Files.exists(normB)) {
+            try {
+                return Files.isSameFile(normA, normB);
+            } catch (IOException ignored) {
+                return false;
+            }
+        }
+        return false;
     }
 
     private static Provider resolveCliProvider(Arguments arguments) {

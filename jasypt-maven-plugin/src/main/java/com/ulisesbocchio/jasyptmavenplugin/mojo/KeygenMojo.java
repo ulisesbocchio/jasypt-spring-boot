@@ -63,6 +63,10 @@ public class KeygenMojo extends AbstractMojo {
         if ((publicOut == null || publicOut.isBlank()) && (privateOut == null || privateOut.isBlank())) {
             throw new MojoExecutionException("jasypt.plugin.publicOut and/or jasypt.plugin.privateOut are required for PQ keygen (private keys are never written to Maven logs)");
         }
+        if (publicOut != null && !publicOut.isBlank() && privateOut != null && !privateOut.isBlank()
+                && isSameOutputPath(Path.of(publicOut), Path.of(privateOut))) {
+            throw new MojoExecutionException("jasypt.plugin.publicOut and jasypt.plugin.privateOut must refer to different files");
+        }
         PostQuantumKeys.GeneratedKeyPair kp = PostQuantumKeys.generateKeyPair(parsed, null);
         if (publicOut != null && !publicOut.isBlank()) {
             writeKeyFile(Path.of(publicOut), kp.publicKeyPem(), false);
@@ -72,6 +76,22 @@ public class KeygenMojo extends AbstractMojo {
             writeKeyFile(Path.of(privateOut), kp.privateKeyPem(), true);
             log.info("Wrote {} private key (0600) to {}", parsed.cliName(), privateOut);
         }
+    }
+
+    private static boolean isSameOutputPath(Path a, Path b) {
+        Path normA = a.toAbsolutePath().normalize();
+        Path normB = b.toAbsolutePath().normalize();
+        if (normA.equals(normB)) {
+            return true;
+        }
+        if (Files.exists(normA) && Files.exists(normB)) {
+            try {
+                return Files.isSameFile(normA, normB);
+            } catch (IOException ignored) {
+                return false;
+            }
+        }
+        return false;
     }
 
     private static void writeKeyFile(Path path, String content, boolean ownerOnly) throws MojoExecutionException {

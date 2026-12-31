@@ -56,6 +56,14 @@ class KeygenMojoTest {
         assertThatThrownBy(pq::execute)
                 .isInstanceOf(MojoExecutionException.class)
                 .hasMessageContaining("jasypt.plugin.privateOut");
+
+        KeygenMojo sameOut = new KeygenMojo();
+        setField(sameOut, "suite", "p384-ml-kem-1024");
+        setField(sameOut, "publicOut", tempDir.resolve("keys/key.pem").toString());
+        setField(sameOut, "privateOut", tempDir.resolve("keys/./key.pem").toString());
+        assertThatThrownBy(sameOut::execute)
+                .isInstanceOf(MojoExecutionException.class)
+                .hasMessageContaining("different files");
     }
 
     private static void setField(Object target, String name, Object value) throws Exception {

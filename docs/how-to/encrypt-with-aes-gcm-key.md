@@ -1,10 +1,12 @@
-[← Documentation Index](../README.md) · [Configuration Reference](../reference/configuration-properties.md#authenticated-aes-256-gcm-encryption)
+[← Documentation Index](../README.md) · [Encryption Primer & Mode Reference](../../jasypt-spring-boot-crypto/ENCRYPTION-PRIMER.md) · [Configuration Reference](../reference/configuration-properties.md#authenticated-aes-256-gcm-encryption)
 
 > **Applies to:** `7.2.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/how-to/encrypt-with-aes-gcm-key.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** 3.0.4
 
 # How to Encrypt Properties with AES-256-GCM (256-Bit Key)
 
-**Recommended for production and CI/CD.** AES-256-GCM provides authenticated encryption (AEAD) with tamper detection and near-instant startup (no PBKDF2 cost) when you inject a 256-bit secret key from a file, secret manager, or environment variable.
+**Recommended for production and CI/CD (Symmetric).** AES-256-GCM provides authenticated encryption (AEAD) with tamper detection and near-instant startup (no PBKDF2 cost) when you inject a 256-bit secret key from a file, secret manager, or environment variable.
+
+> **Need 192-bit nonces or zero-downtime multi-key rotation (`keys.<kid>.*`)?** Consider the `7.2.0+` `JSB\x03` `xaes-256-gcm` suite in [Use JSB3 Suites, Key Rings & Post-Quantum KEM](jsb3-keyring-argon2-and-pqc.md) (or compare all modes in the [Encryption Primer](../../jasypt-spring-boot-crypto/ENCRYPTION-PRIMER.md)).
 
 ---
 

@@ -19,12 +19,13 @@ Documentation is organized by **what you are trying to do** (following [Diátaxi
 - [Encrypt Files, Rotate Keys & Load Properties](how-to/encrypt-files-and-rotate-keys.md) — In-place file encryption (`DEC(...)` → `ENC(...)`), `reencrypt` key rotation, `base64:` values containing `)`, and Maven `jasypt:load`.
 - [Audit Ciphertexts, CycloneDX CBOM & Runtime Hygiene](how-to/audit-and-cbom-inspection.md) — Zero-key `jasypt inspect`, CycloneDX 1.6 CBOM generation, `--fail-on` CI gates, `stdin`/`file` secret inputs, Actuator sanitization, `cache-mode`, and `quantum-safe-only`.
 
-### Encryption Modes *(Key Setup → Encrypt → Configure → Retrieve & Decrypt)*
-- [Use `JSB\x03`: `XAES-256-GCM`, `Argon2id`, Live Key Rings & Post-Quantum `ML-KEM` (`7.2.0+`)](how-to/jsb3-keyring-argon2-and-pqc.md) — Agile `JSB\x03` envelope, zero-downtime `keys.<kid>.*` rotation rings, clean-room RFC 9106 `Argon2id`, CNSA 2.0 `ML-KEM-1024` / PQ-T hybrid, and compact two-tier `wrapped-dek`.
-- [Encrypt with AES-256-GCM (256-Bit Key)](how-to/encrypt-with-aes-gcm-key.md) — **Recommended** for production & CI/CD.
-- [Encrypt with AES-256-GCM (Password)](how-to/encrypt-with-aes-gcm-password.md) — **Default in `7.0+`** for `jasypt.encryptor.password` (authenticated encryption from a passphrase).
-- [Encrypt with Asymmetric RSA & Hybrid Keys (PEM / DER)](how-to/encrypt-with-asymmetric-rsa.md) — Public-key encryption in dev/CI, private-key decryption in production (OAEP-SHA256 + authenticated hybrid v2 by default in `7.0+`).
-- [Encrypt with Password-Based Encryption (PBE)](how-to/encrypt-with-pbe-password.md) — Classic Jasypt-compatible password mode (`algorithm: PBEWITHHMACSHA512ANDAES_256`, opt-in in `7.0+`).
+### Encryption Modes *(Start with the Primer, then pick a recipe)*
+- **[Encryption Primer & Mode Reference](../jasypt-spring-boot-crypto/ENCRYPTION-PRIMER.md)** — **Start here:** plain-English guide to **symmetric vs. asymmetric** modes, the **`7.x` default**, what **`suite` (`JSB\x03`)** means, all 10 modes, key rings, `wrapped-dek`, and exact selection precedence.
+- **Symmetric — AES-256-GCM (Password, Default in `7.0+`):** [Encrypt with AES-256-GCM (Password)](how-to/encrypt-with-aes-gcm-password.md) — Default when setting `jasypt.encryptor.password` (`JSB\x02`, PBKDF2 600k).
+- **Symmetric — AES-256-GCM (256-Bit Raw Key):** [Encrypt with AES-256-GCM (256-Bit Key)](how-to/encrypt-with-aes-gcm-key.md) — Fast raw-key AEAD for production & CI/CD.
+- **Symmetric & Asymmetric — `JSB\x03` Agile Suites (`7.2.0+`):** [Use JSB3 Suites: XAES-256-GCM, Argon2id, Live Key Rings & Post-Quantum ML-KEM](how-to/jsb3-keyring-argon2-and-pqc.md) — Symmetric `xaes-256-gcm` / `argon2id-xaes-256-gcm` / `pbkdf2-xaes-256-gcm`, asymmetric Post-Quantum `ml-kem-1024` / `x25519-ml-kem-768` / `p384-ml-kem-1024`, multi-key rotation rings (`keys.<kid>.*`), and two-tier `wrapped-dek`.
+- **Asymmetric — RSA & Hybrid Keys (PEM / DER):** [Encrypt with Asymmetric RSA & Hybrid Keys (PEM / DER)](how-to/encrypt-with-asymmetric-rsa.md) — Public-key encryption in dev/CI, private-key decryption in production (OAEP-SHA256 + authenticated hybrid v2 by default in `7.0+`).
+- **Symmetric — Legacy Password-Based Encryption (PBE, Opt-In):** [Encrypt with Password-Based Encryption (PBE)](how-to/encrypt-with-pbe-password.md) — Classic Jasypt-compatible password mode (`algorithm: PBEWITHHMACSHA512ANDAES_256`).
 
 ### Spring Boot Integration & Customization
 - [Choose an Integration Mode](how-to/integration-modes.md) — Starter vs `@EnableEncryptableProperties` vs `@EncryptablePropertySource` vs `StandardEncryptableEnvironment`.
@@ -55,6 +56,7 @@ Documentation is organized by **what you are trying to do** (following [Diátaxi
 
 ## Explanation *(Background & design)*
 
+- [Encryption Primer & Mode Reference](../jasypt-spring-boot-crypto/ENCRYPTION-PRIMER.md) — Symmetric vs. asymmetric encryption, AEAD, KDFs (`PBKDF2` vs. `Argon2id`), `suite` (`JSB\x03`), Post-Quantum `ML-KEM`, key rings, and mode selection precedence.
 - [Architecture & Security Tradeoffs](explanation/architecture-and-security.md) — How property-source decoration works, caching, `jasypt-spring-boot-crypto`, and mode security tradeoffs.
 
 ---

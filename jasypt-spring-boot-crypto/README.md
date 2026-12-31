@@ -1,6 +1,8 @@
 # jasypt-spring-boot-crypto
 
-Zero-Spring, zero-`org.jasypt` pure JDK 17 JCA cryptography SPI and clean-room MIT Jasypt-wire-compatible PBE codec introduced in **`6.2.0`**.
+Zero-Spring, zero-`org.jasypt` pure JDK 17 JCA cryptography SPI, modern `JSB\x03` agile suites (`XAES-256-GCM`, clean-room `Argon2id`, Post-Quantum `ML-KEM` / PQ-T hybrid), zero-key CBOM inspection, and clean-room MIT Jasypt-wire-compatible PBE codec introduced in **`6.2.0`**.
+
+> **New here or choosing a mode?** Start with the **[Encryption Primer & Mode Reference](ENCRYPTION-PRIMER.md)** — plain-English guide to **symmetric vs. asymmetric** modes, the **`7.x` default**, what **`suite`** (`JSB\x03`) means, key rings, `wrapped-dek`, and exact mode selection precedence.
 
 ## Why This Module Exists
 
@@ -39,4 +41,4 @@ String encrypted = encryptor.encrypt("secret-value");
 String decrypted = encryptor.decrypt(encrypted);
 ```
 
-See [How to Register a Custom `StringEncryptor`](../docs/how-to/custom-encryptor.md) and [Upgrading to `7.0.0`](../docs/migration/upgrading-to-7.0.md) for Spring Boot usage.
+See the [Encryption Primer & Mode Reference](ENCRYPTION-PRIMER.md) for all modes and standalone `Jsb3Encryptor` examples, [How to Register a Custom StringEncryptor](../docs/how-to/custom-encryptor.md), and [Upgrading to 7.0.0](../docs/migration/upgrading-to-7.0.md) for Spring Boot usage.

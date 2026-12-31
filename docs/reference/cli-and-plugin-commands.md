@@ -1,4 +1,4 @@
-[← Documentation Index](../README.md) · [Install the CLI](../how-to/install-cli.md)
+[← Documentation Index](../README.md) · [Encryption Primer & Mode Reference](../../jasypt-spring-boot-crypto/ENCRYPTION-PRIMER.md) · [Install the CLI](../how-to/install-cli.md)
 
 > **Version:** **`7.2.x` *(current)*** · [Previous Version Docs: `6.2.x`](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/reference/cli-and-plugin-commands.md)
 

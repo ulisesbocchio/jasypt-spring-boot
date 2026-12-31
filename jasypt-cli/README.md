@@ -46,12 +46,14 @@ jasypt encrypt-value \
   --public-key-location file:public_key.pem --public-key-format PEM \
   --value "my-secret"
 
-# Asymmetric — Post-Quantum / PQ-T Hybrid KEM (native on Java 24/25+, optional BC on Java 17/21)
+# Asymmetric — Post-Quantum / PQ-T Hybrid KEM (native on Java 24/25+; Java 17/21 requires an ML-KEM provider
+# such as Bouncy Castle >= 1.79 loaded via PropertiesLauncher — see docs/how-to/jsb3-keyring-argon2-and-pqc.md)
 jasypt keygen --suite x25519-ml-kem-768 --public-out pq-pub.pem --private-out pq-priv.pem
 jasypt encrypt-value --suite x25519-ml-kem-768 \
   --pq-public-key-location file:pq-pub.pem --value "my-secret"
 
-# Two-tier envelope DEK (compact secrets wrapped by an asymmetric PQ KEM or symmetric KEK)
+# Two-tier envelope DEK (compact secrets wrapped by an asymmetric PQ KEM or symmetric KEK;
+# Java 24/25+ native or Java 17/21 with an ML-KEM provider; note: wrapped-dek writers need decryption access)
 jasypt wrap-dek --suite x25519-ml-kem-768 --pq-public-key-location file:pq-pub.pem
 
 # Encrypt DEC(...) placeholders in a YAML file in place

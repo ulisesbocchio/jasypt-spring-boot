@@ -36,7 +36,7 @@ New to `jasypt-spring-boot` encryption modes, or wondering whether a mode is **s
 |---|---|---|---|---|---|---|
 | **AES-256-GCM (password)** | **Symmetric** | **Default** when only `password` is set | `PBKDF2WithHmacSHA256` (600k) + `AES-256-GCM` | `JSB\x02` | Simplest authenticated setup from a passphrase | [AES-256-GCM Password Guide](../docs/how-to/encrypt-with-aes-gcm-password.md) |
 | **AES-256-GCM (256-bit key)** | **Symmetric** | `gcm-secret-key-*` | Raw 256-bit AES key + `AES-256-GCM` (96-bit IV) | Raw GCM | Fast production/CI setup with a secret manager | [AES-256-GCM Key Guide](../docs/how-to/encrypt-with-aes-gcm-key.md) |
-| **`xaes-256-gcm`** | **Symmetric** | `suite: xaes-256-gcm` + 256-bit key | C2SP `XAES-256-GCM` (192-bit nonce, pure JDK 17) | `JSB\x03` (`0x01`) | Modern production symmetric mode with key rings, `kid` routing, and unlimited random nonces | [JSB3 & Key Rings Guide](../docs/how-to/jsb3-keyring-argon2-and-pqc.md) |
+| **`xaes-256-gcm`** | **Symmetric** | `suite: xaes-256-gcm` + 256-bit key | C2SP `XAES-256-GCM` (192-bit nonce, pure JDK 17) | `JSB\x03` (`0x01`) | Modern production symmetric mode with key rings, `kid` routing, and high random-nonce ceiling (192-bit) | [JSB3 & Key Rings Guide](../docs/how-to/jsb3-keyring-argon2-and-pqc.md) |
 | **`argon2id-xaes-256-gcm`** | **Symmetric** | `suite: argon2id-xaes-256-gcm` + `password` | RFC 9106 `Argon2id` + `XAES-256-GCM` (pure JDK 17) | `JSB\x03` (`0x02`) | Strongest password-based mode (memory-hard against GPU/ASIC cracking) | [JSB3 & Key Rings Guide](../docs/how-to/jsb3-keyring-argon2-and-pqc.md) |
 | **`pbkdf2-xaes-256-gcm`** | **Symmetric** | `suite: pbkdf2-xaes-256-gcm` + `password` | `PBKDF2-HMAC-SHA256/512` + `XAES-256-GCM` | `JSB\x03` (`0x03`) | FIPS-friendly PBKDF2 password mode with `JSB\x03` `kid` rotation & 192-bit nonces | [JSB3 & Key Rings Guide](../docs/how-to/jsb3-keyring-argon2-and-pqc.md) |
 | **Legacy PBE (password)** | **Symmetric** | `password` + `algorithm: PBEWITHHMACSHA512ANDAES_256` *(opt-in)* | `PBKDF2` + `AES-256-CBC` *(unauthenticated)* | Jasypt 1.9.x | Interop with existing Jasypt 1.9.x / `6.x` ciphertexts | [Legacy PBE Guide](../docs/how-to/encrypt-with-pbe-password.md) |
@@ -72,7 +72,7 @@ Every AEAD encryption needs a unique random **nonce** (IV) per message under the
 Asymmetric algorithms cannot directly encrypt arbitrarily large values (and RSA/ECC are vulnerable to future cryptographically relevant quantum computers under "harvest now, decrypt later" attacks):
 - **RSA Hybrid v2:** Encrypts your property with a fresh random `AES-256-GCM` key and wraps that key with `RSA-OAEP-SHA256` (binding the envelope header via AAD).
 - **Post-Quantum KEM (`ML-KEM`):** NIST FIPS 203 Key Encapsulation Mechanism derives a shared secret resistant to quantum attacks (`ML-KEM-1024`), or combines it with a classical elliptic curve (`X25519 + ML-KEM-768` or `P-384 + ML-KEM-1024`) so security holds as long as **either** classical or post-quantum math remains unbroken.
-- **Java runtime note:** `ML-KEM` runs **natively with zero external dependencies on Java 24/25+** (OpenJDK JEP 496). On Java 17/21, `KemBridge` automatically uses optional `org.bouncycastle:bcprov-jdk18on` (`>= 1.79`) when present on the classpath.
+- **Java runtime note:** `ML-KEM` runs **natively with zero external dependencies on Java 24/25+** (OpenJDK JEP 496). On Java 17/21, an ML-KEM JCA provider such as `org.bouncycastle:bcprov-jdk18on` (`>= 1.79`) is **required** on the classpath (`KemBridge` detects and routes to it automatically; without one, ML-KEM operations fail).
 
 ---
 
@@ -81,9 +81,9 @@ Asymmetric algorithms cannot directly encrypt arbitrarily large values (and RSA/
 ```mermaid
 flowchart TD
     Q1{"Should writers (devs/CI)\nbe unable to decrypt?"}
-    Q1 -- "Yes (Asymmetric)" --> Q2{"Need Post-Quantum\nresistance?"}
-    Q2 -- "Yes (Hybrid classical + PQ)" --> M_PQT["suite: x25519-ml-kem-768\nor p384-ml-kem-1024\n(+ wrapped-dek for many secrets)"]
-    Q2 -- "Yes (Pure CNSA 2.0 PQ)" --> M_MLKEM["suite: ml-kem-1024"]
+    Q1 -- "Yes (Direct Asymmetric)" --> Q2{"Need Post-Quantum\nresistance?"}
+    Q2 -- "Yes (Hybrid classical + PQ)" --> M_PQT["suite: x25519-ml-kem-768\nor p384-ml-kem-1024\n(direct per-property encrypt)"]
+    Q2 -- "Yes (Pure CNSA 2.0 PQ)" --> M_MLKEM["suite: ml-kem-1024\n(direct per-property encrypt)"]
     Q2 -- "No (Classical RSA)" --> M_RSA["Asymmetric RSA + Hybrid v2\n(public-key-* / private-key-*)"]
 
     Q1 -- "No (Symmetric)" --> Q3{"Do you have a 256-bit key\nor a passphrase?"}
@@ -116,9 +116,9 @@ A common source of confusion is when to use **`jasypt.encryptor.suite`** (CLI `-
 | `xaes-256-gcm` | `xaes`, `xaes256gcm` | `0x01` | **Symmetric** (raw key) | C2SP `XAES-256-GCM` | 192-bit | Level 5 *(symmetric)* | Pure JDK 17+ (zero deps) |
 | `argon2id-xaes-256-gcm` | `argon2id` | `0x02` | **Symmetric** (password) | RFC 9106 `Argon2id` + `XAES-256-GCM` | 192-bit | Level 5 *(symmetric)* | Pure JDK 17+ (zero deps) |
 | `pbkdf2-xaes-256-gcm` | `pbkdf2-xaes` | `0x03` | **Symmetric** (password) | `PBKDF2-HMAC-SHA256/512` + `XAES-256-GCM` | 192-bit | Level 5 *(symmetric)* | Pure JDK 17+ (zero deps) |
-| `ml-kem-1024` | `mlkem1024`, `ml-kem-1024-aes-256-gcm` | `0x10` | **Asymmetric** (PQC KEM) | `ML-KEM-1024` + `HKDF-SHA-384` + `AES-256-GCM` | 96-bit *(ephemeral key)* | Level 5 | Native on Java 24/25+; optional `bcprov-jdk18on >= 1.79` on Java 17/21 |
-| `x25519-ml-kem-768` | `xwing`, `x-wing`, `ml-kem-768-x25519` | `0x11` | **Asymmetric** (PQ/T Hybrid) | `X25519` + `ML-KEM-768` + `HKDF-SHA-256` + `AES-256-GCM` | 96-bit *(ephemeral key)* | Level 3 | Native on Java 24/25+; optional `bcprov-jdk18on >= 1.79` on Java 17/21 |
-| `p384-ml-kem-1024` | `p-384-ml-kem-1024`, `ml-kem-1024-p384` | `0x12` | **Asymmetric** (PQ/T Hybrid) | `P-384` + `ML-KEM-1024` + `HKDF-SHA-384` + `AES-256-GCM` | 96-bit *(ephemeral key)* | Level 5 | Native on Java 24/25+; optional `bcprov-jdk18on >= 1.79` on Java 17/21 |
+| `ml-kem-1024` | `mlkem1024`, `ml-kem-1024-aes-256-gcm` | `0x10` | **Asymmetric** (PQC KEM) | `ML-KEM-1024` + `HKDF-SHA-384` + `AES-256-GCM` | 96-bit *(ephemeral key)* | Level 5 | Native on Java 24/25+; requires `bcprov-jdk18on >= 1.79` (or another ML-KEM provider) on Java 17/21 |
+| `x25519-ml-kem-768` | `xwing`, `x-wing`, `ml-kem-768-x25519` | `0x11` | **Asymmetric** (PQ/T Hybrid) | `X25519` + `ML-KEM-768` + `HKDF-SHA-256` + `AES-256-GCM` | 96-bit *(ephemeral key)* | Level 3 | Native on Java 24/25+; requires `bcprov-jdk18on >= 1.79` (or another ML-KEM provider) on Java 17/21 |
+| `p384-ml-kem-1024` | `p-384-ml-kem-1024`, `ml-kem-1024-p384` | `0x12` | **Asymmetric** (PQ/T Hybrid) | `P-384` + `ML-KEM-1024` + `HKDF-SHA-384` + `AES-256-GCM` | 96-bit *(ephemeral key)* | Level 5 | Native on Java 24/25+; requires `bcprov-jdk18on >= 1.79` (or another ML-KEM provider) on Java 17/21 |
 
 > **Note on `jasypt keygen --suite`:** `keygen` generates raw key material, so it accepts `aes-256-gcm`, `xaes-256-gcm`, `ml-kem-1024`, `x25519-ml-kem-768`, and `p384-ml-kem-1024` (password suites `argon2id-xaes-256-gcm` and `pbkdf2-xaes-256-gcm` use a passphrase instead of a generated key file).
 
@@ -136,7 +136,7 @@ All symmetric modes use the **same secret** for encryption and decryption.
 - **Key options:**
   - `jasypt.encryptor.password` (or `gcm-secret-key-password`)
   - `jasypt.encryptor.gcm-secret-key-algorithm` (default `PBKDF2WithHmacSHA256`)
-  - `jasypt.encryptor.gcm-secret-key-iterations` / `key-obtention-iterations` (default `600000`)
+  - `jasypt.encryptor.key-obtention-iterations` (default `600000` for default `AES-256-GCM`)
   - `jasypt.encryptor.gcm-max-decryption-iterations` (DoS cap, default `1000000`)
   - `jasypt.encryptor.gcm-per-encryption-salt` (default `false`; set `true` for a fresh random salt per ciphertext)
 - **CLI example:**
@@ -217,7 +217,7 @@ All symmetric modes use the **same secret** for encryption and decryption.
 
 ## Asymmetric Modes (Public / Private Key Pair)
 
-All asymmetric modes separate **encryption (public key)** from **decryption (private key)**. You only need the public key in dev/CI and only need the private key in the runtime that decrypts secrets.
+All direct asymmetric modes separate **encryption (public key)** from **decryption (private key)**: writers only need the public key, while only the decrypting runtime needs the private key. *(Note: if you opt into two-tier `wrapped-dek` below, encrypting new properties unwraps the shared DEK first, so writers need decryption access too.)*
 
 ### 7. Asymmetric RSA + Authenticated Hybrid v2
 
@@ -244,7 +244,7 @@ All asymmetric modes separate **encryption (public key)** from **decryption (pri
   - **`x25519-ml-kem-768`** (`0x11`, alias `xwing`): Classical `X25519` + `ML-KEM-768` + `HKDF-SHA-256` + `AES-256-GCM` (NIST Level 3 — recommended general-purpose PQ/T hybrid).
   - **`p384-ml-kem-1024`** (`0x12`): Classical `P-384` + `ML-KEM-1024` + `HKDF-SHA-384` + `AES-256-GCM` (CNSA 2.0 / FIPS-aligned PQ/T hybrid, NIST Level 5).
 - **Activated by:** `jasypt.encryptor.suite=<suite>` + `pq-public-key-location` / `pq-public-key-string` (encrypt) and `pq-private-key-location` / `pq-private-key-string` (decrypt)
-- **Java runtime note:** Native zero-dependency `javax.crypto.KEM` on **Java 24/25+**. On **Java 17/21**, add `org.bouncycastle:bcprov-jdk18on` (`>= 1.79`) to the runtime classpath (for the CLI exec JAR, launch via `PropertiesLauncher` with `-Dloader.path=...` — see the guide below).
+- **Java runtime note:** Native zero-dependency `javax.crypto.KEM` on **Java 24/25+**. On **Java 17/21**, an ML-KEM provider such as `org.bouncycastle:bcprov-jdk18on` (`>= 1.79`) is **required** on the runtime classpath (for the CLI exec JAR, launch via `PropertiesLauncher` with `-Dloader.path=...` — see the guide below).
 - **CLI example:**
   ```bash
   # Generate a hybrid PQ/T key pair (private key written 0600)
@@ -269,9 +269,10 @@ Instead of a single global key that requires big-bang re-encryption on rotation,
 - You can even keep a classical `password`, RSA, or AES-GCM configuration alongside `keys.*` as an automatic fallback for pre-`JSB\x03` ciphertexts during migration.
 
 ### Two-Tier Envelope Encryption (`jasypt.encryptor.wrapped-dek`)
-Post-quantum `ML-KEM` ciphertexts include a ~1.1–1.6 KB KEM encapsulation per value. If you have dozens of secrets in `application.yml`, use SOPS-style two-tier envelope encryption:
-1. Run `jasypt wrap-dek` to generate one random 256-bit Data Encryption Key (DEK) and wrap it with your asymmetric PQ KEM (or KEK) into a single `jasypt.encryptor.wrapped-dek: ENC(...)` property.
-2. Every secret in the file is then encrypted with that DEK using compact `XAES-256-GCM` (~60 bytes overhead per secret instead of ~1.6 KB), while keeping full asymmetric public-key/private-key separation and instant startup!
+Post-quantum `ML-KEM` ciphertexts include a ~1.1–1.6 KB KEM encapsulation per value. If you have dozens of secrets in `application.yml`, you can trade per-property public-key-only writes for compact ciphertexts via SOPS-style two-tier envelope encryption:
+1. Run `jasypt wrap-dek` to generate one random 256-bit Data Encryption Key (DEK) and wrap it with your asymmetric PQ KEM (or symmetric KEK) into a single `jasypt.encryptor.wrapped-dek: ENC(...)` property.
+2. Every secret in the file is encrypted with that shared DEK using compact `XAES-256-GCM` (~60 bytes overhead per secret instead of ~1.6 KB), with only a single KEK unwrap at startup.
+3. **Key-access tradeoff:** Because `WrappedDekStringEncryptor` must unwrap `wrapped-dek` before encrypting a new value, writers adding secrets to a `wrapped-dek` file **need decryption access** (e.g. the private key or symmetric KEK). If developers or CI writers must never be able to decrypt existing secrets, use **direct per-property asymmetric encryption** (without `wrapped-dek`) instead.
 
 See [Use JSB3 Suites, Key Rings & Post-Quantum KEM](../docs/how-to/jsb3-keyring-argon2-and-pqc.md) for complete examples of both patterns.
 
@@ -329,7 +330,7 @@ StringEncryptor argon2 = new Jsb3Encryptor(
                 .keyId("prod-2026")
                 .build());
 
-// 3. Asymmetric Post-Quantum / PQ-T Hybrid (Java 24/25+ native or Bouncy Castle >= 1.79 on Java 17/21)
+// 3. Asymmetric Post-Quantum / PQ-T Hybrid (native on Java 24/25+; requires Bouncy Castle >= 1.79 on Java 17/21)
 PostQuantumKeys.GeneratedKeyPair kp = PostQuantumKeys.generateKeyPair(Jsb3Suite.X25519_ML_KEM_768_AES_256_GCM, null);
 StringEncryptor pqEncryptor = new Jsb3Encryptor(
         Jsb3Encryptor.Config.builder(Jsb3Suite.X25519_ML_KEM_768_AES_256_GCM)

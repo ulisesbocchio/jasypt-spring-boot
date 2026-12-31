@@ -1,0 +1,128 @@
+package com.ulisesbocchio.jasyptcli;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Base64;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class JasyptCli72Test {
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void keygenWrapDekAndEndToEndJsb3XaesArgon2AndPostQuantumRoundTrip() throws Exception {
+        // 1. Keygen symmetric XAES-256-GCM key to file
+        Path xaesKey = tempDir.resolve("xaes.key");
+        RunResult kgSym = runCli(Map.of(), "", "keygen", "--suite", "xaes-256-gcm", "--out", xaesKey.toString());
+        assertThat(kgSym.code).isZero();
+        assertThat(Base64.getDecoder().decode(Files.readString(xaesKey).trim())).hasSize(32);
+
+        // Encrypt & decrypt with XAES-256-GCM + key-id
+        RunResult encXaes = runCli(Map.of(), "",
+                "encrypt-value",
+                "--suite", "xaes-256-gcm",
+                "--key-id", "k2027q1",
+                "--gcm-secret-key-location", "file:" + xaesKey,
+                "--value", "xaes-cli-secret");
+        assertThat(encXaes.code).isZero();
+        String xaesEnc = encXaes.stdout.trim();
+        assertThat(xaesEnc).startsWith("ENC(").endsWith(")");
+
+        RunResult decXaes = runCli(Map.of(), "",
+                "decrypt-value",
+                "--suite", "xaes-256-gcm",
+                "--gcm-secret-key-location", "file:" + xaesKey,
+                "--value", xaesEnc);
+        assertThat(decXaes.code).isZero();
+        assertThat(decXaes.stdout.trim()).isEqualTo("xaes-cli-secret");
+
+        // 2. Argon2id + XAES-256-GCM via stdin
+        RunResult encArgon = runCli(Map.of("PW", "argon-cli-pw"), "argon-cli-secret",
+                "encrypt-value",
+                "--suite", "argon2id-xaes-256-gcm",
+                "--key-id", "pw-v1",
+                "--argon2-memory-kib", "1024",
+                "--argon2-iterations", "2",
+                "--password-env", "PW",
+                "--value-stdin");
+        assertThat(encArgon.code).isZero();
+        String argonEnc = encArgon.stdout.trim();
+
+        RunResult decArgon = runCli(Map.of("PW", "argon-cli-pw"), "",
+                "decrypt-value",
+                "--suite", "argon2id-xaes-256-gcm",
+                "--password-env", "PW",
+                "--value", argonEnc);
+        assertThat(decArgon.code).isZero();
+        assertThat(decArgon.stdout.trim()).isEqualTo("argon-cli-secret");
+
+        // 3. Keygen PQ/T Hybrid (P-384 + ML-KEM-1024) + wrap-dek + compact property encryption + CBOM inspect!
+        Path pubPem = tempDir.resolve("pq.pub.pem");
+        Path privPem = tempDir.resolve("pq.priv.pem");
+        RunResult kgPq = runCli(Map.of(), "",
+                "keygen", "--suite", "p384-ml-kem-1024",
+                "--public-out", pubPem.toString(),
+                "--private-out", privPem.toString());
+        assertThat(kgPq.code).isZero();
+        assertThat(Files.readString(pubPem)).contains("BEGIN JASYPT PQ PUBLIC KEY");
+        assertThat(Files.readString(privPem)).contains("BEGIN JASYPT PQ PRIVATE KEY");
+
+        RunResult wrapDek = runCli(Map.of(), "",
+                "wrap-dek",
+                "--pq-public-key-location", "file:" + pubPem);
+        assertThat(wrapDek.code).isZero();
+        String wrappedDek = wrapDek.stdout.trim();
+        assertThat(wrappedDek).startsWith("ENC(").endsWith(")");
+
+        RunResult encWrapped = runCli(Map.of(), "",
+                "encrypt-value",
+                "--pq-private-key-location", "file:" + privPem,
+                "--wrapped-dek", wrappedDek,
+                "--key-id", "pq-dek-1",
+                "--value", "compact-pq-cli-secret");
+        assertThat(encWrapped.code).isZero();
+        String compactCt = encWrapped.stdout.trim();
+        assertThat(compactCt.length()).isLessThan(170);
+
+        RunResult decWrapped = runCli(Map.of(), "",
+                "decrypt-value",
+                "--pq-private-key-location", "file:" + privPem,
+                "--wrapped-dek", wrappedDek,
+                "--value", compactCt);
+        assertThat(decWrapped.code).isZero();
+        assertThat(decWrapped.stdout.trim()).isEqualTo("compact-pq-cli-secret");
+
+        // 4. Inspect wrapped DEK (P-384 + ML-KEM-1024) as CycloneDX 1.6 CBOM -> zero findings!
+        RunResult inspectPq = runCli(Map.of(), "",
+                "inspect", "--value", wrappedDek, "--format", "cbom", "--fail-on", "any");
+        assertThat(inspectPq.code).isZero();
+        assertThat(inspectPq.stdout)
+                .contains("\"primitive\": \"kem\"")
+                .contains("\"nistQuantumSecurityLevel\": 5")
+                .contains("JSB_V3_P384_ML_KEM_1024");
+    }
+
+    private record RunResult(int code, String stdout, String stderr) {
+    }
+
+    private static RunResult runCli(Map<String, String> env, String stdinText, String... args) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        int code = JasyptCli.run(args,
+                new PrintStream(out, true, StandardCharsets.UTF_8),
+                new PrintStream(err, true, StandardCharsets.UTF_8),
+                env,
+                new ByteArrayInputStream(stdinText.getBytes(StandardCharsets.UTF_8)));
+        return new RunResult(code, out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8));
+    }
+}

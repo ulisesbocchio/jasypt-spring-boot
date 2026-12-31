@@ -353,6 +353,52 @@ class JasyptGradlePluginTest {
     }
 
     @Test
+    void keygenAndArgon2idXaes256GcmRoundTripInGradle() throws Exception {
+        Path keyFile = projectDir.resolve("xaes.key");
+        Files.writeString(projectDir.resolve("build.gradle"), """
+                plugins {
+                    id 'com.github.ulisesbocchio.jasypt'
+                }
+
+                jasypt {
+                    suite = 'xaes-256-gcm'
+                    keyOut = layout.projectDirectory.file('xaes.key')
+                }
+                """);
+
+        runner().withArguments("jasyptKeygen").build();
+        assertThat(keyFile).isRegularFile();
+        String b64Key = Files.readString(keyFile).trim();
+        assertThat(java.util.Base64.getDecoder().decode(b64Key)).hasSize(32);
+
+        // Encrypt & inspect with Argon2id + XAES-256-GCM JSB3
+        Path cfg = projectDir.resolve("argon2.properties");
+        Files.writeString(cfg,
+                "jasypt.encryptor.suite=argon2id-xaes-256-gcm\n"
+                        + "jasypt.encryptor.key-id=k2027\n"
+                        + "jasypt.encryptor.argon2.memory-kib=1024\n"
+                        + "jasypt.encryptor.argon2.iterations=2\n");
+        Files.writeString(file(), "db.password=DEC(gradle-argon2-secret)\n");
+        Files.writeString(projectDir.resolve("build.gradle"), """
+                plugins {
+                    id 'com.github.ulisesbocchio.jasypt'
+                }
+
+                jasypt {
+                    config = '%s'
+                    password = 'gradle-argon-password'
+                    inspectFormat = 'text'
+                }
+                """.formatted(cfg.toUri().toString()));
+
+        runner().withArguments("jasyptEncrypt").build();
+        assertThat(runner().withArguments("jasyptDecrypt").build().getOutput())
+                .contains("db.password=DEC(gradle-argon2-secret)");
+        assertThat(runner().withArguments("jasyptInspect").build().getOutput())
+                .contains("JSB_V3_ARGON2ID_XAES_256_GCM");
+    }
+
+    @Test
     void pluginMarkerPomMatchesGradlePluginCoordinates() throws Exception {
         Path markerPom = Path.of("..", "jasypt-gradle-plugin-marker", "pom.xml").normalize();
         assertThat(markerPom).isRegularFile();

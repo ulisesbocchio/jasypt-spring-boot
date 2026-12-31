@@ -248,6 +248,60 @@ set -e
 assert_eq "3" "$INSPECT_RC" "jasypt inspect --fail-on quantum-vulnerable exits with code 3"
 printf 'PASS [jasypt inspect zero-key CBOM & --fail-on gate]\n'
 
+# 3F. 7.2.0 JSB3 suites: keygen, XAES-256-GCM + key-id, Argon2id, wrap-dek & CBOM
+JSB3_DIR="$WORK_DIR/jsb3-test"
+mkdir -p "$JSB3_DIR"
+"$JASYPT" keygen --suite xaes-256-gcm --out "$JSB3_DIR/xaes.key" >/dev/null
+[ -f "$JSB3_DIR/xaes.key" ] || { printf 'FAIL [jasypt keygen did not write key file]\n' >&2; exit 1; }
+
+ENC_XAES="$("$JASYPT" encrypt-value \
+  --suite xaes-256-gcm \
+  --key-id 2026-q1 \
+  --gcm-secret-key-location "file:$JSB3_DIR/xaes.key" \
+  --value "xaes-e2e-secret")"
+DEC_XAES="$("$JASYPT" decrypt-value \
+  --suite xaes-256-gcm \
+  --gcm-secret-key-location "file:$JSB3_DIR/xaes.key" \
+  --value "$ENC_XAES")"
+assert_eq "xaes-e2e-secret" "$DEC_XAES" "JSB3 XAES-256-GCM + key-id round-trip"
+
+ENC_ARGON2="$(JASYPT_ENCRYPTOR_PASSWORD="argon2-pass-e2e" "$JASYPT" encrypt-value \
+  --suite argon2id-xaes-256-gcm \
+  --key-id pw-v1 \
+  --argon2-memory-kib 1024 \
+  --argon2-iterations 1 \
+  --argon2-parallelism 1 \
+  --password-env JASYPT_ENCRYPTOR_PASSWORD \
+  --value "argon2-e2e-secret")"
+DEC_ARGON2="$(JASYPT_ENCRYPTOR_PASSWORD="argon2-pass-e2e" "$JASYPT" decrypt-value \
+  --suite argon2id-xaes-256-gcm \
+  --password-env JASYPT_ENCRYPTOR_PASSWORD \
+  --value "$ENC_ARGON2")"
+assert_eq "argon2-e2e-secret" "$DEC_ARGON2" "JSB3 Argon2id + XAES-256-GCM round-trip"
+
+WRAPPED_DEK="$("$JASYPT" wrap-dek \
+  --suite xaes-256-gcm \
+  --key-id kek-1 \
+  --gcm-secret-key-location "file:$JSB3_DIR/xaes.key")"
+ENC_DEK="$("$JASYPT" encrypt-value \
+  --suite xaes-256-gcm \
+  --gcm-secret-key-location "file:$JSB3_DIR/xaes.key" \
+  --wrapped-dek "$WRAPPED_DEK" \
+  --value "wrapped-dek-e2e-secret")"
+DEC_DEK="$("$JASYPT" decrypt-value \
+  --suite xaes-256-gcm \
+  --gcm-secret-key-location "file:$JSB3_DIR/xaes.key" \
+  --wrapped-dek "$WRAPPED_DEK" \
+  --value "$ENC_DEK")"
+assert_eq "wrapped-dek-e2e-secret" "$DEC_DEK" "JSB3 two-tier wrap-dek round-trip"
+
+printf 'xaes.secret=%s\nargon2.secret=%s\n' "$ENC_XAES" "$ENC_ARGON2" > "$JSB3_DIR/application.properties"
+CBOM_JSB3="$("$JASYPT" inspect --file "$JSB3_DIR/application.properties" --format cbom)"
+grep -q 'JSB_V3_XAES_256_GCM' <<< "$CBOM_JSB3" || { printf 'FAIL [inspect CBOM missing JSB_V3_XAES_256_GCM]\n' >&2; exit 1; }
+grep -q 'JSB_V3_ARGON2ID_XAES_256_GCM' <<< "$CBOM_JSB3" || { printf 'FAIL [inspect CBOM missing JSB_V3_ARGON2ID_XAES_256_GCM]\n' >&2; exit 1; }
+"$JASYPT" inspect --file "$JSB3_DIR/application.properties" --fail-on legacy,quantum-vulnerable >/dev/null
+printf 'PASS [JSB3 keygen, XAES-256-GCM, Argon2id, wrap-dek & CycloneDX CBOM]\n'
+
 # 4. Uninstall (verifies launcher & JAR removed while unrelated user file is preserved)
 bash "$ROOT_DIR/scripts/install.sh" --uninstall --bin-dir "$TEST_BIN" --data-dir "$TEST_DATA"
 if [ -e "$TEST_BIN/jasypt" ] || [ -e "$TEST_DATA/$JAR_NAME" ]; then

@@ -14,6 +14,7 @@ The Jasypt Maven Plugin offers several goals to help manage encrypted properties
 - **upgrade**: Upgrade encrypted properties to new default configuration
 - **load**: Load and decrypt properties into Maven properties
 - **inspect**: Inspect `ENC(...)` wire formats, generate CycloneDX 1.6 CBOMs, and enforce CI policy gates without keys or decryption (`7.1.0+`)
+- **keygen**: Generate 256-bit `XAES-256-GCM` / `AES-256-GCM` keys or Post-Quantum `ML-KEM` / PQ-T hybrid key pairs (`7.2.0+`)
 
 ## Installation
 
@@ -314,6 +315,28 @@ mvn jasypt:inspect \
 - `jasypt.plugin.failOn` - Comma-separated findings that fail the goal: `legacy`, `weak-kdf`, `weak-key`, `quantum-vulnerable`, `unauthenticated`, `invalid`, or `any`
 - `jasypt.plugin.outputFile` - Write the rendered report atomically to a file instead of logging to stdout
 - `jasypt.plugin.encoding`, `jasypt.plugin.encrypt.prefix`, `jasypt.plugin.encrypt.suffix` - Charset and custom delimiters
+
+### keygen *(since `7.2.0`)*
+
+Generates a 256-bit symmetric key (`xaes-256-gcm` / `aes-256-gcm`) or a Post-Quantum / PQ-T hybrid KEM key pair (`ml-kem-1024`, `x25519-ml-kem-768`, `p384-ml-kem-1024`) without starting Spring. Private keys and symmetric keys written to disk automatically receive `0600` POSIX permissions and refuse symbolic-link targets.
+
+```bash
+# Generate a 256-bit XAES-256-GCM key
+mvn jasypt:keygen \
+  -Djasypt.plugin.suite=xaes-256-gcm \
+  -Djasypt.plugin.out=secrets/xaes.key
+
+# Generate a Post-Quantum / PQ-T hybrid key pair (native on Java 24/25+; Bouncy Castle on Java 17/21)
+mvn jasypt:keygen \
+  -Djasypt.plugin.suite=p384-ml-kem-1024 \
+  -Djasypt.plugin.publicOut=keys/pq-pub.pem \
+  -Djasypt.plugin.privateOut=keys/pq-priv.pem
+```
+
+**Parameters:**
+- `jasypt.plugin.suite` - Target suite: `xaes-256-gcm` (default), `aes-256-gcm`, `ml-kem-1024`, `x25519-ml-kem-768`, or `p384-ml-kem-1024`
+- `jasypt.plugin.out` - Output file path for symmetric keys (written `0600`; prints to stdout when omitted)
+- `jasypt.plugin.publicOut` / `jasypt.plugin.privateOut` - Output file paths for PQ / PQ-T hybrid key pairs (private key written `0600`)
 
 ### Secret-Safe Environment Inputs *(since `7.1.0`)*
 

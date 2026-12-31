@@ -196,4 +196,39 @@ class CiphertextInspectorTest {
         assertTrue(b64Short.findings().contains(CiphertextFinding.LEGACY));
         assertFalse(b64Short.findings().contains(CiphertextFinding.INVALID));
     }
+
+    @Test
+    void inspectsAllJsb3SuitesAndEmitsPostQuantumCycloneDxCbom() {
+        var rawEnc = new com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Encryptor(
+                com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Encryptor.Config
+                        .builder(com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Suite.XAES_256_GCM)
+                        .keyId("k2027")
+                        .rawKeyBase64(com.ulisesbocchio.jasyptspringboot.crypto.jsb3.PostQuantumKeys.generateRawAes256KeyBase64())
+                        .build());
+        var xaesInfo = CiphertextInspector.inspect(rawEnc.encrypt("hello"));
+        assertEquals(CiphertextFormat.JSB_V3_XAES_256_GCM, xaesInfo.format());
+        assertEquals(Boolean.TRUE, xaesInfo.quantumSafe());
+        assertTrue(xaesInfo.findings().isEmpty());
+        assertTrue(xaesInfo.note().contains("kid=k2027"));
+
+        var kp = com.ulisesbocchio.jasyptspringboot.crypto.jsb3.PostQuantumKeys.generateKeyPair(
+                com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Suite.P384_ML_KEM_1024_AES_256_GCM, null);
+        var pqEnc = new com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Encryptor(
+                com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Encryptor.Config
+                        .builder(com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Suite.P384_ML_KEM_1024_AES_256_GCM)
+                        .keyId("pq-prod")
+                        .pqPublicKey(kp.publicKeyPem())
+                        .build());
+        String pqCt = pqEnc.encrypt("top-secret");
+        var pqInfo = CiphertextInspector.inspect(pqCt);
+        assertEquals(CiphertextFormat.JSB_V3_P384_ML_KEM_1024, pqInfo.format());
+        assertEquals(Boolean.TRUE, pqInfo.quantumSafe());
+        assertTrue(pqInfo.findings().isEmpty());
+
+        String cbom = CiphertextInspector.formatCbomJson(
+                List.of(new InspectedProperty("application.yml", 1, "pq.secret", pqInfo)), "7.2.0");
+        assertTrue(cbom.contains("\"primitive\": \"kem\""));
+        assertTrue(cbom.contains("\"nistQuantumSecurityLevel\": 5"));
+        assertTrue(cbom.contains("JSB_V3_P384_ML_KEM_1024"));
+    }
 }

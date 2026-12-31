@@ -31,6 +31,15 @@ public class JasyptExtension {
     private final DirectoryProperty inspectDir;
     private final Property<String> inspectFormat;
     private final Property<String> inspectFailOn;
+    private final Property<String> suite;
+    private final Property<String> keyId;
+    private final Property<String> activeKeyId;
+    private final Property<String> pqPublicKeyLocation;
+    private final Property<String> pqPrivateKeyLocation;
+    private final Property<String> wrappedDek;
+    private final RegularFileProperty keyOut;
+    private final RegularFileProperty publicOut;
+    private final RegularFileProperty privateOut;
     private final Property<String> encoding;
     private final Property<String> encryptPrefix;
     private final Property<String> encryptSuffix;
@@ -77,6 +86,15 @@ public class JasyptExtension {
         inspectDir = objects.directoryProperty();
         inspectFormat = objects.property(String.class);
         inspectFailOn = objects.property(String.class);
+        suite = objects.property(String.class);
+        keyId = objects.property(String.class);
+        activeKeyId = objects.property(String.class);
+        pqPublicKeyLocation = objects.property(String.class);
+        pqPrivateKeyLocation = objects.property(String.class);
+        wrappedDek = objects.property(String.class);
+        keyOut = objects.fileProperty();
+        publicOut = objects.fileProperty();
+        privateOut = objects.fileProperty();
         encoding = objects.property(String.class);
         encryptPrefix = objects.property(String.class);
         encryptSuffix = objects.property(String.class);
@@ -303,5 +321,50 @@ public class JasyptExtension {
     /** @since 7.1.0 */
     public Property<String> getInspectFailOn() {
         return inspectFailOn;
+    }
+
+    /** @since 7.2.0 */
+    public Property<String> getSuite() {
+        return suite;
+    }
+
+    /** @since 7.2.0 */
+    public Property<String> getKeyId() {
+        return keyId;
+    }
+
+    /** @since 7.2.0 */
+    public Property<String> getActiveKeyId() {
+        return activeKeyId;
+    }
+
+    /** @since 7.2.0 */
+    public Property<String> getPqPublicKeyLocation() {
+        return pqPublicKeyLocation;
+    }
+
+    /** @since 7.2.0 */
+    public Property<String> getPqPrivateKeyLocation() {
+        return pqPrivateKeyLocation;
+    }
+
+    /** @since 7.2.0 */
+    public Property<String> getWrappedDek() {
+        return wrappedDek;
+    }
+
+    /** @since 7.2.0 */
+    public RegularFileProperty getKeyOut() {
+        return keyOut;
+    }
+
+    /** @since 7.2.0 */
+    public RegularFileProperty getPublicOut() {
+        return publicOut;
+    }
+
+    /** @since 7.2.0 */
+    public RegularFileProperty getPrivateOut() {
+        return privateOut;
     }
 }

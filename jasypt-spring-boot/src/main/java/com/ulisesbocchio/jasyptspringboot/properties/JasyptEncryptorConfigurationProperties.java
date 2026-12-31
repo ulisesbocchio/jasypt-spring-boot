@@ -3,6 +3,7 @@ package com.ulisesbocchio.jasyptspringboot.properties;
 import com.ulisesbocchio.jasyptspringboot.EncryptablePropertyFilter;
 import com.ulisesbocchio.jasyptspringboot.caching.CacheMode;
 import com.ulisesbocchio.jasyptspringboot.configuration.EnvCopy;
+import com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Argon2id;
 import com.ulisesbocchio.jasyptspringboot.encryptor.KeyDerivationDefaults;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricConfig;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMByteEncryptor;
@@ -27,7 +28,9 @@ import org.springframework.core.env.MutablePropertySources;
 import java.lang.annotation.Annotation;
 import java.time.Duration;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import static java.util.Collections.emptyList;
 import static java.util.Collections.singletonList;
@@ -198,6 +201,69 @@ public class JasyptEncryptorConfigurationProperties {
      * Must be positive; defaults to 5 minutes ({@code PT5M}). Since 7.1.0.
      */
     private Duration cacheTtl = Duration.ofMinutes(5);
+
+    /**
+     * Unified {@code JSB\x03} cryptographic suite: {@code xaes-256-gcm}, {@code argon2id-xaes-256-gcm},
+     * {@code pbkdf2-xaes-256-gcm}, {@code ml-kem-1024}, {@code x25519-ml-kem-768}, or {@code p384-ml-kem-1024}.
+     * Opt-in in 7.2.x; when unset, existing 7.0/7.1 modes apply. Since 7.2.0.
+     */
+    private String suite = null;
+
+    /**
+     * Optional key identifier ({@code kid}, up to 64 UTF-8 bytes) stamped into {@code JSB\x03} headers for
+     * live multi-key rotation and auditing. Since 7.2.0.
+     */
+    private String keyId = null;
+
+    /**
+     * Inline PEM or Base64 Post-Quantum ({@code ML-KEM-1024}) or PQ/T hybrid ({@code X25519+ML-KEM-768},
+     * {@code P-384+ML-KEM-1024}) public key used for encryption. Since 7.2.0.
+     */
+    private String pqPublicKeyString = null;
+
+    /**
+     * Spring {@link org.springframework.core.io.Resource} location ({@code classpath:} or {@code file:}) for a
+     * Post-Quantum or PQ/T hybrid public key. Since 7.2.0.
+     */
+    private String pqPublicKeyLocation = null;
+
+    /**
+     * Inline PEM or Base64 Post-Quantum or PQ/T hybrid private key used for decryption. Since 7.2.0.
+     */
+    @ToString.Exclude
+    private String pqPrivateKeyString = null;
+
+    /**
+     * Spring {@link org.springframework.core.io.Resource} location ({@code classpath:} or {@code file:}) for a
+     * Post-Quantum or PQ/T hybrid private key. Since 7.2.0.
+     */
+    private String pqPrivateKeyLocation = null;
+
+    /**
+     * Optional SOPS-style wrapped 256-bit Data Encryption Key ({@code ENC(...)}) encrypted with the configured master
+     * encryptor (such as {@code p384-ml-kem-1024} or a key ring). Keeps individual property ciphertexts compact
+     * (~116-char {@code XAES-256-GCM}) while wrapping the DEK with post-quantum public-key encryption. Since 7.2.0.
+     */
+    @ToString.Exclude
+    private String wrappedDek = null;
+
+    /**
+     * Active key ID in {@link #keys} used for encrypting new values in a live multi-key rotation ring.
+     * Decryption dispatches in O(1) using each {@code JSB\x03} ciphertext's header {@code kid}. Since 7.2.0.
+     */
+    private String activeKeyId = null;
+
+    /**
+     * Named key entries for a live multi-key rotation ring ({@code jasypt.encryptor.keys.<kid>.*}). Since 7.2.0.
+     */
+    private Map<String, KeyRingEntry> keys = new LinkedHashMap<>();
+
+    /**
+     * RFC 9106 {@code Argon2id} parameters and DoS decryption bounds for {@code suite=argon2id-xaes-256-gcm}.
+     * Since 7.2.0.
+     */
+    @NestedConfigurationProperty
+    private Argon2ConfigurationProperties argon2 = new Argon2ConfigurationProperties();
 
     /**
      * Number of hashing iterations used to derive the encryption key from the password. When not set, the default
@@ -437,6 +503,16 @@ public class JasyptEncryptorConfigurationProperties {
         asymmetricStrictHybrid = false;
         asymmetricHybridAuthenticated = false;
         asymmetricMinKeyBits = 0;
+        // Clear 7.2+ JSB3 / key-ring / wrapped-dek selectors so upgrade reads pre-7.x ciphertexts with pre-7.x defaults
+        suite = null;
+        keyId = null;
+        activeKeyId = null;
+        keys = new LinkedHashMap<>();
+        wrappedDek = null;
+        pqPublicKeyString = null;
+        pqPublicKeyLocation = null;
+        pqPrivateKeyString = null;
+        pqPrivateKeyLocation = null;
     }
 
     /**
@@ -530,5 +606,96 @@ public class JasyptEncryptorConfigurationProperties {
              */
             private List<String> excludeNames = singletonList("(?i)^jasypt[._]encryptor[._].*");
         }
+    }
+
+    /**
+     * RFC 9106 {@code Argon2id} work factors and decryption DoS bounds.
+     *
+     * @since 7.2.0
+     */
+    @Data
+    public static class Argon2ConfigurationProperties {
+        /** Memory cost in KiB for encryption (default {@code 19456} = 19 MiB per OWASP). Since 7.2.0. */
+        private int memoryKib = Argon2id.DEFAULT_MEMORY_KIB;
+        /** Time cost / iterations for encryption (default {@code 2}). Since 7.2.0. */
+        private int iterations = Argon2id.DEFAULT_ITERATIONS;
+        /** Parallelism / lanes for encryption (default {@code 1}). Since 7.2.0. */
+        private int parallelism = Argon2id.DEFAULT_PARALLELISM;
+        /** Maximum memory cost in KiB accepted from untrusted ciphertext headers (default {@code 65536} = 64 MiB). Since 7.2.0. */
+        private int maxMemoryKib = Argon2id.DEFAULT_MAX_MEMORY_KIB;
+        /** Maximum iterations accepted from untrusted ciphertext headers (default {@code 10}). Since 7.2.0. */
+        private int maxIterations = Argon2id.DEFAULT_MAX_ITERATIONS;
+        /** Maximum parallelism accepted from untrusted ciphertext headers (default {@code 4}). Since 7.2.0. */
+        private int maxParallelism = Argon2id.DEFAULT_MAX_PARALLELISM;
+    }
+
+    /**
+     * Per-key partial {@code Argon2id} overrides inside a key ring entry. Unset ({@code null}) fields inherit the
+     * top-level {@link Argon2ConfigurationProperties} values.
+     *
+     * @since 7.2.0
+     */
+    @Data
+    public static class Argon2OverrideProperties {
+        /** Optional memory cost override in KiB. Since 7.2.0. */
+        private Integer memoryKib;
+        /** Optional time cost / iterations override. Since 7.2.0. */
+        private Integer iterations;
+        /** Optional parallelism / lanes override. Since 7.2.0. */
+        private Integer parallelism;
+        /** Optional max memory cost ceiling override in KiB. Since 7.2.0. */
+        private Integer maxMemoryKib;
+        /** Optional max iterations ceiling override. Since 7.2.0. */
+        private Integer maxIterations;
+        /** Optional max parallelism ceiling override. Since 7.2.0. */
+        private Integer maxParallelism;
+
+        /** Merges any non-null override fields onto {@code base}, returning a complete {@link Argon2ConfigurationProperties}. */
+        public Argon2ConfigurationProperties mergeWith(Argon2ConfigurationProperties base) {
+            Argon2ConfigurationProperties effective = new Argon2ConfigurationProperties();
+            Argon2ConfigurationProperties defaults = base != null ? base : new Argon2ConfigurationProperties();
+            effective.setMemoryKib(memoryKib != null ? memoryKib : defaults.getMemoryKib());
+            effective.setIterations(iterations != null ? iterations : defaults.getIterations());
+            effective.setParallelism(parallelism != null ? parallelism : defaults.getParallelism());
+            effective.setMaxMemoryKib(maxMemoryKib != null ? maxMemoryKib : defaults.getMaxMemoryKib());
+            effective.setMaxIterations(maxIterations != null ? maxIterations : defaults.getMaxIterations());
+            effective.setMaxParallelism(maxParallelism != null ? maxParallelism : defaults.getMaxParallelism());
+            return effective;
+        }
+    }
+
+    /**
+     * Individual key definition inside a live multi-key rotation ring ({@code jasypt.encryptor.keys.<kid>.*}).
+     *
+     * @since 7.2.0
+     */
+    @Data
+    public static class KeyRingEntry {
+        /** {@code JSB\x03} suite for this key entry (auto-inferred when omitted). Since 7.2.0. */
+        private String suite;
+        /** Master password for password-based suites ({@code argon2id-xaes-256-gcm} or {@code pbkdf2-xaes-256-gcm}). Since 7.2.0. */
+        @ToString.Exclude
+        private String password;
+        /** Base64 256-bit raw key for {@code xaes-256-gcm}. Since 7.2.0. */
+        @ToString.Exclude
+        private String gcmSecretKeyString;
+        /** Spring resource location for a Base64 256-bit raw key. Since 7.2.0. */
+        private String gcmSecretKeyLocation;
+        /** Inline PEM/Base64 PQ or PQ/T hybrid public key. Since 7.2.0. */
+        private String pqPublicKeyString;
+        /** Spring resource location for a PQ or PQ/T hybrid public key. Since 7.2.0. */
+        private String pqPublicKeyLocation;
+        /** Inline PEM/Base64 PQ or PQ/T hybrid private key. Since 7.2.0. */
+        @ToString.Exclude
+        private String pqPrivateKeyString;
+        /** Spring resource location for a PQ or PQ/T hybrid private key. Since 7.2.0. */
+        private String pqPrivateKeyLocation;
+        /** Optional PBKDF2 iterations override for {@code pbkdf2-xaes-256-gcm}. Since 7.2.0. */
+        private Integer keyObtentionIterations;
+        /** Optional PBKDF2 PRF algorithm ({@code PBKDF2WithHmacSHA256} or {@code PBKDF2WithHmacSHA512}). Since 7.2.0. */
+        private String gcmSecretKeyAlgorithm;
+        /** Optional partial Argon2id parameters override for this key entry (unset fields inherit global {@code argon2.*}). Since 7.2.0. */
+        @NestedConfigurationProperty
+        private Argon2OverrideProperties argon2;
     }
 }

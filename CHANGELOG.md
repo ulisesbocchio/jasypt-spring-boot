@@ -10,6 +10,23 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Security
+- **Unified `JSB\x03` agile cryptographic envelope (`jasypt-spring-boot-crypto`, zero third-party runtime dependencies):** Self-describing binary wire format supporting authenticated `kid` key-ID routing, suite agility, and six suites (`jasypt.encryptor.suite`):
+  - `xaes-256-gcm` (`0x01`): Pure JDK 17 C2SP `XAES-256-GCM` with 192-bit random nonces (immune to 96-bit GCM nonce-collision limits).
+  - `argon2id-xaes-256-gcm` (`0x02`): Clean-room pure JDK 17 RFC 9106 `Argon2id` (OWASP default `19456` KiB, `t=2`, `p=1`) + `XAES-256-GCM` with untrusted-header DoS ceilings (`max-memory-kib=65536`, `max-iterations=10`, `max-parallelism=4`).
+  - `pbkdf2-xaes-256-gcm` (`0x03`): `PBKDF2-HMAC-SHA256/512` + `XAES-256-GCM`.
+  - `ml-kem-1024` (`0x10`): CNSA 2.0 pure Post-Quantum `ML-KEM-1024` + `HKDF-SHA-384` + `AES-256-GCM`.
+  - `x25519-ml-kem-768` (`0x11`): PQ/T Hybrid `X25519` + `ML-KEM-768` + `HKDF-SHA-256` + `AES-256-GCM`.
+  - `p384-ml-kem-1024` (`0x12`): CNSA 2.0 PQ/T Hybrid `P-384` + `ML-KEM-1024` + `HKDF-SHA-384` + `AES-256-GCM`.
+  - Adaptive `KemBridge` runs Post-Quantum `ML-KEM` natively with zero dependencies on Java 24/25+ (OpenJDK JEP 496) and automatically routes to optional `org.bouncycastle:bcprov-jdk18on >= 1.79` when present on Java 17/21.
+- **Full `JSB\x03` zero-key inspection & CycloneDX 1.6 CBOM support:** `CiphertextInspector` decodes all six `JSB\x03` wire suites, extracts `kid` and Argon2id/PBKDF2 work factors without keys or decryption, and emits CycloneDX 1.6 CBOM components with `primitive: "kem"` / `"ae"` and NIST quantum security levels (`3` / `5`).
+
+### Added
+- **Live multi-key rotation rings (`KeyRingStringEncryptor`):** Configure `jasypt.encryptor.active-key-id` and `jasypt.encryptor.keys.<kid>.*` for zero-downtime key rotation with $O(1)$ `kid` header dispatch and automatic fallback to top-level legacy settings for non-`JSB\x03` ciphertexts.
+- **Two-tier SOPS-style shared DEK mode (`WrappedDekStringEncryptor`):** Configure `jasypt.encryptor.wrapped-dek` to wrap a 256-bit DEK once with a Post-Quantum KEM (or key ring) master encryptor while keeping per-property ciphertexts compact (~116-char `XAES-256-GCM`).
+- **CLI, Maven & Gradle parity for `7.2.0`:** Added `jasypt keygen`, `jasypt wrap-dek`, `mvn jasypt:keygen`, `./gradlew jasyptKeygen`, and full `--suite`, `--key-id`, `--active-key-id`, `--pq-*`, `--wrapped-dek`, and `--argon2-*` options (private & symmetric keys written atomically with `0600` POSIX permissions and symlink refusal).
+- How-to guide [`docs/how-to/jsb3-keyring-argon2-and-pqc.md`](docs/how-to/jsb3-keyring-argon2-and-pqc.md) covering `XAES-256-GCM`, `Argon2id`, live rotation rings, Post-Quantum `ML-KEM`, and compact `wrapped-dek` deployments.
+
 ---
 
 ## [7.1.0] - 2026-12-30

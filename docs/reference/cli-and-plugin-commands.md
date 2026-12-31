@@ -1,6 +1,6 @@
 [← Documentation Index](../README.md) · [Install the CLI](../how-to/install-cli.md)
 
-> **Version:** **`7.1.x` *(current)*** · [Previous Version Docs: `6.2.x`](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/reference/cli-and-plugin-commands.md)
+> **Version:** **`7.2.x` *(current)*** · [Previous Version Docs: `6.2.x`](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/reference/cli-and-plugin-commands.md)
 
 # CLI, Maven Plugin & Gradle Plugin Reference
 
@@ -20,6 +20,8 @@ Objective command and option reference for `jasypt` CLI (`6.1.0+`, Homebrew/inst
 | Rotate keys/settings in place | `jasypt reencrypt --file ...` | `mvn jasypt:reencrypt` | `./gradlew jasyptReencrypt` | Maven `3.0.3` · CLI `6.1.0` · Gradle `6.1.1` |
 | Upgrade from an older major version | `jasypt upgrade --file ...` | `mvn jasypt:upgrade` | `./gradlew jasyptUpgrade` | Maven `3.0.3` · CLI `6.1.0` · Gradle `6.1.1` |
 | Inspect wire formats & generate CycloneDX 1.6 CBOM (zero keys) | `jasypt inspect --dir ... --format cbom` | `mvn jasypt:inspect` | `./gradlew jasyptInspect` | `7.1.0` |
+| Generate 256-bit `XAES`/`AES` key or PQ `ML-KEM` key pair | `jasypt keygen --suite ...` | `mvn jasypt:keygen` | `./gradlew jasyptKeygen` | `7.2.0` |
+| Generate & wrap a 256-bit DEK (two-tier SOPS-style mode) | `jasypt wrap-dek ...` | — | — | `7.2.0` |
 | Load decrypted properties into build | — | `mvn jasypt:load` | — | `3.0.0` |
 
 ---
@@ -46,6 +48,28 @@ Objective command and option reference for `jasypt` CLI (`6.1.0+`, Homebrew/inst
 | `--encrypt-suffix <text>` | `)` | `6.1.0` | Encrypted value suffix |
 | `--decrypt-prefix <text>` | `DEC(` | `6.1.0` | Plaintext marker prefix |
 | `--decrypt-suffix <text>` | `)` | `6.1.0` | Plaintext marker suffix |
+
+### `JSB\x03`, Keygen, `Argon2id` & Post-Quantum KEM Options
+
+| Flag | Maps To | Since |
+|---|---|---|
+| `--suite <name>` | `jasypt.encryptor.suite` (encrypt/decrypt/wrap-dek suites: `xaes-256-gcm`, `argon2id-xaes-256-gcm`, `pbkdf2-xaes-256-gcm`, `ml-kem-1024`, `x25519-ml-kem-768`, `p384-ml-kem-1024`; `keygen` target suites: `aes-256-gcm`, `xaes-256-gcm`, `ml-kem-1024`, `x25519-ml-kem-768`, `p384-ml-kem-1024`) | `7.2.0` |
+| `--key-id <kid>` | `jasypt.encryptor.key-id` | `7.2.0` |
+| `--active-key-id <kid>` | `jasypt.encryptor.active-key-id` | `7.2.0` |
+| `--pq-public-key-location <loc>` | `jasypt.encryptor.pq-public-key-location` | `7.2.0` |
+| `--pq-public-key-string <pem>` | `jasypt.encryptor.pq-public-key-string` *(literal)* | `7.2.0` |
+| `--pq-private-key-location <loc>` | `jasypt.encryptor.pq-private-key-location` | `7.2.0` |
+| `--pq-private-key-string <pem>` | `jasypt.encryptor.pq-private-key-string` *(literal)* | `7.2.0` |
+| `--wrapped-dek <ENC(...)>` | `jasypt.encryptor.wrapped-dek` *(literal)* | `7.2.0` |
+| `--argon2-memory-kib <n>` | `jasypt.encryptor.argon2.memory-kib` | `7.2.0` |
+| `--argon2-iterations <n>` | `jasypt.encryptor.argon2.iterations` | `7.2.0` |
+| `--argon2-parallelism <n>` | `jasypt.encryptor.argon2.parallelism` | `7.2.0` |
+| `--argon2-max-memory-kib <n>` | `jasypt.encryptor.argon2.max-memory-kib` | `7.2.0` |
+| `--argon2-max-iterations <n>` | `jasypt.encryptor.argon2.max-iterations` | `7.2.0` |
+| `--argon2-max-parallelism <n>` | `jasypt.encryptor.argon2.max-parallelism` | `7.2.0` |
+| `--out <path>` | Output file for `keygen` symmetric key (written `0600`) | `7.2.0` |
+| `--public-out <path>` | Output file for `keygen` Post-Quantum / PQ-T hybrid public key PEM | `7.2.0` |
+| `--private-out <path>` | Output file for `keygen` Post-Quantum / PQ-T hybrid private key PEM (written `0600`) | `7.2.0` |
 
 ### AES-256-GCM Options
 
@@ -108,6 +132,7 @@ Objective command and option reference for `jasypt` CLI (`6.1.0+`, Homebrew/inst
 | `--old-password-env <name>` / `--old-password-stdin` / `--old-password-file <path>` / `--old-password <val>` | `6.1.4` / `7.1.0` / `6.1.0` | Previous password for `reencrypt` |
 | `--old-gcm-secret-key-password-env <name>` / `--old-gcm-secret-key-password-stdin` / `--old-gcm-secret-key-password-file <path>` / `--old-gcm-secret-key-password <val>` | `6.1.4` / `7.1.0` | Previous GCM password for `reencrypt` |
 | `--old-gcm-secret-key-location` / `--old-gcm-secret-key-string` / `--old-gcm-secret-key-salt` / `--old-gcm-secret-key-algorithm` / `--old-gcm-legacy-decryption` / `--old-gcm-min-key-bits` | `6.1.4` / `7.1.0` | Previous GCM settings for `reencrypt` |
+| `--old-suite` / `--old-pq-private-key-location` / `--old-pq-private-key-string` / `--old-wrapped-dek` / `--old-argon2-max-*` | `7.2.0` | Previous `JSB\x03`, Post-Quantum KEM, wrapped-DEK, or Argon2id decryption ceiling settings for `reencrypt` |
 | `--old-private-key-location` / `--old-private-key-string` / `--old-private-key-format` / `--old-asymmetric-*` | `6.1.4` *(hardened `6.2.0`; `reject-v1-hybrid` `7.1.0`)* | Previous asymmetric settings for `reencrypt` |
 | `--old-algorithm` / `--old-key-obtention-iterations` / `--old-salt-generator-classname` / `--old-iv-generator-classname` / `--old-string-output-type` / `--old-provider-name` / `--old-provider-class-name` / `--old-pool-size` | `6.1.0` | Previous PBE settings for `reencrypt` |
 

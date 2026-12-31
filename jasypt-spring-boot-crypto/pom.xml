@@ -34,6 +34,13 @@
             <artifactId>jasypt</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- Test-only oracle for RFC 9106 Argon2id cross-verification & ML-KEM on JDK 17/21 -->
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcprov-jdk18on</artifactId>
+            <version>1.86</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>

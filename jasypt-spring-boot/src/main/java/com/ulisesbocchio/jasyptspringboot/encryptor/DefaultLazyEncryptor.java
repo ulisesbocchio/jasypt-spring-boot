@@ -111,6 +111,16 @@ public class DefaultLazyEncryptor implements StringEncryptor {
         return new StringEncryptorBuilder(JasyptEncryptorConfigurationProperties.bindConfigProps(e), "jasypt.encryptor").build();
     }
 
+    /**
+     * Resolves and returns the underlying {@link StringEncryptor} delegate.
+     *
+     * @return the underlying encryptor
+     * @since 7.2.0
+     */
+    public StringEncryptor unwrap() {
+        return singleton.get();
+    }
+
     /** {@inheritDoc} */
     @Override
     public String encrypt(final String message) {

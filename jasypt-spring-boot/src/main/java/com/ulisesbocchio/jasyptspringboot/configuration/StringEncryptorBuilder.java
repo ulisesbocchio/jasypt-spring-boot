@@ -7,18 +7,34 @@ import com.ulisesbocchio.jasyptspringboot.crypto.JasyptCompatiblePBEConfig;
 import com.ulisesbocchio.jasyptspringboot.crypto.JasyptCompatiblePBEStringEncryptor;
 import com.ulisesbocchio.jasyptspringboot.crypto.SaltGenerator;
 import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
+import com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Encryptor;
+import com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Suite;
+import com.ulisesbocchio.jasyptspringboot.crypto.jsb3.PostQuantumKeys;
 import com.ulisesbocchio.jasyptspringboot.encryptor.KeyDerivationDefaults;
+import com.ulisesbocchio.jasyptspringboot.encryptor.KeyRingStringEncryptor;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricConfig;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleAsymmetricStringEncryptor;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMByteEncryptor;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMConfig;
 import com.ulisesbocchio.jasyptspringboot.encryptor.SimpleGCMStringEncryptor;
+import com.ulisesbocchio.jasyptspringboot.encryptor.WrappedDekStringEncryptor;
 import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
 import com.ulisesbocchio.jasyptspringboot.util.AsymmetricCryptography;
+import com.ulisesbocchio.jasyptspringboot.util.KeyResourceLocations;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.DefaultResourceLoader;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.ResourceLoader;
+import org.springframework.util.FileCopyUtils;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.Provider;
+import java.security.Security;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
@@ -59,15 +75,223 @@ public class StringEncryptorBuilder {
      * @return a {@link StringEncryptor} object
      */
     public StringEncryptor build() {
-        if (isPBEConfig()) {
-            return createPBEDefault();
+        StringEncryptor base;
+        if (isKeyRingConfig()) {
+            base = createKeyRing();
+        } else if (isJsb3Config()) {
+            base = createJsb3Default();
+        } else if (isPBEConfig()) {
+            base = createPBEDefault();
         } else if (isAsymmetricConfig()) {
-            return createAsymmetricDefault();
+            base = createAsymmetricDefault();
         } else if (isGCMConfig()) {
-            return createGCMDefault();
+            base = createGCMDefault();
         } else {
-            throw new IllegalStateException("either '" + propertyPrefix + ".password', one of ['" + propertyPrefix + ".private-key-string', '" + propertyPrefix + ".private-key-location'] for asymmetric encryption, or one of ['" + propertyPrefix + ".gcm-secret-key-string', '" + propertyPrefix + ".gcm-secret-key-location', '" + propertyPrefix + ".gcm-secret-key-password'] for AES/GCM encryption must be provided for Password-based or Asymmetric encryption");
+            throw new IllegalStateException("either '" + propertyPrefix + ".password', '" + propertyPrefix + ".keys' (multi-key ring), '" + propertyPrefix + ".suite' / PQ keys, one of ['" + propertyPrefix + ".private-key-string', '" + propertyPrefix + ".private-key-location'] for asymmetric encryption, or one of ['" + propertyPrefix + ".gcm-secret-key-string', '" + propertyPrefix + ".gcm-secret-key-location', '" + propertyPrefix + ".gcm-secret-key-password'] for AES/GCM encryption must be provided");
         }
+        if (configProps.getWrappedDek() != null && !configProps.getWrappedDek().isBlank()) {
+            String effectiveKid = configProps.getActiveKeyId() != null && !configProps.getActiveKeyId().isBlank()
+                    ? configProps.getActiveKeyId()
+                    : configProps.getKeyId();
+            return new WrappedDekStringEncryptor(base, configProps.getWrappedDek(), effectiveKid, resolveConfiguredProvider());
+        }
+        return base;
+    }
+
+    private boolean isKeyRingConfig() {
+        return (configProps.getKeys() != null && !configProps.getKeys().isEmpty())
+                || (configProps.getActiveKeyId() != null && !configProps.getActiveKeyId().isBlank());
+    }
+
+    private boolean isJsb3Config() {
+        return (configProps.getSuite() != null && !configProps.getSuite().isBlank())
+                || configProps.getPqPublicKeyString() != null
+                || configProps.getPqPublicKeyLocation() != null
+                || configProps.getPqPrivateKeyString() != null
+                || configProps.getPqPrivateKeyLocation() != null;
+    }
+
+    private StringEncryptor createKeyRing() {
+        Map<String, JasyptEncryptorConfigurationProperties.KeyRingEntry> entries = configProps.getKeys();
+        if (entries == null || entries.isEmpty()) {
+            throw new IllegalStateException(propertyPrefix + ".active-key-id is set, but " + propertyPrefix + ".keys is empty");
+        }
+        String activeKid = configProps.getActiveKeyId();
+        if (activeKid == null || activeKid.isBlank()) {
+            if (entries.size() == 1) {
+                activeKid = entries.keySet().iterator().next();
+            } else {
+                throw new IllegalStateException(propertyPrefix + ".active-key-id is required when multiple entries are defined in " + propertyPrefix + ".keys");
+            }
+        }
+        Provider provider = resolveConfiguredProvider();
+        ResourceLoader resourceLoader = new DefaultResourceLoader();
+        Map<String, StringEncryptor> ring = new LinkedHashMap<>();
+        for (Map.Entry<String, JasyptEncryptorConfigurationProperties.KeyRingEntry> entry : entries.entrySet()) {
+            String kid = entry.getKey();
+            JasyptEncryptorConfigurationProperties.KeyRingEntry cfg = entry.getValue();
+            if (cfg == null) {
+                throw new IllegalStateException("Key ring entry '" + propertyPrefix + ".keys." + kid + "' must not be null");
+            }
+            ring.put(kid, buildJsb3FromEntry(kid, cfg, provider, resourceLoader));
+        }
+        StringEncryptor fallback = null;
+        if (isPBEConfig()) {
+            fallback = createPBEDefault();
+        } else if (isAsymmetricConfig()) {
+            fallback = createAsymmetricDefault();
+        } else if (isGCMConfig()) {
+            fallback = createGCMDefault();
+        }
+        return new KeyRingStringEncryptor(activeKid, ring, fallback);
+    }
+
+    private StringEncryptor createJsb3Default() {
+        Provider provider = resolveConfiguredProvider();
+        ResourceLoader resourceLoader = new DefaultResourceLoader();
+        String pubPem = resolveKeyText(configProps.getPqPublicKeyString(), configProps.getPqPublicKeyLocation(), resourceLoader);
+        String privPem = resolveKeyText(configProps.getPqPrivateKeyString(), configProps.getPqPrivateKeyLocation(), resourceLoader);
+        String rawKeyB64 = resolveKeyText(configProps.getGcmSecretKeyString(), configProps.getGcmSecretKeyLocation(), resourceLoader);
+        Jsb3Suite suite = resolveJsb3Suite(configProps.getSuite(), pubPem, privPem, rawKeyB64, configProps.getPassword(), provider);
+        Jsb3Encryptor.Config.Builder b = Jsb3Encryptor.Config.builder(suite)
+                .keyId(configProps.getKeyId())
+                .provider(provider);
+        applyJsb3KeyMaterial(b, suite, rawKeyB64, configProps.getPassword(), pubPem, privPem,
+                configProps.getArgon2(), configProps.getKeyObtentionIterationsInt(),
+                configProps.getGcmSecretKeyAlgorithm(), parseMaxIterations(configProps.getGcmMaxDecryptionIterations()));
+        return new Jsb3Encryptor(b.build());
+    }
+
+    private StringEncryptor buildJsb3FromEntry(String kid,
+                                               JasyptEncryptorConfigurationProperties.KeyRingEntry entry,
+                                               Provider provider,
+                                               ResourceLoader resourceLoader) {
+        String pubPem = resolveKeyText(entry.getPqPublicKeyString(), entry.getPqPublicKeyLocation(), resourceLoader);
+        String privPem = resolveKeyText(entry.getPqPrivateKeyString(), entry.getPqPrivateKeyLocation(), resourceLoader);
+        String rawKeyB64 = resolveKeyText(entry.getGcmSecretKeyString(), entry.getGcmSecretKeyLocation(), resourceLoader);
+        Jsb3Suite suite = resolveJsb3Suite(entry.getSuite(), pubPem, privPem, rawKeyB64, entry.getPassword(), provider);
+        Jsb3Encryptor.Config.Builder b = Jsb3Encryptor.Config.builder(suite)
+                .keyId(kid)
+                .provider(provider);
+        JasyptEncryptorConfigurationProperties.Argon2ConfigurationProperties argon2 =
+                entry.getArgon2() != null
+                        ? entry.getArgon2().mergeWith(configProps.getArgon2())
+                        : configProps.getArgon2();
+        Integer iters = entry.getKeyObtentionIterations() != null
+                ? entry.getKeyObtentionIterations()
+                : configProps.getKeyObtentionIterationsInt();
+        String prfAlg = entry.getGcmSecretKeyAlgorithm() != null
+                ? entry.getGcmSecretKeyAlgorithm()
+                : configProps.getGcmSecretKeyAlgorithm();
+        applyJsb3KeyMaterial(b, suite, rawKeyB64, entry.getPassword(), pubPem, privPem, argon2, iters, prfAlg,
+                parseMaxIterations(configProps.getGcmMaxDecryptionIterations()));
+        return new Jsb3Encryptor(b.build());
+    }
+
+    private static Integer parseMaxIterations(String raw) {
+        return (raw != null && !raw.isBlank()) ? Integer.parseInt(raw.trim()) : null;
+    }
+
+    private static Jsb3Suite resolveJsb3Suite(String explicitSuite, String pubPem, String privPem,
+                                              String rawKeyB64, String password, Provider provider) {
+        if (explicitSuite != null && !explicitSuite.isBlank()) {
+            return Jsb3Suite.parse(explicitSuite);
+        }
+        if (privPem != null && !privPem.isBlank()) {
+            return PostQuantumKeys.decodePrivateKey(privPem, provider).suite();
+        }
+        if (pubPem != null && !pubPem.isBlank()) {
+            return PostQuantumKeys.decodePublicKey(pubPem, provider).suite();
+        }
+        if (rawKeyB64 != null && !rawKeyB64.isBlank()) {
+            return Jsb3Suite.XAES_256_GCM;
+        }
+        if (password != null && !password.isEmpty()) {
+            return Jsb3Suite.ARGON2ID_XAES_256_GCM;
+        }
+        throw new IllegalStateException("Unable to infer JSB3 suite: provide suite or key material");
+    }
+
+    private static void applyJsb3KeyMaterial(Jsb3Encryptor.Config.Builder b,
+                                             Jsb3Suite suite,
+                                             String rawKeyB64,
+                                             String password,
+                                             String pubPem,
+                                             String privPem,
+                                             JasyptEncryptorConfigurationProperties.Argon2ConfigurationProperties argon2,
+                                             Integer iterations,
+                                             String prfAlgorithm,
+                                             Integer maxPbkdf2Iterations) {
+        switch (suite) {
+            case XAES_256_GCM -> b.rawKeyBase64(rawKeyB64);
+            case ARGON2ID_XAES_256_GCM -> {
+                b.password(password);
+                if (argon2 != null) {
+                    b.argon2MemoryKiB(argon2.getMemoryKib())
+                            .argon2Iterations(argon2.getIterations())
+                            .argon2Parallelism(argon2.getParallelism())
+                            .argon2MaxMemoryKiB(argon2.getMaxMemoryKib())
+                            .argon2MaxIterations(argon2.getMaxIterations())
+                            .argon2MaxParallelism(argon2.getMaxParallelism());
+                }
+            }
+            case PBKDF2_XAES_256_GCM -> {
+                b.password(password);
+                int prf = (prfAlgorithm != null && prfAlgorithm.toUpperCase(Locale.ROOT).contains("SHA512"))
+                        ? Jsb3Encryptor.PBKDF2_PRF_SHA512
+                        : Jsb3Encryptor.PBKDF2_PRF_SHA256;
+                b.pbkdf2Prf(prf);
+                if (iterations != null) {
+                    b.pbkdf2Iterations(iterations);
+                }
+                if (maxPbkdf2Iterations != null) {
+                    b.pbkdf2MaxIterations(maxPbkdf2Iterations);
+                }
+            }
+            case ML_KEM_1024_AES_256_GCM, X25519_ML_KEM_768_AES_256_GCM, P384_ML_KEM_1024_AES_256_GCM -> {
+                b.pqPublicKey(pubPem);
+                b.pqPrivateKey(privPem);
+            }
+        }
+    }
+
+    private static String resolveKeyText(String inline, String location, ResourceLoader resourceLoader) {
+        if (inline != null && !inline.isBlank()) {
+            return inline;
+        }
+        if (location != null && !location.isBlank()) {
+            Resource resource = KeyResourceLocations.load(resourceLoader, location);
+            try {
+                return new String(FileCopyUtils.copyToByteArray(resource.getInputStream()), StandardCharsets.UTF_8).trim();
+            } catch (IOException e) {
+                throw new IllegalStateException("Unable to read key resource from location: " + location, e);
+            }
+        }
+        return null;
+    }
+
+    private Provider resolveConfiguredProvider() {
+        String className = configProps.getProviderClassName();
+        if (className != null && !className.isBlank()) {
+            try {
+                Class<?> clazz = GeneratorRegistry.loadClassWithoutInit(className.trim());
+                if (!Provider.class.isAssignableFrom(clazz)) {
+                    throw new IllegalArgumentException("Configured provider class " + className + " does not extend java.security.Provider");
+                }
+                return (Provider) clazz.getDeclaredConstructor().newInstance();
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("Unable to instantiate provider class " + className, e);
+            }
+        }
+        String name = configProps.getProviderName();
+        if (name != null && !name.isBlank()) {
+            Provider p = Security.getProvider(name.trim());
+            if (p == null) {
+                throw new IllegalStateException("Configured JCA provider not registered: " + name);
+            }
+            return p;
+        }
+        return null;
     }
 
     private boolean isGCMConfig() {

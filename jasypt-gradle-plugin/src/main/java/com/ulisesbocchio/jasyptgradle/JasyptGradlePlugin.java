@@ -20,11 +20,13 @@ public final class JasyptGradlePlugin implements Plugin<Project> {
         register(project, extension, "jasyptReencrypt", "reencrypt");
         register(project, extension, "jasyptUpgrade", "upgrade");
         register(project, extension, "jasyptInspect", "inspect");
+        register(project, extension, "jasyptKeygen", "keygen");
     }
 
     private static void register(Project project, JasyptExtension extension, String name, String command) {
         boolean inspectCommand = "inspect".equals(command);
-        boolean fileCommand = !inspectCommand && !"encrypt-value".equals(command) && !"decrypt-value".equals(command);
+        boolean keygenCommand = "keygen".equals(command);
+        boolean fileCommand = !inspectCommand && !keygenCommand && !"encrypt-value".equals(command) && !"decrypt-value".equals(command);
         TaskProvider<JasyptTask> task = project.getTasks().register(name, JasyptTask.class);
         task.configure(configured -> {
             configured.setGroup("jasypt");
@@ -54,6 +56,15 @@ public final class JasyptGradlePlugin implements Plugin<Project> {
             configured.getGcmPerEncryptionSalt().set(extension.getGcmPerEncryptionSalt());
             configured.getAsymmetricRejectV1Hybrid().set(extension.getAsymmetricRejectV1Hybrid());
             configured.getQuantumSafeOnly().set(extension.getQuantumSafeOnly());
+            configured.getSuite().set(extension.getSuite());
+            configured.getKeyId().set(extension.getKeyId());
+            configured.getActiveKeyId().set(extension.getActiveKeyId());
+            configured.getPqPublicKeyLocation().set(extension.getPqPublicKeyLocation());
+            configured.getPqPrivateKeyLocation().set(extension.getPqPrivateKeyLocation());
+            configured.getWrappedDek().set(extension.getWrappedDek());
+            configured.getKeyOut().set(extension.getKeyOut());
+            configured.getPublicOut().set(extension.getPublicOut());
+            configured.getPrivateOut().set(extension.getPrivateOut());
             configured.getAlgorithm().set(extension.getAlgorithm());
             configured.getConfig().set(extension.getConfig());
             configured.getProfile().set(extension.getProfile());

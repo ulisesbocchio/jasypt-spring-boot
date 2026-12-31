@@ -8,6 +8,48 @@ package com.ulisesbocchio.jasyptspringboot.crypto.inspect;
  */
 public enum CiphertextFormat {
     /**
+     * Unified {@code JSB\x03} raw 256-bit key {@code XAES-256-GCM} (192-bit nonce, key-committing, v7.2.0+).
+     *
+     * @since 7.2.0
+     */
+    JSB_V3_XAES_256_GCM,
+
+    /**
+     * Unified {@code JSB\x03} password {@code Argon2id} + {@code XAES-256-GCM} (v7.2.0+).
+     *
+     * @since 7.2.0
+     */
+    JSB_V3_ARGON2ID_XAES_256_GCM,
+
+    /**
+     * Unified {@code JSB\x03} password {@code PBKDF2-HMAC-SHA256/512} + {@code XAES-256-GCM} (v7.2.0+).
+     *
+     * @since 7.2.0
+     */
+    JSB_V3_PBKDF2_XAES_256_GCM,
+
+    /**
+     * Unified {@code JSB\x03} pure post-quantum CNSA 2.0 {@code ML-KEM-1024} + {@code AES-256-GCM} (v7.2.0+).
+     *
+     * @since 7.2.0
+     */
+    JSB_V3_ML_KEM_1024,
+
+    /**
+     * Unified {@code JSB\x03} PQ/T hybrid {@code X25519 + ML-KEM-768} + {@code AES-256-GCM} (v7.2.0+).
+     *
+     * @since 7.2.0
+     */
+    JSB_V3_X25519_ML_KEM_768,
+
+    /**
+     * Unified {@code JSB\x03} CNSA 2.0 PQ/T hybrid {@code P-384 + ML-KEM-1024} + {@code AES-256-GCM} (v7.2.0+).
+     *
+     * @since 7.2.0
+     */
+    JSB_V3_P384_ML_KEM_1024,
+
+    /**
      * Password-derived authenticated AES-256-GCM with {@code JSB\x02} header (v6.0+ / default in v7.0+).
      */
     JSB_V2_AES_256_GCM,

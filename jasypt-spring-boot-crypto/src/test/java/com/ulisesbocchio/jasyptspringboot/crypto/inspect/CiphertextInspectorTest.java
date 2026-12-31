@@ -196,4 +196,86 @@ class CiphertextInspectorTest {
         assertTrue(b64Short.findings().contains(CiphertextFinding.LEGACY));
         assertFalse(b64Short.findings().contains(CiphertextFinding.INVALID));
     }
+
+    @Test
+    void inspectsAllJsb3SuitesAndEmitsPostQuantumCycloneDxCbom() {
+        var rawEnc = new com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Encryptor(
+                com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Encryptor.Config
+                        .builder(com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Suite.XAES_256_GCM)
+                        .keyId("k2027")
+                        .rawKeyBase64(com.ulisesbocchio.jasyptspringboot.crypto.jsb3.PostQuantumKeys.generateRawAes256KeyBase64())
+                        .build());
+        var xaesInfo = CiphertextInspector.inspect(rawEnc.encrypt("hello"));
+        assertEquals(CiphertextFormat.JSB_V3_XAES_256_GCM, xaesInfo.format());
+        assertEquals(Boolean.TRUE, xaesInfo.quantumSafe());
+        assertTrue(xaesInfo.findings().isEmpty());
+        assertTrue(xaesInfo.note().contains("kid=k2027"));
+
+        var kp = com.ulisesbocchio.jasyptspringboot.crypto.jsb3.PostQuantumKeys.generateKeyPair(
+                com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Suite.P384_ML_KEM_1024_AES_256_GCM, null);
+        var pqEnc = new com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Encryptor(
+                com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Encryptor.Config
+                        .builder(com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Suite.P384_ML_KEM_1024_AES_256_GCM)
+                        .keyId("pq-prod")
+                        .pqPublicKey(kp.publicKeyPem())
+                        .build());
+        String pqCt = pqEnc.encrypt("top-secret");
+        var pqInfo = CiphertextInspector.inspect(pqCt);
+        assertEquals(CiphertextFormat.JSB_V3_P384_ML_KEM_1024, pqInfo.format());
+        assertEquals(Boolean.TRUE, pqInfo.quantumSafe());
+        assertTrue(pqInfo.findings().isEmpty());
+
+        String cbom = CiphertextInspector.formatCbomJson(
+                List.of(new InspectedProperty("application.yml", 1, "pq.secret", pqInfo)), "7.2.0");
+        assertTrue(cbom.contains("\"primitive\": \"kem\""));
+        assertTrue(cbom.contains("\"nistQuantumSecurityLevel\": 5"));
+        assertTrue(cbom.contains("JSB_V3_P384_ML_KEM_1024"));
+        assertEquals("pq-prod", pqInfo.keyId());
+        assertTrue(cbom.contains("\"name\": \"jasypt:keyId\", \"value\": \"pq-prod\""));
+
+        // Reject Argon2id JSB3 headers where m < 8 * p as INVALID_ENCODING
+        byte[] badArgon2Params = ByteBuffer.allocate(9 + 16)
+                .putInt(1) // m = 1 KiB < 8 * p (8)
+                .putInt(2)
+                .put((byte) 1)
+                .put(new byte[16])
+                .array();
+        byte[] badHeader = com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Envelope.encodeHeader(
+                com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Suite.ARGON2ID_XAES_256_GCM, 0, "bad-a2", badArgon2Params);
+        byte[] badPayload = com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Envelope.pack(
+                badHeader, new byte[24], new byte[24]);
+        CiphertextInspection badA2 = CiphertextInspector.inspect(Base64.getEncoder().encodeToString(badPayload));
+        assertEquals(CiphertextFormat.INVALID_ENCODING, badA2.format());
+        assertTrue(badA2.findings().contains(CiphertextFinding.INVALID));
+
+        // Structured keyId preserves delimiter characters like "prod]; retired" and distinguishes absent vs literal "null"
+        String rawKeyB64 = com.ulisesbocchio.jasyptspringboot.crypto.jsb3.PostQuantumKeys.generateRawAes256KeyBase64();
+        var trickyKidEnc = new com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Encryptor(
+                com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Encryptor.Config
+                        .builder(com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Suite.XAES_256_GCM)
+                        .keyId("prod]; retired")
+                        .rawKeyBase64(rawKeyB64).build());
+        var trickyInfo = CiphertextInspector.inspect(trickyKidEnc.encrypt("v"));
+        assertEquals("prod]; retired", trickyInfo.keyId());
+
+        var noKidEnc = new com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Encryptor(
+                com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Encryptor.Config
+                        .builder(com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Suite.XAES_256_GCM)
+                        .rawKeyBase64(rawKeyB64).build());
+        var literalNullKidEnc = new com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Encryptor(
+                com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Encryptor.Config
+                        .builder(com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Suite.XAES_256_GCM)
+                        .keyId("null")
+                        .rawKeyBase64(rawKeyB64).build());
+        var noKidInfo = CiphertextInspector.inspect(noKidEnc.encrypt("a"));
+        var literalNullInfo = CiphertextInspector.inspect(literalNullKidEnc.encrypt("b"));
+        assertNull(noKidInfo.keyId());
+        assertEquals("null", literalNullInfo.keyId());
+        String distinctCbom = CiphertextInspector.formatCbomJson(List.of(
+                new InspectedProperty("app.yml", 1, "unkeyed", noKidInfo),
+                new InspectedProperty("app.yml", 2, "litnull", literalNullInfo)), "7.2.0");
+        assertTrue(distinctCbom.contains("\"bom-ref\": \"crypto-asset-1\""));
+        assertTrue(distinctCbom.contains("\"bom-ref\": \"crypto-asset-2\""));
+        assertTrue(distinctCbom.contains("\"name\": \"jasypt:keyId\", \"value\": \"null\""));
+    }
 }

@@ -1,6 +1,6 @@
 # Documentation Index
 
-> **Version:** **`7.1.x` *(current)*** · [Previous Version Docs: `6.2.x`](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/README.md) · [`5.0.x`](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/jasypt-spring-boot-parent-5.0.0) · [`4.0.x` (Boot 3)](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x) · [`3.0.x` (Boot 2)](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/jasypt-spring-boot-parent-3.0.5) · [Samples by Version](https://github.com/ulisesbocchio/jasypt-spring-boot-samples#version-compatibility--branches)
+> **Version:** **`7.2.x` *(current)*** · [Previous Version Docs: `6.2.x`](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/README.md) · [`5.0.x`](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/jasypt-spring-boot-parent-5.0.0) · [`4.0.x` (Boot 3)](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x) · [`3.0.x` (Boot 2)](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/jasypt-spring-boot-parent-3.0.5) · [Samples by Version](https://github.com/ulisesbocchio/jasypt-spring-boot-samples#version-compatibility--branches)
 
 Documentation is organized by **what you are trying to do** (following [Diátaxis](https://diataxis.fr/)):
 
@@ -20,6 +20,7 @@ Documentation is organized by **what you are trying to do** (following [Diátaxi
 - [Audit Ciphertexts, CycloneDX CBOM & Runtime Hygiene](how-to/audit-and-cbom-inspection.md) — Zero-key `jasypt inspect`, CycloneDX 1.6 CBOM generation, `--fail-on` CI gates, `stdin`/`file` secret inputs, Actuator sanitization, `cache-mode`, and `quantum-safe-only`.
 
 ### Encryption Modes *(Key Setup → Encrypt → Configure → Retrieve & Decrypt)*
+- [Use `JSB\x03`: `XAES-256-GCM`, `Argon2id`, Live Key Rings & Post-Quantum `ML-KEM` (`7.2.0+`)](how-to/jsb3-keyring-argon2-and-pqc.md) — Agile `JSB\x03` envelope, zero-downtime `keys.<kid>.*` rotation rings, clean-room RFC 9106 `Argon2id`, CNSA 2.0 `ML-KEM-1024` / PQ-T hybrid, and compact two-tier `wrapped-dek`.
 - [Encrypt with AES-256-GCM (256-Bit Key)](how-to/encrypt-with-aes-gcm-key.md) — **Recommended** for production & CI/CD.
 - [Encrypt with AES-256-GCM (Password)](how-to/encrypt-with-aes-gcm-password.md) — **Default in `7.0+`** for `jasypt.encryptor.password` (authenticated encryption from a passphrase).
 - [Encrypt with Asymmetric RSA & Hybrid Keys (PEM / DER)](how-to/encrypt-with-asymmetric-rsa.md) — Public-key encryption in dev/CI, private-key decryption in production (OAEP-SHA256 + authenticated hybrid v2 by default in `7.0+`).

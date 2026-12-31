@@ -37,7 +37,7 @@ apply plugin: 'com.github.ulisesbocchio.jasypt'
 ## Configure and run
 
 The plugin registers `jasyptEncrypt`, `jasyptDecrypt`, `jasyptEncryptValue`, `jasyptDecryptValue`,
-`jasyptReencrypt`, and `jasyptUpgrade` in the `jasypt` task group:
+`jasyptReencrypt`, `jasyptUpgrade`, `jasyptInspect` (`7.1.0+`), and `jasyptKeygen` (`7.2.0+`) in the `jasypt` task group:
 
 ```groovy
 jasypt {
@@ -86,8 +86,11 @@ jasypt {
 }
 ```
 
-All tasks also accept `algorithm`, `config`, `encoding`, delimiter, old-encryptor, and `oldMajorVersion` properties
-(plus `profile` and the additional `6.1.4+` environment/old-encryptor properties above) through the `jasypt` extension.
+All tasks also accept `algorithm`, `suite`, `keyId`, `activeKeyId`, `pqPublicKeyLocation`, `pqPrivateKeyLocation`,
+`wrappedDek`, `keyOut`, `publicOut`, `privateOut`, `config`, `encoding`, delimiter, old-encryptor, and `oldMajorVersion`
+properties (plus `profile` and the additional `6.1.4+` environment/old-encryptor properties above) through the `jasypt`
+extension. See [Use `JSB\x03`, Key Rings & Post-Quantum KEM](../docs/how-to/jsb3-keyring-argon2-and-pqc.md) for `7.2.0+`
+`jasyptKeygen` and `JSB\x03` examples.
 Do not put real passwords directly in a build script; prefer `passwordEnv` / `oldPasswordEnv` /
 `oldGcmSecretKeyPasswordEnv` (`6.1.4+`) or Gradle providers backed by properties or environment variables. Note that
 `passwordEnv`, `oldPasswordEnv`, and `oldGcmSecretKeyPasswordEnv` pass the environment variable value literally

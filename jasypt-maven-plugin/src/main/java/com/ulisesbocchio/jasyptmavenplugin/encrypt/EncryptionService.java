@@ -2,6 +2,8 @@ package com.ulisesbocchio.jasyptmavenplugin.encrypt;
 
 import com.ulisesbocchio.jasyptspringboot.crypto.EncryptionException;
 import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
+import com.ulisesbocchio.jasyptspringboot.encryptor.DefaultLazyEncryptor;
+import com.ulisesbocchio.jasyptspringboot.encryptor.WrappedDekStringEncryptor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.nio.ByteBuffer;
@@ -57,9 +59,21 @@ public class EncryptionService {
             final String targetSuffix,
             final Function<String, String> mutator
     ) {
+        return replaceAll(templateText, sourcePrefix, sourceSuffix, targetPrefix, targetSuffix, mutator, new StringEncryptor[0]);
+    }
+
+    private String replaceAll(
+            final String templateText,
+            final String sourcePrefix,
+            final String sourceSuffix,
+            final String targetPrefix,
+            final String targetSuffix,
+            final Function<String, String> mutator,
+            final StringEncryptor... preserveWrappedDekFrom
+    ) {
         if (sourcePrefix.isEmpty() || sourceSuffix.isEmpty()) {
             return replaceAllWithRegex(templateText, firstSuffixPattern(sourcePrefix, sourceSuffix),
-                    targetPrefix, targetSuffix, mutator);
+                    targetPrefix, targetSuffix, mutator, preserveWrappedDekFrom);
         }
         int start = templateText.indexOf(sourcePrefix);
         if (start < 0) {
@@ -79,8 +93,18 @@ public class EncryptionService {
                 break;
             }
             String matched = templateText.substring(contentStart, end);
-            String replacement = targetPrefix + mutator.apply(matched) + targetSuffix;
             int matchEnd = end + suffixLen;
+            if (isPreservedWrappedDek(matched, preserveWrappedDekFrom)) {
+                if (log.isDebugEnabled()) {
+                    line += lineBreaks(templateText, counted, start);
+                    counted = start;
+                    log.debug("Preserving wrapped-dek metadata for {}", describe(templateText, start, previousEnd, line));
+                }
+                previousEnd = matchEnd;
+                start = templateText.indexOf(sourcePrefix, matchEnd);
+                continue;
+            }
+            String replacement = targetPrefix + mutator.apply(matched) + targetSuffix;
             if (log.isDebugEnabled()) {
                 line += lineBreaks(templateText, counted, start);
                 counted = start;
@@ -107,7 +131,8 @@ public class EncryptionService {
             final Pattern pattern,
             final String targetPrefix,
             final String targetSuffix,
-            final Function<String, String> mutator
+            final Function<String, String> mutator,
+            final StringEncryptor... preserveWrappedDekFrom
     ) {
         Matcher matcher = pattern.matcher(templateText);
         StringBuilder result = new StringBuilder();
@@ -117,6 +142,17 @@ public class EncryptionService {
         int previousEnd = 0;
         while (matcher.find()) {
             String matched = matcher.group(1);
+            if (isPreservedWrappedDek(matched, preserveWrappedDekFrom)) {
+                if (log.isDebugEnabled()) {
+                    line += lineBreaks(templateText, counted, matcher.start());
+                    counted = matcher.start();
+                    log.debug("Preserving wrapped-dek metadata for {}", describe(templateText, matcher.start(), previousEnd, line));
+                }
+                previousEnd = matcher.end();
+                matcher.appendReplacement(result, "");
+                result.append(matcher.group(0));
+                continue;
+            }
             replacement = targetPrefix + mutator.apply(matched) + targetSuffix;
             if (log.isDebugEnabled()) {
                 line += lineBreaks(templateText, counted, matcher.start());
@@ -170,8 +206,23 @@ public class EncryptionService {
      * @param decryptPrefix a {@link java.lang.String} object
      * @param decryptSuffix a {@link java.lang.String} object
      */
+    private static boolean isPreservedWrappedDek(String matched, StringEncryptor... candidateEncryptors) {
+        if (candidateEncryptors == null) {
+            return false;
+        }
+        for (StringEncryptor candidateEncryptor : candidateEncryptors) {
+            StringEncryptor resolved = candidateEncryptor instanceof DefaultLazyEncryptor lazy
+                    ? lazy.unwrap()
+                    : candidateEncryptor;
+            if (resolved instanceof WrappedDekStringEncryptor wde && wde.isWrappedDekValue(matched)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public String decrypt(final String input, String encryptPrefix, String encryptSuffix, String decryptPrefix, String decryptSuffix) {
-        return replaceAll(input, encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix, this::decryptValue);
+        return replaceAll(input, encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix, this::decryptValue, this.encryptor);
     }
 
     /**
@@ -241,8 +292,122 @@ public class EncryptionService {
      * @return the input with re-encrypted placeholders.
      */
     public String reencrypt(final String input, final EncryptionService oldService, String encryptPrefix, String encryptSuffix) {
-        return replaceAll(input, encryptPrefix, encryptSuffix, encryptPrefix, encryptSuffix,
-                value -> encryptor.encrypt(oldService.decryptValue(value)));
+        WrappedDekStringEncryptor destDek = unwrapWrappedDek(this.encryptor);
+        WrappedDekStringEncryptor oldDek = unwrapWrappedDek(oldService.encryptor);
+        String result = replaceAll(input, encryptPrefix, encryptSuffix, encryptPrefix, encryptSuffix,
+                value -> {
+                    if (destDek != null && destDek.isWrappedDekValue(value)) {
+                        return destDek.wrappedDek();
+                    }
+                    if (oldDek != null && oldDek.isWrappedDekValue(value)) {
+                        if (destDek == null) {
+                            throw new IllegalStateException("Refusing to reencrypt a file containing jasypt.encryptor.wrapped-dek "
+                                    + "into a direct (non-wrapped-dek) target; remove wrapped-dek from the file first or specify a destination wrapped-dek");
+                        }
+                        return destDek.wrappedDek();
+                    }
+                    return encryptor.encrypt(oldService.decryptValue(value));
+                });
+        // Also handle raw (unwrapped, non-ENC(...)) wrapped-dek tokens, including .properties backslash-folded lines
+        if (oldDek != null) {
+            result = replaceRawWrappedDekToken(result, oldDek.wrappedDek(),
+                    destDek != null ? destDek.wrappedDek() : null);
+        }
+        return result;
+    }
+
+    /**
+     * Scans {@code text} in linear time for raw occurrences of {@code oldToken}, tolerating Java {@code .properties}
+     * backslash-newline continuations ({@code \LF} / {@code \CRLF} + leading whitespace) and {@code \=} padding escapes.
+     * Replaces matches with {@code newToken} when non-null, or fails fast when {@code newToken} is {@code null}.
+     */
+    private static String replaceRawWrappedDekToken(String text, String oldToken, String newToken) {
+        if (oldToken == null || oldToken.isEmpty() || text.isEmpty()) {
+            return text;
+        }
+        int textLen = text.length();
+        int tokLen = oldToken.length();
+        char firstChar = oldToken.charAt(0);
+        StringBuilder out = null;
+        int cursor = 0;
+        for (int i = 0; i < textLen; i++) {
+            char c = text.charAt(i);
+            boolean firstPossible = (c == firstChar)
+                    || (firstChar == '=' && c == '\\' && i + 1 < textLen && text.charAt(i + 1) == '=');
+            if (!firstPossible) {
+                continue;
+            }
+            int pos = i;
+            int k = 0;
+            while (k < tokLen && pos < textLen) {
+                if (k > 0) {
+                    pos = skipPropertiesContinuation(text, pos);
+                }
+                if (pos >= textLen) {
+                    break;
+                }
+                char tc = oldToken.charAt(k);
+                if (tc == '=' && pos + 1 < textLen && text.charAt(pos) == '\\' && text.charAt(pos + 1) == '=') {
+                    pos += 2;
+                    k++;
+                } else if (text.charAt(pos) == tc) {
+                    pos++;
+                    k++;
+                } else {
+                    break;
+                }
+            }
+            if (k == tokLen) {
+                if (newToken == null) {
+                    throw new IllegalStateException("Refusing to reencrypt a file containing jasypt.encryptor.wrapped-dek "
+                            + "into a direct (non-wrapped-dek) target; remove wrapped-dek from the file first or specify a destination wrapped-dek");
+                }
+                if (!oldToken.equals(newToken)) {
+                    if (out == null) {
+                        out = new StringBuilder(textLen);
+                    }
+                    out.append(text, cursor, i);
+                    out.append(newToken);
+                    cursor = pos;
+                }
+                i = pos - 1;
+            }
+        }
+        if (out == null) {
+            return text;
+        }
+        out.append(text, cursor, textLen);
+        return out.toString();
+    }
+
+    private static int skipPropertiesContinuation(String text, int pos) {
+        int len = text.length();
+        while (pos + 1 < len && text.charAt(pos) == '\\') {
+            char next = text.charAt(pos + 1);
+            if (next == '\n') {
+                pos += 2;
+            } else if (next == '\r') {
+                pos += (pos + 2 < len && text.charAt(pos + 2) == '\n') ? 3 : 2;
+            } else {
+                break;
+            }
+            while (pos < len) {
+                char ws = text.charAt(pos);
+                if (ws == ' ' || ws == '\t' || ws == '\f') {
+                    pos++;
+                } else {
+                    break;
+                }
+            }
+        }
+        return pos;
+    }
+
+    private static WrappedDekStringEncryptor unwrapWrappedDek(StringEncryptor candidate) {
+        StringEncryptor resolved = candidate instanceof DefaultLazyEncryptor lazy
+                ? lazy.unwrap()
+                : candidate;
+        return resolved instanceof WrappedDekStringEncryptor wde ? wde : null;
     }
 
     /**

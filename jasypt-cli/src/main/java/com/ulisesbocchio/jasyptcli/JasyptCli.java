@@ -10,6 +10,10 @@ import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
 import com.ulisesbocchio.jasyptspringboot.crypto.inspect.CiphertextFinding;
 import com.ulisesbocchio.jasyptspringboot.crypto.inspect.CiphertextInspector;
 import com.ulisesbocchio.jasyptspringboot.crypto.inspect.InspectedProperty;
+import com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Suite;
+import com.ulisesbocchio.jasyptspringboot.crypto.jsb3.PostQuantumKeys;
+import com.ulisesbocchio.jasyptspringboot.encryptor.DefaultLazyEncryptor;
+import com.ulisesbocchio.jasyptspringboot.encryptor.WrappedDekStringEncryptor;
 import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
 import com.ulisesbocchio.jasyptspringboot.util.AsymmetricCryptography;
 import org.springframework.boot.Banner;
@@ -30,6 +34,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.security.Provider;
+import java.security.Security;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -73,6 +79,14 @@ public final class JasyptCli {
             "asymmetric-reject-v1-hybrid",
             "asymmetric-min-key-bits",
             "quantum-safe-only",
+            "suite",
+            "key-id",
+            "active-key-id",
+            "pq-public-key-location",
+            "pq-public-key-string",
+            "pq-private-key-location",
+            "pq-private-key-string",
+            "wrapped-dek",
             "key-obtention-iterations",
             "pool-size",
             "provider-name",
@@ -95,11 +109,26 @@ public final class JasyptCli {
             "password-gcm-dual-read"
     );
 
+    private static final Map<String, String> RENAMED_DIRECT_OPTIONS = Map.of(
+            "argon2-memory-kib", "argon2.memory-kib",
+            "argon2-iterations", "argon2.iterations",
+            "argon2-parallelism", "argon2.parallelism",
+            "argon2-max-memory-kib", "argon2.max-memory-kib",
+            "argon2-max-iterations", "argon2.max-iterations",
+            "argon2-max-parallelism", "argon2.max-parallelism"
+    );
+
     private static final Set<String> INTEGER_DIRECT_OPTIONS = Set.of(
             "gcm-min-key-bits",
             "asymmetric-min-key-bits",
             "key-obtention-iterations",
-            "pool-size"
+            "pool-size",
+            "argon2-memory-kib",
+            "argon2-iterations",
+            "argon2-parallelism",
+            "argon2-max-memory-kib",
+            "argon2-max-iterations",
+            "argon2-max-parallelism"
     );
 
     private static final Set<String> STDIN_BOOLEAN_FLAGS = Set.of(
@@ -177,6 +206,9 @@ public final class JasyptCli {
         if ("inspect".equals(command)) {
             return inspectCommand(arguments, output, error, environment, stdin);
         }
+        if ("keygen".equals(command)) {
+            return keygenCommand(arguments, output, error);
+        }
 
         Charset charset = charset(arguments);
         SecretInput passwordInput = secret(arguments, "password", "password-env", "password-stdin", "password-file", environment, stdin, charset);
@@ -209,6 +241,13 @@ public final class JasyptCli {
             if (value != null) {
                 validateDirectOption(option, value);
                 properties.put(CliPasswordEnvironmentPostProcessor.OVERRIDE_PREFIX + option, value);
+            }
+        }
+        for (Map.Entry<String, String> renamed : RENAMED_DIRECT_OPTIONS.entrySet()) {
+            String value = arguments.get(renamed.getKey(), null);
+            if (value != null) {
+                validateDirectOption(renamed.getKey(), value);
+                properties.put(CliPasswordEnvironmentPostProcessor.OVERRIDE_PREFIX + renamed.getValue(), value);
             }
         }
 
@@ -248,10 +287,115 @@ public final class JasyptCli {
                         oldGcmPasswordInput == null ? null : oldGcmPasswordInput.value,
                         encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix);
                 case "upgrade" -> upgradeFile(arguments, service, context, encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix);
+                case "wrap-dek" -> {
+                    StringEncryptor resolved = encryptor instanceof DefaultLazyEncryptor lazy
+                            ? lazy.unwrap()
+                            : encryptor;
+                    StringEncryptor master = resolved instanceof WrappedDekStringEncryptor wde
+                            ? wde.masterEncryptor()
+                            : resolved;
+                    output.println(WrappedDekStringEncryptor.wrapNewDek(master));
+                }
                 default -> throw new CliException("unsupported command '" + command + "'");
             }
         }
         return 0;
+    }
+
+    /**
+     * Zero-Spring key generation for symmetric 256-bit keys ({@code xaes-256-gcm} / {@code aes-256-gcm}) and
+     * Post-Quantum / PQ-T Hybrid KEM key pairs ({@code ml-kem-1024}, {@code x25519-ml-kem-768}, {@code p384-ml-kem-1024}).
+     */
+    private static int keygenCommand(Arguments arguments, PrintStream output, PrintStream error) {
+        String suiteArg = arguments.get("suite", "xaes-256-gcm").trim();
+        String norm = suiteArg.toLowerCase(Locale.ROOT).replace('_', '-').replace('+', '-');
+        if ("aes-256-gcm".equals(norm) || "xaes-256-gcm".equals(norm) || "xaes".equals(norm)) {
+            String keyB64 = PostQuantumKeys.generateRawAes256KeyBase64();
+            String outPath = arguments.get("out", null);
+            if (outPath != null) {
+                writeKeyFile(Path.of(outPath), keyB64 + "\n", true);
+                output.println("Wrote 256-bit key (0600) to " + outPath);
+            } else {
+                output.println(keyB64);
+            }
+            return 0;
+        }
+        Jsb3Suite suite;
+        try {
+            suite = Jsb3Suite.parse(suiteArg);
+        } catch (IllegalArgumentException e) {
+            throw new CliException(e.getMessage(), e);
+        }
+        if (!suite.isAsymmetricKem()) {
+            throw new CliException("keygen --suite supports aes-256-gcm, xaes-256-gcm, ml-kem-1024, x25519-ml-kem-768, or p384-ml-kem-1024");
+        }
+        Provider provider = resolveCliProvider(arguments);
+        String pubOut = arguments.get("public-out", null);
+        String privOut = arguments.get("private-out", null);
+        if ((pubOut != null) != (privOut != null)) {
+            throw new CliException("specify both --public-out and --private-out (or neither) so neither key of the generated pair is discarded");
+        }
+        if (pubOut != null && AtomicFileWriter.isSameOutputPath(Path.of(pubOut), Path.of(privOut))) {
+            throw new CliException("--public-out and --private-out must refer to different files");
+        }
+        PostQuantumKeys.GeneratedKeyPair kp = PostQuantumKeys.generateKeyPair(suite, provider);
+        if (pubOut != null) {
+            try {
+                AtomicFileWriter.writeKeyPair(Path.of(pubOut), kp.publicKeyPem(),
+                        Path.of(privOut), kp.privateKeyPem(), StandardCharsets.UTF_8);
+            } catch (IOException e) {
+                throw new CliException("Unable to write key pair: " + e.getMessage(), e);
+            }
+            output.println("Wrote " + suite.cliName() + " public key to " + pubOut);
+            output.println("Wrote " + suite.cliName() + " private key (0600) to " + privOut);
+        } else {
+            output.print(kp.publicKeyPem());
+            output.print(kp.privateKeyPem());
+        }
+        return 0;
+    }
+
+    private static Provider resolveCliProvider(Arguments arguments) {
+        String className = arguments.get("provider-class-name", null);
+        if (className != null && !className.isBlank()) {
+            try {
+                Class<?> clazz = Class.forName(className.trim(), false, JasyptCli.class.getClassLoader());
+                if (!Provider.class.isAssignableFrom(clazz)) {
+                    throw new CliException("Provider class does not extend java.security.Provider: " + className);
+                }
+                return (Provider) clazz.getDeclaredConstructor().newInstance();
+            } catch (ReflectiveOperationException e) {
+                throw new CliException("Unable to instantiate provider class " + className + ": " + e.getMessage(), e);
+            }
+        }
+        String name = arguments.get("provider-name", null);
+        if (name != null && !name.isBlank()) {
+            Provider p = Security.getProvider(name.trim());
+            if (p == null) {
+                throw new CliException("JCA provider not registered: " + name);
+            }
+            return p;
+        }
+        return null;
+    }
+
+    private static void writeKeyFile(Path path, String content, boolean ownerOnly) {
+        try {
+            if (Files.exists(path) && Files.isSymbolicLink(path)) {
+                throw new CliException("Refusing to write key through symbolic link: " + path);
+            }
+            Path parent = path.toAbsolutePath().getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            if (ownerOnly) {
+                AtomicFileWriter.writeOwnerOnly(path, content, StandardCharsets.UTF_8);
+            } else {
+                AtomicFileWriter.write(path, content, StandardCharsets.UTF_8);
+            }
+        } catch (IOException e) {
+            throw new CliException("Unable to write key file " + path + ": " + e.getMessage(), e);
+        }
     }
 
     /**
@@ -469,6 +613,13 @@ public final class JasyptCli {
         setIfPresent(properties::setSaltGeneratorClassname, arguments.get("old-salt-generator-classname", null));
         setIfPresent(properties::setIvGeneratorClassname, arguments.get("old-iv-generator-classname", null));
         setIfPresent(properties::setStringOutputType, arguments.get("old-string-output-type", null));
+        setIfPresent(properties::setSuite, arguments.get("old-suite", null));
+        setIfPresent(properties::setPqPrivateKeyString, arguments.get("old-pq-private-key-string", null));
+        setIfPresent(properties::setPqPrivateKeyLocation, arguments.get("old-pq-private-key-location", null));
+        setIfPresent(properties::setWrappedDek, arguments.get("old-wrapped-dek", null));
+        setIntIfPresent(properties.getArgon2()::setMaxMemoryKib, arguments, "old-argon2-max-memory-kib");
+        setIntIfPresent(properties.getArgon2()::setMaxIterations, arguments, "old-argon2-max-iterations");
+        setIntIfPresent(properties.getArgon2()::setMaxParallelism, arguments, "old-argon2-max-parallelism");
         return new EncryptionService(new StringEncryptorBuilder(properties, "jasypt.cli.old").build());
     }
 
@@ -722,7 +873,8 @@ public final class JasyptCli {
             return command.equals("encrypt") || command.equals("decrypt")
                     || command.equals("encrypt-value") || command.equals("decrypt-value")
                     || command.equals("reencrypt") || command.equals("upgrade")
-                    || command.equals("inspect");
+                    || command.equals("inspect") || command.equals("keygen")
+                    || command.equals("wrap-dek");
         }
     }
 
@@ -852,6 +1004,8 @@ public final class JasyptCli {
                       reencrypt      Re-encrypt a file using --old-* settings
                       upgrade        Upgrade a file from the defaults of an older major version
                       inspect        Inspect ENC(...) wire formats & generate CycloneDX 1.6 CBOM (zero keys, zero plaintext)
+                      keygen         Generate 256-bit XAES/AES keys or Post-Quantum ML-KEM / PQ-T hybrid key pairs
+                      wrap-dek       Generate and wrap a fresh 256-bit DEK with the configured master encryptor (SOPS-style two-tier mode)
 
                     General Options:
                       -h, --help                Show this help message
@@ -872,6 +1026,22 @@ public final class JasyptCli {
                     Inspect & CBOM Options:
                       --format <text|json|cbom> Output format for inspect (default text; cbom = CycloneDX 1.6 JSON)
                       --fail-on <list>          Exit 3 on findings: legacy,quantum-vulnerable,unauthenticated,weak-kdf,weak-key,invalid,any
+
+                    JSB3, Keygen, Argon2id & Post-Quantum KEM Options (7.2.0+):
+                      --suite <name>                        JSB3 suite: xaes-256-gcm, argon2id-xaes-256-gcm, pbkdf2-xaes-256-gcm, ml-kem-1024, x25519-ml-kem-768, p384-ml-kem-1024
+                      --key-id <kid>                        Key identifier stamped into JSB3 header (for key-ring rotation)
+                      --active-key-id <kid>                 Active key ID when using a multi-key ring in --config
+                      --pq-public-key-location <loc>        PQ / PQ-T hybrid public key resource location (encrypt)
+                      --pq-public-key-string <pem>          Inline PQ / PQ-T hybrid public key PEM/Base64 (encrypt)
+                      --pq-private-key-location <loc>       PQ / PQ-T hybrid private key resource location (decrypt)
+                      --pq-private-key-string <pem>         Inline PQ / PQ-T hybrid private key PEM/Base64 (decrypt)
+                      --wrapped-dek <ENC(...)>              Two-tier SOPS-style wrapped 256-bit DEK
+                      --argon2-memory-kib <n>               Argon2id memory cost in KiB (default 19456)
+                      --argon2-iterations <n>               Argon2id time cost / iterations (default 2)
+                      --argon2-parallelism <n>              Argon2id lanes / parallelism (default 1)
+                      --out <path>                          Output path for keygen symmetric key (written 0600)
+                      --public-out <path>                   Output path for keygen PQ public key PEM
+                      --private-out <path>                  Output path for keygen PQ private key PEM (written 0600)
 
                     AES-256-GCM Options:
                       --gcm-secret-key-location <loc>       Path/resource to Base64 256-bit key
@@ -950,6 +1120,13 @@ public final class JasyptCli {
                       --old-gcm-secret-key-algorithm <v>    Previous GCM key algorithm
                       --old-gcm-legacy-decryption <bool>    Allow legacy pre-6.0 GCM decryption
                       --old-gcm-min-key-bits <n>            Previous GCM min key bits
+                      --old-suite <name>                    Previous JSB3 suite for reencrypt
+                      --old-pq-private-key-location <loc>   Previous PQ private key location for reencrypt
+                      --old-pq-private-key-string <pem>     Previous PQ private key string for reencrypt
+                      --old-wrapped-dek <ENC(...)>          Previous wrapped-DEK for reencrypt
+                      --old-argon2-max-memory-kib <n>       Previous Argon2id max memory ceiling (KiB) for reencrypt
+                      --old-argon2-max-iterations <n>       Previous Argon2id max iterations ceiling for reencrypt
+                      --old-argon2-max-parallelism <n>      Previous Argon2id max parallelism ceiling for reencrypt
 
                     Tip: Use --option=value when passing values that begin with '--'.
                     """;

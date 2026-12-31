@@ -207,6 +207,47 @@ public abstract class JasyptTask extends DefaultTask {
     @Input
     public abstract Property<Integer> getOldMajorVersion();
 
+    /** @since 7.2.0 */
+    @Optional
+    @Input
+    public abstract Property<String> getSuite();
+
+    /** @since 7.2.0 */
+    @Optional
+    @Input
+    public abstract Property<String> getKeyId();
+
+    /** @since 7.2.0 */
+    @Optional
+    @Input
+    public abstract Property<String> getActiveKeyId();
+
+    /** @since 7.2.0 */
+    @Optional
+    @Input
+    public abstract Property<String> getPqPublicKeyLocation();
+
+    /** @since 7.2.0 */
+    @Optional
+    @Input
+    public abstract Property<String> getPqPrivateKeyLocation();
+
+    /** @since 7.2.0 */
+    @Internal
+    public abstract Property<String> getWrappedDek();
+
+    /** @since 7.2.0 */
+    @Internal
+    public abstract RegularFileProperty getKeyOut();
+
+    /** @since 7.2.0 */
+    @Internal
+    public abstract RegularFileProperty getPublicOut();
+
+    /** @since 7.2.0 */
+    @Internal
+    public abstract RegularFileProperty getPrivateOut();
+
     @TaskAction
     public void executeJasypt() {
         String cmd = getCommand().get();
@@ -215,7 +256,12 @@ public abstract class JasyptTask extends DefaultTask {
         add(arguments, "file", getFile().getOrNull() == null ? null : getFile().get().getAsFile().getPath());
         add(arguments, "value", getValue().getOrNull());
         add(arguments, "value-env", getValueEnv().getOrNull());
-        if ("inspect".equals(cmd)) {
+        if ("keygen".equals(cmd)) {
+            add(arguments, "suite", getSuite().getOrNull());
+            add(arguments, "out", getKeyOut().getOrNull() == null ? null : getKeyOut().get().getAsFile().getPath());
+            add(arguments, "public-out", getPublicOut().getOrNull() == null ? null : getPublicOut().get().getAsFile().getPath());
+            add(arguments, "private-out", getPrivateOut().getOrNull() == null ? null : getPrivateOut().get().getAsFile().getPath());
+        } else if ("inspect".equals(cmd)) {
             add(arguments, "dir", getInspectDir().getOrNull() == null ? null : getInspectDir().get().getAsFile().getPath());
             add(arguments, "format", getInspectFormat().getOrNull());
             add(arguments, "fail-on", getInspectFailOn().getOrNull());
@@ -223,6 +269,12 @@ public abstract class JasyptTask extends DefaultTask {
             add(arguments, "encrypt-prefix", getEncryptPrefix().getOrNull());
             add(arguments, "encrypt-suffix", getEncryptSuffix().getOrNull());
         } else {
+            add(arguments, "suite", getSuite().getOrNull());
+            add(arguments, "key-id", getKeyId().getOrNull());
+            add(arguments, "active-key-id", getActiveKeyId().getOrNull());
+            add(arguments, "pq-public-key-location", getPqPublicKeyLocation().getOrNull());
+            add(arguments, "pq-private-key-location", getPqPrivateKeyLocation().getOrNull());
+            add(arguments, "wrapped-dek", getWrappedDek().getOrNull());
             add(arguments, "password", getPassword().getOrNull());
             add(arguments, "password-env", getPasswordEnv().getOrNull());
             add(arguments, "password-file", getPasswordFile().getOrNull() == null ? null : getPasswordFile().get().getAsFile().getPath());

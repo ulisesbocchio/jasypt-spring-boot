@@ -21,6 +21,7 @@ import java.util.Set;
  * @param payloadBytes       decoded binary payload length in bytes (0 if invalid encoding)
  * @param findings           immutable set of security/compliance findings
  * @param note               concise human-readable summary and remediation hint
+ * @param keyId              structured {@code JSB\x03} header key identifier when present, otherwise {@code null} (since 7.2.0)
  * @since 7.1.0
  */
 public record CiphertextInspection(
@@ -36,7 +37,8 @@ public record CiphertextInspection(
         Boolean quantumSafe,
         int payloadBytes,
         Set<CiphertextFinding> findings,
-        String note
+        String note,
+        String keyId
 ) {
     public CiphertextInspection {
         Objects.requireNonNull(format, "format must not be null");
@@ -46,5 +48,30 @@ public record CiphertextInspection(
                 ? Collections.emptySet()
                 : Collections.unmodifiableSet(EnumSet.copyOf(findings));
         note = note == null ? "" : note;
+        keyId = (keyId == null || keyId.isEmpty()) ? null : keyId;
+    }
+
+    /**
+     * Backwards-compatible 13-argument constructor for callers compiled against {@code 7.1.x}.
+     *
+     * @since 7.1.0
+     */
+    public CiphertextInspection(
+            CiphertextFormat format,
+            String encoding,
+            String algorithm,
+            Integer symmetricKeyBits,
+            Integer asymmetricKeyBits,
+            String kdfAlgorithm,
+            Integer kdfIterations,
+            Integer saltLengthBytes,
+            boolean authenticated,
+            Boolean quantumSafe,
+            int payloadBytes,
+            Set<CiphertextFinding> findings,
+            String note
+    ) {
+        this(format, encoding, algorithm, symmetricKeyBits, asymmetricKeyBits, kdfAlgorithm,
+                kdfIterations, saltLengthBytes, authenticated, quantumSafe, payloadBytes, findings, note, null);
     }
 }

@@ -9,4 +9,7 @@ assert !log.contains("app.injected\n[FAKE]")
 assert !log.contains('it-plain-secret-value')
 assert !log.contains('it-first-token')
 assert !log.contains('it-second-token')
+def generatedKey = new File(basedir, 'target/debug-xaes.key').getText('UTF-8').trim()
+assert generatedKey.length() >= 40
+assert !log.contains(generatedKey)
 return true

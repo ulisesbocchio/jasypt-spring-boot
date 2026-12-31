@@ -1,12 +1,12 @@
 [← Documentation Index](../README.md) · [Back to Project README](../../README.md)
 
-> **Version:** **`7.1.x` *(current)*** · [Previous Version Docs: `6.2.x`](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/reference/configuration-properties.md) · [`4.0.x` (Boot 3)](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)
+> **Version:** **`7.2.x` *(current)*** · [Previous Version Docs: `6.2.x`](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/reference/configuration-properties.md) · [`4.0.x` (Boot 3)](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)
 
 # Configuration Properties Reference
 
 Complete reference for all `jasypt.encryptor.*` properties bound by `JasyptEncryptorConfigurationProperties`. A dash (`-`) means no default value.
 
-> **Key Precedence:** When more than one encryption mode is configured, `jasypt.encryptor.password` wins first, then asymmetric keys (`private-key-*` / `public-key-*`), then AES-256-GCM (`gcm-secret-key-*`). `key-obtention-iterations`, `provider-name`, `provider-class-name`, and `iv-generator-classname` apply across modes as noted below.
+> **Key Precedence:** When `jasypt.encryptor.keys.*` is non-empty, `KeyRingStringEncryptor` takes precedence (dispatching `JSB\x03` ciphertexts by `kid` in $O(1)$ and optionally falling back to top-level legacy settings for non-`JSB\x03` ciphertexts). Otherwise, an explicit `jasypt.encryptor.suite` (`JSB\x03`) takes precedence, followed by `jasypt.encryptor.password`, then asymmetric RSA keys (`private-key-*` / `public-key-*`), then AES-256-GCM (`gcm-secret-key-*`). When `jasypt.encryptor.wrapped-dek` is set, the resulting master encryptor wraps/unwraps the shared 256-bit DEK (`WrappedDekStringEncryptor`). `key-obtention-iterations`, `provider-name`, `provider-class-name`, and `iv-generator-classname` apply across modes as noted below.
 
 ---
 
@@ -61,7 +61,34 @@ Complete reference for all `jasypt.encryptor.*` properties bound by `JasyptEncry
 | `jasypt.encryptor.gcm-derived-key-cache-size` | `512` | `6.2.0` | Maximum distinct `(salt, iterations)` derived keys kept in the password-mode AES-GCM LRU cache |
 | `jasypt.encryptor.gcm-min-key-bits` | `0` | `7.1.0` | Minimum raw AES key size in bits for `gcm-secret-key-*` (`0` disables validation for backwards compatibility; set to `256` to enforce the NIST/CNSA 2.0 AES-256 baseline — automatically enforced as `256` when `quantum-safe-only=true`) |
 | `jasypt.encryptor.gcm-per-encryption-salt` | `false` | `7.1.0` | Derive a fresh random 16-byte PBKDF2 salt on every `encrypt()` call in password-based AES-256-GCM mode when no explicit `gcm-secret-key-salt` is configured (remove `gcm-secret-key-salt` when enabling) |
-| `jasypt.encryptor.quantum-safe-only` | `false` | `7.1.0` | Fail fast if configured with quantum-vulnerable RSA (`private-key-*`/`public-key-*`), legacy PBE, legacy fallback flags, or `gcm-min-key-bits < 256` |
+| `jasypt.encryptor.quantum-safe-only` | `false` | `7.1.0` | Fail fast if configured with quantum-vulnerable RSA (`private-key-*`/`public-key-*`), legacy PBE, legacy fallback flags, or `gcm-min-key-bits < 256` (permits `JSB\x03` symmetric & Post-Quantum `ML-KEM` / PQ-T hybrid suites in `7.2.0+`) |
+
+---
+
+## `JSB\x03` Agile Suites, `Argon2id`, Post-Quantum KEM, Key Rings & Wrapped DEK
+
+| Property | Default | Since | Description |
+|---|---|---|---|
+| `jasypt.encryptor.suite` | `-` | `7.2.0` | Explicit `JSB\x03` cryptographic suite: `xaes-256-gcm`, `argon2id-xaes-256-gcm`, `pbkdf2-xaes-256-gcm`, `ml-kem-1024`, `x25519-ml-kem-768`, or `p384-ml-kem-1024` |
+| `jasypt.encryptor.key-id` | `-` | `7.2.0` | Optional authenticated `kid` (1–64 UTF-8 bytes) stamped into every `JSB\x03` header for $O(1)$ key-ring routing and CBOM attribution |
+| `jasypt.encryptor.pq-public-key-string` | `-` | `7.2.0` | Inline PEM or Base64 DER public key for Post-Quantum / PQ-T hybrid `JSB\x03` suites (takes precedence over `pq-public-key-location`) |
+| `jasypt.encryptor.pq-public-key-location` | `-` | `7.2.0` | Local `classpath:` or `file:` Spring resource location for a Post-Quantum / PQ-T hybrid public key |
+| `jasypt.encryptor.pq-private-key-string` | `-` | `7.2.0` | Inline PEM or Base64 DER private key for Post-Quantum / PQ-T hybrid `JSB\x03` suites (takes precedence over `pq-private-key-location`) |
+| `jasypt.encryptor.pq-private-key-location` | `-` | `7.2.0` | Local `classpath:` or `file:` Spring resource location for a Post-Quantum / PQ-T hybrid private key |
+| `jasypt.encryptor.wrapped-dek` | `-` | `7.2.0` | SOPS-style two-tier wrapped 256-bit Data Encryption Key (`ENC(...)`) encrypted with the configured master encryptor (e.g., `p384-ml-kem-1024` or a key ring); keeps individual property ciphertexts compact (~116-char `XAES-256-GCM`) |
+| `jasypt.encryptor.active-key-id` | `-` | `7.2.0` | Active key ID in `jasypt.encryptor.keys` used to encrypt new values in a live multi-key rotation ring |
+| `jasypt.encryptor.keys.<kid>.suite` | `-` | `7.2.0` | `JSB\x03` suite for ring entry `<kid>` (defaults to `xaes-256-gcm` when a raw key is supplied, `argon2id-xaes-256-gcm` when a password is supplied) |
+| `jasypt.encryptor.keys.<kid>.gcm-secret-key-string` | `-` | `7.2.0` | Inline Base64 256-bit symmetric key for ring entry `<kid>` |
+| `jasypt.encryptor.keys.<kid>.gcm-secret-key-location` | `-` | `7.2.0` | Local `classpath:` or `file:` resource location for the 256-bit key of ring entry `<kid>` |
+| `jasypt.encryptor.keys.<kid>.password` | `-` | `7.2.0` | Password for password-based `JSB\x03` ring entry `<kid>` |
+| `jasypt.encryptor.keys.<kid>.pq-public-key-string` / `pq-public-key-location` | `-` | `7.2.0` | Post-Quantum / PQ-T hybrid public key for ring entry `<kid>` |
+| `jasypt.encryptor.keys.<kid>.pq-private-key-string` / `pq-private-key-location` | `-` | `7.2.0` | Post-Quantum / PQ-T hybrid private key for ring entry `<kid>` |
+| `jasypt.encryptor.argon2.memory-kib` | `19456` | `7.2.0` | RFC 9106 `Argon2id` memory cost in KiB for encryption (`19456` = 19 MiB per OWASP) |
+| `jasypt.encryptor.argon2.iterations` | `2` | `7.2.0` | RFC 9106 `Argon2id` time cost / iterations for encryption |
+| `jasypt.encryptor.argon2.parallelism` | `1` | `7.2.0` | RFC 9106 `Argon2id` lanes / parallelism for encryption |
+| `jasypt.encryptor.argon2.max-memory-kib` | `65536` | `7.2.0` | Maximum `Argon2id` memory cost in KiB accepted from untrusted ciphertext headers (DoS ceiling) |
+| `jasypt.encryptor.argon2.max-iterations` | `10` | `7.2.0` | Maximum `Argon2id` iterations accepted from untrusted ciphertext headers (DoS ceiling) |
+| `jasypt.encryptor.argon2.max-parallelism` | `4` | `7.2.0` | Maximum `Argon2id` parallelism accepted from untrusted ciphertext headers (DoS ceiling) |
 
 ---
 

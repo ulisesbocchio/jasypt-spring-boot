@@ -10,7 +10,7 @@
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.0%2B-6DB33F?style=flat-square&logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 
-[60-Second Quick Start](#quick-start) · [Choose an Encryption Mode](#choose-an-encryption-mode) · [How-To Guides](#how-to-guides) · [CLI & Plugins](docs/how-to/install-cli.md) · [Reference](docs/reference/configuration-properties.md) · [Changelog](CHANGELOG.md) · [Samples](https://github.com/ulisesbocchio/jasypt-spring-boot-samples)
+[60-Second Quick Start](#quick-start) · [Choose an Encryption Mode](#choose-an-encryption-mode) · [Encryption Primer](jasypt-spring-boot-crypto/ENCRYPTION-PRIMER.md) · [How-To Guides](#how-to-guides) · [CLI & Plugins](docs/how-to/install-cli.md) · [Reference](docs/reference/configuration-properties.md) · [Changelog](CHANGELOG.md) · [Samples](https://github.com/ulisesbocchio/jasypt-spring-boot-samples)
 
 **Docs & Samples by Version:** **`7.2.x` *(current)*** · [`6.2.x` Docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x) ([Samples](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/support/6.x)) · [`5.0.x` Docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/jasypt-spring-boot-parent-5.0.0) ([Samples](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/v5.0.0)) · [`4.0.x` (Boot 3) Docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x) ([Samples](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/support/4.x)) · [`3.0.x` (Boot 2) Docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/jasypt-spring-boot-parent-3.0.5)
 
@@ -111,15 +111,32 @@ Want a full 5-minute guided walkthrough with tests? Follow the [First Encrypted 
 
 ## Choose an Encryption Mode
 
-Every flavor guide is self-contained and walks through **Key Setup → Encrypting Properties (CLI / Maven / Gradle) → Spring Boot Configuration → Retrieval & Decryption**:
+> **New to encryption modes or `suite`?** Read the **[Encryption Primer & Mode Reference →](jasypt-spring-boot-crypto/ENCRYPTION-PRIMER.md)** for a plain-English guide to **symmetric vs. asymmetric** encryption, KDFs (`PBKDF2` vs. `Argon2id`), nonces, post-quantum KEMs, and exact mode selection precedence.
+>
+> - **Default in `7.x`:** Setting only `jasypt.encryptor.password` uses **Symmetric `AES-256-GCM` (password mode)** (`PBKDF2WithHmacSHA256`, `600,000` iterations, authenticated `JSB\x02` wire format) — no extra config needed.
+> - **What is `suite` (`jasypt.encryptor.suite` / CLI `--suite`)?** Introduced in `7.2.0`, `suite` picks one of the **6 modern, self-describing `JSB\x03` profiles** (3 symmetric, 3 asymmetric post-quantum/hybrid) whose authenticated wire header records the suite, optional `key-id` (`kid`) for live key rings, KDF params, and nonce/KEM payload.
 
-| Mode | Security | Best For | Self-Contained Guide |
-|---|---|---|---|
-| **`JSB\x03`: `XAES-256-GCM`, `Argon2id`, Key Rings & Post-Quantum `ML-KEM`** | Agile AEAD / Memory-Hard KDF / NIST PQC (`7.2.0+`) | **Zero-downtime multi-key rotation (`keys.<kid>.*`)**, 192-bit nonce `XAES-256-GCM`, RFC 9106 `Argon2id`, and CNSA 2.0 `ML-KEM-1024` / PQ-T hybrid + SOPS-style `wrapped-dek` | [Use `JSB\x03`, Key Rings & Post-Quantum KEM →](docs/how-to/jsb3-keyring-argon2-and-pqc.md) |
-| **AES-256-GCM (256-bit key)** | Authenticated (AEAD) | **Recommended for production & CI/CD** — fastest, tamper-evident, key injected from secret manager or file | [Encrypt with AES-256-GCM Key →](docs/how-to/encrypt-with-aes-gcm-key.md) |
-| **AES-256-GCM (password)** | Authenticated (AEAD + PBKDF2) | **Default in `7.0+`** when setting `jasypt.encryptor.password` — authenticated encryption from a passphrase | [Encrypt with AES-256-GCM Password →](docs/how-to/encrypt-with-aes-gcm-password.md) |
-| **Asymmetric RSA + Hybrid** | Public/Private + AEAD | Teams where developers/CI encrypt with a **public key** and only production holds the **private key** (OAEP-SHA256 + authenticated hybrid v2 by default in `7.0+`) | [Encrypt with Asymmetric RSA →](docs/how-to/encrypt-with-asymmetric-rsa.md) |
-| **Password-Based (PBE)** | Unauthenticated CBC (opt-in in `7.0+`) | Existing Jasypt deployments (`algorithm: PBEWITHHMACSHA512ANDAES_256`) | [Encrypt with PBE Password →](docs/how-to/encrypt-with-pbe-password.md) |
+### Symmetric Modes *(same password or 256-bit key encrypts and decrypts)*
+
+| Mode | Default / Selector | Security & Format | Best For | Step-by-Step Guide |
+|---|---|---|---|---|
+| **AES-256-GCM (password)** | **Default** when only `password` is set | Authenticated AEAD + PBKDF2 600k (`JSB\x02`) | Zero-config authenticated encryption from a passphrase | [AES-256-GCM Password Guide →](docs/how-to/encrypt-with-aes-gcm-password.md) |
+| **AES-256-GCM (256-bit key)** | `gcm-secret-key-location` / `gcm-secret-key-string` | Authenticated AEAD, 96-bit IV (raw GCM) | Fast production & CI/CD setup with a secret manager or mounted key file | [AES-256-GCM Key Guide →](docs/how-to/encrypt-with-aes-gcm-key.md) |
+| **`XAES-256-GCM` (256-bit key)** | `suite: xaes-256-gcm` (`--suite xaes-256-gcm`) | 192-bit nonce AEAD, pure JDK 17 (`JSB\x03`) | **Recommended modern symmetric mode** — eliminates 96-bit nonce limits & supports `kid` key rings | [JSB3 & Key Rings Guide →](docs/how-to/jsb3-keyring-argon2-and-pqc.md) |
+| **`Argon2id` + `XAES-256-GCM` (password)** | `suite: argon2id-xaes-256-gcm` (`--suite argon2id-xaes-256-gcm`) | Memory-hard RFC 9106 KDF + 192-bit nonce AEAD, pure JDK 17 (`JSB\x03`) | Strongest password-based mode (resists GPU/ASIC offline cracking) | [JSB3 & Key Rings Guide →](docs/how-to/jsb3-keyring-argon2-and-pqc.md) |
+| **`PBKDF2` + `XAES-256-GCM` (password)** | `suite: pbkdf2-xaes-256-gcm` (`--suite pbkdf2-xaes-256-gcm`) | FIPS-friendly PBKDF2 + 192-bit nonce AEAD (`JSB\x03`) | Password mode with `JSB\x03` `kid` key-ring routing and standard JCA PBKDF2 | [JSB3 & Key Rings Guide →](docs/how-to/jsb3-keyring-argon2-and-pqc.md) |
+| **Legacy PBE (password)** | `password` + `algorithm: PBEWITHHMACSHA512ANDAES_256` *(opt-in)* | Unauthenticated CBC (Jasypt 1.9.x wire format) | Backwards compatibility with existing Jasypt 1.9.x / `6.x` deployments | [Legacy PBE Guide →](docs/how-to/encrypt-with-pbe-password.md) |
+
+### Asymmetric Modes *(direct encryption uses only the public key; decryption uses the private key — note: two-tier `wrapped-dek` writers also unwrap the DEK and therefore need decryption access)*
+
+| Mode | Selector | Security & Format | Best For | Step-by-Step Guide |
+|---|---|---|---|---|
+| **RSA + Authenticated Hybrid** | `public-key-*` / `private-key-*` | `RSA-OAEP-SHA256` + `AES-256-GCM` Hybrid v2 (default for RSA in `7.0+`) | Classical public/private key separation | [Asymmetric RSA Guide →](docs/how-to/encrypt-with-asymmetric-rsa.md) |
+| **Post-Quantum `ML-KEM-1024`** | `suite: ml-kem-1024` + `pq-*-key-*` | Pure NIST FIPS 203 `ML-KEM-1024` + `HKDF-SHA-384` + `AES-256-GCM` (`JSB\x03`) | CNSA 2.0 pure post-quantum key separation (Level 5; native on Java 24/25+, requires Bouncy Castle `>= 1.79` on Java 17/21 or a registered `KEM` provider on Java 21) | [JSB3 & Post-Quantum Guide →](docs/how-to/jsb3-keyring-argon2-and-pqc.md) |
+| **PQ/T Hybrid `X25519 + ML-KEM-768`** | `suite: x25519-ml-kem-768` (`--suite xwing`) + `pq-*-key-*` | Classical `X25519` + `ML-KEM-768` + `AES-256-GCM` (`JSB\x03`) | **Recommended post-quantum hybrid** (secure if either classical or PQ holds; Level 3; native on Java 24/25+, requires Bouncy Castle `>= 1.79` on Java 17/21 or a registered `KEM` provider on Java 21) | [JSB3 & Post-Quantum Guide →](docs/how-to/jsb3-keyring-argon2-and-pqc.md) |
+| **PQ/T Hybrid `P-384 + ML-KEM-1024`** | `suite: p384-ml-kem-1024` + `pq-*-key-*` | Classical `P-384` + `ML-KEM-1024` + `AES-256-GCM` (`JSB\x03`) | CNSA 2.0 / FIPS-aligned classical + post-quantum hybrid (Level 5; native on Java 24/25+, requires Bouncy Castle `>= 1.79` on Java 17/21 or a registered `KEM` provider on Java 21) | [JSB3 & Post-Quantum Guide →](docs/how-to/jsb3-keyring-argon2-and-pqc.md) |
+
+> **Key Management Patterns (`JSB\x03`, `7.2.0+`):** Compose any `JSB\x03` suite with **live multi-key rotation rings** (`jasypt.encryptor.keys.<kid>.*` + `active-key-id`) for zero-downtime rotation, or **two-tier envelope encryption** (`jasypt.encryptor.wrapped-dek` / `jasypt wrap-dek`) for compact ciphertexts under post-quantum KEMs *(note: `wrapped-dek` writers unwrap the DEK first and therefore need the KEK/private key; use direct asymmetric mode when writers must not decrypt)*. See the [Encryption Primer](jasypt-spring-boot-crypto/ENCRYPTION-PRIMER.md#key-management-patterns-key-rings--envelope-wrapped-dek) and [JSB3 Guide](docs/how-to/jsb3-keyring-argon2-and-pqc.md).
 
 ---
 
@@ -175,7 +192,7 @@ For architectural internals and security tradeoffs, see [Architecture & Security
 
 ## Reference, Migration & Architecture
 
-- **Lookup Reference:** [All `jasypt.encryptor.*` Properties](docs/reference/configuration-properties.md) · [CLI Flags, Maven Goals & Gradle Tasks](docs/reference/cli-and-plugin-commands.md) · [Release & Multi-Version Policy](docs/reference/release-and-versioning.md)
+- **Lookup Reference:** [Encryption Primer & Mode Reference](jasypt-spring-boot-crypto/ENCRYPTION-PRIMER.md) · [All `jasypt.encryptor.*` Properties](docs/reference/configuration-properties.md) · [CLI Flags, Maven Goals & Gradle Tasks](docs/reference/cli-and-plugin-commands.md) · [Release & Multi-Version Policy](docs/reference/release-and-versioning.md)
 - **Changelog & Upgrading:** [Changelog (with Breaking Changes)](CHANGELOG.md) · [Upgrading to `7.0.0` (From `6.x`)](docs/migration/upgrading-to-7.0.md) · [Preparing for `7.0.0` (Starting in `6.2+`)](docs/migration/preparing-for-7.0.md) · [Upgrading from `5.x` or `4.x` to `6.x`](docs/migration/upgrading-to-6.x.md)
 - **Module READMEs:** [`jasypt-cli`](jasypt-cli/README.md) · [`jasypt-maven-plugin`](jasypt-maven-plugin/README.md) · [`jasypt-gradle-plugin`](jasypt-gradle-plugin/README.md) · [`jasypt-spring-boot-crypto`](jasypt-spring-boot-crypto/README.md) · [`jasypt-spring-boot-jasypt-compat`](jasypt-spring-boot-jasypt-compat/README.md)
 

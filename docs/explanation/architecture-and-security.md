@@ -21,12 +21,18 @@ Each lookup flows through a 4-stage lazy pipeline:
 
 ## Choosing Between Encryption Modes
 
-| Mode | Confidentiality | Integrity / Tamper Detection | Startup Latency | Operational Fit |
-|---|---|---|---|---|
-| **AES-256-GCM (256-bit key)** | AES-256-GCM | **Yes (128-bit GCM tag)** | Sub-millisecond | **Best overall** for production/CI with a secret manager or mounted key file |
-| **AES-256-GCM (password)** | AES-256-GCM | **Yes (128-bit GCM tag)** | ~1 PBKDF2 derivation per unique `(salt, iterations)` (LRU cached, default 512) | **Default in `7.0+`** for `jasypt.encryptor.password` — authenticated encryption from a passphrase |
-| **Asymmetric RSA + Authenticated Hybrid v2** | RSA-OAEP-SHA256 + AES-256-GCM | **Yes (GCM tag + AAD over header & wrapped DEK)** | Fast (1 RSA unwrap per secret) | **Default in `7.0+`** for asymmetric keys — best when writers (devs/CI) must **not** hold the decryption key |
-| **PBE (`PBEWITHHMACSHA512ANDAES_256`)** | AES-256-CBC | **No (unauthenticated CBC)** | 1 PBKDF2 derivation per secret (no salt reuse) | Legacy compatibility (`algorithm: PBEWITHHMACSHA512ANDAES_256`, opt-in in `7.0+`) |
+For a complete plain-English guide to **symmetric vs. asymmetric** encryption, what **`suite` (`JSB\x03`)** means, every option/default, and mode selection precedence, see the **[Encryption Primer & Mode Reference](../../jasypt-spring-boot-crypto/ENCRYPTION-PRIMER.md)**.
+
+| Mode | Type | Confidentiality | Integrity / Tamper Detection | Startup Latency | Operational Fit |
+|---|---|---|---|---|---|
+| **`JSB\x03` `xaes-256-gcm` (256-bit key)** | **Symmetric** | C2SP `XAES-256-GCM` (192-bit nonce) | **Yes (128-bit GCM tag + AAD over header & `kid`)** | Sub-millisecond | **Recommended modern symmetric mode (`7.2.0+`)** — 192-bit nonce raises the safe random-nonce limit far beyond 96-bit GCM & supports live `keys.<kid>.*` rotation rings |
+| **`JSB\x03` `argon2id-xaes-256-gcm` (password)** | **Symmetric** | RFC 9106 `Argon2id` + `XAES-256-GCM` | **Yes (128-bit GCM tag + AAD)** | ~1 Argon2id derivation per unique `(salt, params)` (LRU cached) | **Strongest password mode (`7.2.0+`)** — memory-hard KDF resists GPU/ASIC cracking, pure JDK 17 |
+| **`JSB\x03` `pbkdf2-xaes-256-gcm` (password)** | **Symmetric** | `PBKDF2-HMAC-SHA256/512` + `XAES-256-GCM` | **Yes (128-bit GCM tag + AAD)** | ~1 PBKDF2 derivation per unique `(salt, iters)` (LRU cached) | FIPS-friendly PBKDF2 password mode with `JSB\x03` `kid` routing & 192-bit nonces |
+| **AES-256-GCM (256-bit key)** | **Symmetric** | `AES-256-GCM` (96-bit IV) | **Yes (128-bit GCM tag)** | Sub-millisecond | Fast single-key production/CI setup with a secret manager or mounted key file |
+| **AES-256-GCM (password)** | **Symmetric** | `PBKDF2WithHmacSHA256` (600k) + `AES-256-GCM` (`JSB\x02`) | **Yes (128-bit GCM tag + AAD)** | ~1 PBKDF2 derivation per unique `(salt, iterations)` (LRU cached, default 512) | **Default in `7.0+`** when setting `jasypt.encryptor.password` — authenticated encryption from a passphrase |
+| **`JSB\x03` `ml-kem-1024` / PQ-T Hybrid** | **Asymmetric** *(PQC)* | `ML-KEM` (+ optional `X25519` / `P-384`) + `AES-256-GCM` | **Yes (128-bit GCM tag + AAD)** | Fast (or 1 KEM unwrap total with `wrapped-dek`) | **Post-quantum public/private key separation (`7.2.0+`)** — native on Java 24/25+; requires `bcprov-jdk18on >= 1.79` on Java 17/21 (or a registered `KEM` provider on Java 21) |
+| **Asymmetric RSA + Authenticated Hybrid v2** | **Asymmetric** | `RSA-OAEP-SHA256` + `AES-256-GCM` | **Yes (GCM tag + AAD over header & wrapped DEK)** | Fast (1 RSA unwrap per secret) | **Default in `7.0+`** for RSA keys — writers (devs/CI) never hold the private decryption key |
+| **PBE (`PBEWITHHMACSHA512ANDAES_256`)** | **Symmetric** | `AES-256-CBC` | **No (unauthenticated CBC)** | 1 PBKDF2 derivation per secret (no salt reuse) | Legacy compatibility (`algorithm: PBEWITHHMACSHA512ANDAES_256`, opt-in in `7.0+`) |
 
 ### Why PBKDF2 Iteration Counts Matter
 

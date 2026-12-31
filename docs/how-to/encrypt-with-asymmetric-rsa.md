@@ -1,4 +1,4 @@
-[← Documentation Index](../README.md) · [Configuration Reference](../reference/configuration-properties.md#asymmetric-rsa--hybrid-encryption)
+[← Documentation Index](../README.md) · [Encryption Primer & Mode Reference](../../jasypt-spring-boot-crypto/ENCRYPTION-PRIMER.md) · [Configuration Reference](../reference/configuration-properties.md#asymmetric-rsa--hybrid-encryption)
 
 > **Applies to:** `7.2.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/how-to/encrypt-with-asymmetric-rsa.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** RSA 2.1.1 · Hybrid 6.0.0 · Hardened OAEP + Hybrid v2 6.1.4 (default 7.0.0)
 
@@ -7,6 +7,8 @@
 Asymmetric encryption separates write access from read access: developers and CI encrypt secrets using a **public key** (safe to share or commit), while only the target runtime holds the **private key** needed to decrypt.
 
 > **Hardened defaults in `7.0+`:** OAEP-SHA256 (`RSA/ECB/OAEPWithSHA-256AndMGF1Padding`), authenticated v2 hybrid envelopes (`AES-256-GCM` for arbitrary-length secrets), strict hybrid validation, and a `2048`-bit key floor are all enabled **automatically** — no extra algorithm flags needed.
+>
+> **Need Post-Quantum asymmetric key separation?** See `ml-kem-1024`, `x25519-ml-kem-768`, and `p384-ml-kem-1024` (plus compact two-tier `wrapped-dek`) in [Use JSB3 Suites, Key Rings & Post-Quantum KEM](jsb3-keyring-argon2-and-pqc.md) or compare all modes in the [Encryption Primer](../../jasypt-spring-boot-crypto/ENCRYPTION-PRIMER.md).
 
 ---
 

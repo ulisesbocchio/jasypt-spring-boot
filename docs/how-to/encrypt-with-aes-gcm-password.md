@@ -1,4 +1,4 @@
-[← Documentation Index](../README.md) · [Configuration Reference](../reference/configuration-properties.md#authenticated-aes-256-gcm-encryption)
+[← Documentation Index](../README.md) · [Encryption Primer & Mode Reference](../../jasypt-spring-boot-crypto/ENCRYPTION-PRIMER.md) · [Configuration Reference](../reference/configuration-properties.md#authenticated-aes-256-gcm-encryption)
 
 > **Applies to:** `7.2.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/how-to/encrypt-with-aes-gcm-password.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** gcm-secret-key-password 3.0.4 · password + AES-256-GCM 6.2.0 (default 7.0.0)
 
@@ -6,7 +6,9 @@
 
 Use authenticated AES-256-GCM derived from a passphrase via PBKDF2 (`600,000` iterations, random 16-byte salt per encryptor, embedded in the `JSB\x02` ciphertext header so only the password is required to decrypt).
 
-Starting in **`7.0.0`**, this is the **default** mode whenever you set `jasypt.encryptor.password` — no extra `jasypt.encryptor.algorithm` property is required. (`jasypt.encryptor.gcm-secret-key-password` also remains supported when `jasypt.encryptor.password` is not set.)
+Starting in **`7.0.0`**, this **Symmetric** mode is the **default** whenever you set `jasypt.encryptor.password` — no extra `jasypt.encryptor.algorithm` property is required. (`jasypt.encryptor.gcm-secret-key-password` also remains supported when `jasypt.encryptor.password` is not set.)
+
+> **Want a memory-hard KDF (`Argon2id`) or live multi-key rotation (`keys.<kid>.*`)?** See the `7.2.0+` `JSB\x03` `argon2id-xaes-256-gcm` and `pbkdf2-xaes-256-gcm` suites in [Use JSB3 Suites, Key Rings & Post-Quantum KEM](jsb3-keyring-argon2-and-pqc.md) (or compare all modes in the [Encryption Primer](../../jasypt-spring-boot-crypto/ENCRYPTION-PRIMER.md)).
 
 ---
 

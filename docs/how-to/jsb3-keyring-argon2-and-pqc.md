@@ -1,4 +1,4 @@
-[← Documentation Index](../README.md) · [CLI & Plugin Reference](../reference/cli-and-plugin-commands.md) · [Configuration Reference](../reference/configuration-properties.md)
+[← Documentation Index](../README.md) · [Encryption Primer & Mode Reference](../../jasypt-spring-boot-crypto/ENCRYPTION-PRIMER.md) · [CLI & Plugin Reference](../reference/cli-and-plugin-commands.md) · [Configuration Reference](../reference/configuration-properties.md)
 
 > **Applies to:** `7.2.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/README.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** `JSB\x03` agile suites, `XAES-256-GCM`, `Argon2id`, Post-Quantum `ML-KEM` / PQ-T Hybrid KEM, live multi-key rotation rings (`keys.<kid>.*`), `wrapped-dek`, `keygen`, and `wrap-dek` `7.2.0`
 
@@ -6,14 +6,14 @@
 
 `7.2.0` introduces the unified, self-describing **`JSB\x03`** cryptographic envelope (`jasypt-spring-boot-crypto`) with **zero third-party runtime dependencies**, giving you:
 
-| Suite (`jasypt.encryptor.suite`) | Wire ID | Primitives | NIST PQ Level | When to Use |
-|---|---|---|---|---|
-| `xaes-256-gcm` | `0x01` | C2SP `XAES-256-GCM` (192-bit nonce, 256-bit key) | Symmetric 256-bit | **Recommended symmetric default for high-volume / cloud / multi-region secrets** — immune to 96-bit GCM nonce-collision limits |
-| `argon2id-xaes-256-gcm` | `0x02` | Clean-room RFC 9106 `Argon2id` + `XAES-256-GCM` | Symmetric 256-bit | **Recommended password mode** — GPU/ASIC memory-hard KDF (`19 MiB`, `t=2`, `p=1` OWASP default) with DoS ceilings |
-| `pbkdf2-xaes-256-gcm` | `0x03` | `PBKDF2-HMAC-SHA256/512` + `XAES-256-GCM` | Symmetric 256-bit | FIPS-friendly PBKDF2 combined with `JSB\x03` key-ID routing and 192-bit nonces |
-| `ml-kem-1024` | `0x10` | Pure Post-Quantum `ML-KEM-1024` + `HKDF-SHA-384` + `AES-256-GCM` | Level 5 (CNSA 2.0) | CNSA 2.0 pure post-quantum public-key encryption |
-| `x25519-ml-kem-768` | `0x11` | PQ/T Hybrid `X25519` + `ML-KEM-768` + `HKDF-SHA-256` + `AES-256-GCM` | Level 3 (IETF / TLS) | General-purpose quantum-resistant public-key encryption replacing RSA |
-| `p384-ml-kem-1024` | `0x12` | CNSA 2.0 PQ/T Hybrid `P-384` + `ML-KEM-1024` + `HKDF-SHA-384` + `AES-256-GCM` | Level 5 (CNSA 2.0) | High-assurance hybrid replacing RSA with NIST P-384 + ML-KEM-1024 |
+| Suite (`jasypt.encryptor.suite`) | Type | Wire ID | Primitives | NIST PQ Level | When to Use |
+|---|---|---|---|---|---|
+| `xaes-256-gcm` | **Symmetric** (raw key) | `0x01` | C2SP `XAES-256-GCM` (192-bit nonce, 256-bit key) | Symmetric 256-bit | **Recommended symmetric default for high-volume / cloud / multi-region secrets** — immune to 96-bit GCM nonce-collision limits |
+| `argon2id-xaes-256-gcm` | **Symmetric** (password) | `0x02` | Clean-room RFC 9106 `Argon2id` + `XAES-256-GCM` | Symmetric 256-bit | **Recommended password mode** — GPU/ASIC memory-hard KDF (`19 MiB`, `t=2`, `p=1` OWASP default) with DoS ceilings |
+| `pbkdf2-xaes-256-gcm` | **Symmetric** (password) | `0x03` | `PBKDF2-HMAC-SHA256/512` + `XAES-256-GCM` | Symmetric 256-bit | FIPS-friendly PBKDF2 combined with `JSB\x03` key-ID routing and 192-bit nonces |
+| `ml-kem-1024` | **Asymmetric** (PQC KEM) | `0x10` | Pure Post-Quantum `ML-KEM-1024` + `HKDF-SHA-384` + `AES-256-GCM` | Level 5 (CNSA 2.0) | CNSA 2.0 pure post-quantum public-key encryption |
+| `x25519-ml-kem-768` | **Asymmetric** (PQ/T Hybrid) | `0x11` | PQ/T Hybrid `X25519` + `ML-KEM-768` + `HKDF-SHA-256` + `AES-256-GCM` | Level 3 (IETF / TLS) | General-purpose quantum-resistant public-key encryption replacing RSA (alias `xwing`) |
+| `p384-ml-kem-1024` | **Asymmetric** (PQ/T Hybrid) | `0x12` | CNSA 2.0 PQ/T Hybrid `P-384` + `ML-KEM-1024` + `HKDF-SHA-384` + `AES-256-GCM` | Level 5 (CNSA 2.0) | High-assurance hybrid replacing RSA with NIST P-384 + ML-KEM-1024 |
 
 > **Zero-Dependency Runtime:** `XAES-256-GCM`, `Argon2id`, `HKDF`, and `BLAKE2b` run on **pure JDK 17+** with no external libraries. Post-Quantum `ML-KEM` runs **natively with zero dependencies on Java 24/25+** (OpenJDK JEP 496) and automatically bridges to Bouncy Castle (`org.bouncycastle:bcprov-jdk18on >= 1.79`) when placed on the classpath on Java 17/21.
 

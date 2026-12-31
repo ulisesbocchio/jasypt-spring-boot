@@ -93,10 +93,14 @@ not have to exist.
 
 ### Common Configuration Properties
 
+> **Choosing a mode or `suite`?** See the [Encryption Primer & Mode Reference](../jasypt-spring-boot-crypto/ENCRYPTION-PRIMER.md) for symmetric vs. asymmetric modes, the `7.x` default, and all 6 `JSB\x03` suites, and [Use JSB3 Suites, Key Rings & Post-Quantum KEM](../docs/how-to/jsb3-keyring-argon2-and-pqc.md) for `keys.<kid>.*` and `wrapped-dek` examples.
+
 | Property | Description | Default |
 |----------|-------------|---------|
-| `jasypt.encryptor.password` | Encryption password | Required |
-| `jasypt.encryptor.algorithm` | Encryption algorithm | `AES-256-GCM` |
+| `jasypt.encryptor.password` | Encryption password (symmetric) | Required for password modes |
+| `jasypt.encryptor.suite` | `JSB\x03` agile suite (`7.2.0+`): symmetric `xaes-256-gcm`, `argon2id-xaes-256-gcm`, `pbkdf2-xaes-256-gcm`; asymmetric PQC `ml-kem-1024`, `x25519-ml-kem-768`, `p384-ml-kem-1024` | none (uses classical `algorithm` / key mode) |
+| `jasypt.encryptor.key-id` | Optional `JSB\x03` key identifier (`kid`) embedded in the authenticated header (`7.2.0+`) | none |
+| `jasypt.encryptor.algorithm` | Classical (non-`JSB\x03`) encryption algorithm | `AES-256-GCM` |
 | `jasypt.encryptor.key-obtention-iterations` | Key obtention iterations | `600000` for default `AES-256-GCM` and non-SHA-512 algorithms, `210000` for HMAC-SHA512 PBE (`1000` before 6.0) |
 | `jasypt.encryptor.pool-size` | Encryptor pool size | `1` |
 | `jasypt.encryptor.provider-name` | Security provider name | none (the JVM picks the provider) |

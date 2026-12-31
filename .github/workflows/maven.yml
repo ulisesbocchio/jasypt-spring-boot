@@ -38,8 +38,9 @@ jobs:
         # Downloads should be rare now that the Maven repository is cached, so log each one.
         show-download-progress: true
 
-    # Test against the matching samples branch (master). Using a static literal ref rather than a dynamic
-    # expression derived from github.head_ref avoids untrusted checkout / cache-poisoning risks (CodeQL CWE-349).
+    # Default samples checkout uses static ref `master` so default-branch / workflow_dispatch caches
+    # never check out a dynamically derived ref (CodeQL CWE-349). For same-repository PRs, a paired
+    # samples branch is switched in right before `Test sample projects` below.
     - name: Checkout jasypt-spring-boot-samples
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       with:
@@ -105,6 +106,21 @@ jobs:
 
     - name: Install artifact locally
       run: mvn -B install -DskipTests -Dinvoker.skip=true --file pom.xml
+
+    # For same-repository PRs, preserve paired-branch integration testing when a matching branch exists
+    # in ulisesbocchio/jasypt-spring-boot-samples; forks and default-branch runs stay on master.
+    - name: Switch to paired jasypt-spring-boot-samples branch (same-repo PRs only)
+      if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+      env:
+        BRANCH: ${{ github.head_ref }}
+      run: |
+        if git -C jasypt-spring-boot-samples ls-remote --exit-code --heads origin "refs/heads/$BRANCH" > /dev/null; then
+          printf 'Using paired jasypt-spring-boot-samples branch: %s\n' "$BRANCH"
+          git -C jasypt-spring-boot-samples fetch --depth=1 origin "refs/heads/$BRANCH"
+          git -C jasypt-spring-boot-samples checkout --detach FETCH_HEAD
+        else
+          echo 'No paired jasypt-spring-boot-samples branch found; using master'
+        fi
 
     - name: Test sample projects
       run: |

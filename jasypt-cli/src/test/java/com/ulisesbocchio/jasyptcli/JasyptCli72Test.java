@@ -110,6 +110,56 @@ class JasyptCli72Test {
                 .contains("\"primitive\": \"kem\"")
                 .contains("\"nistQuantumSecurityLevel\": 5")
                 .contains("JSB_V3_P384_ML_KEM_1024");
+
+        // 5. File decrypt preserves jasypt.encryptor.wrapped-dek metadata while decrypting real secrets
+        Path ymlFile = tempDir.resolve("application.yml");
+        Files.writeString(ymlFile, "jasypt:\n  encryptor:\n    wrapped-dek: " + wrappedDek
+                + "\napp:\n  secret: " + compactCt + "\n", StandardCharsets.UTF_8);
+        RunResult decFile = runCli(Map.of(), "",
+                "decrypt",
+                "--file", ymlFile.toString(),
+                "--pq-private-key-location", "file:" + privPem,
+                "--wrapped-dek", wrappedDek);
+        assertThat(decFile.code).isZero();
+        assertThat(decFile.stdout)
+                .contains("wrapped-dek: " + wrappedDek)
+                .contains("secret: DEC(compact-pq-cli-secret)");
+
+        // 6. wrap-dek with an existing wrapped-dek in config still wraps with the master encryptor, not the old DEK
+        RunResult rotatedDek = runCli(Map.of(), "",
+                "wrap-dek",
+                "--pq-public-key-location", "file:" + pubPem,
+                "--pq-private-key-location", "file:" + privPem,
+                "--wrapped-dek", wrappedDek);
+        assertThat(rotatedDek.code).isZero();
+        RunResult inspectRotated = runCli(Map.of(), "",
+                "inspect", "--value", rotatedDek.stdout.trim(), "--format", "json");
+        assertThat(inspectRotated.code).isZero();
+        assertThat(inspectRotated.stdout).contains("JSB_V3_P384_ML_KEM_1024");
+
+        // 7. Upgrade 6.x PBE file directly into JSB3 Argon2id
+        Path v6Props = tempDir.resolve("v6.properties");
+        var v6Cfg = new com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties();
+        v6Cfg.setPassword("upgrade-pw");
+        v6Cfg.applyDefaultsBeforeVersion7();
+        String v6Ct = new com.ulisesbocchio.jasyptspringboot.configuration.StringEncryptorBuilder(v6Cfg, "jasypt.encryptor")
+                .build().encrypt("migrated-v6-secret");
+        Files.writeString(v6Props, "db.secret=ENC(" + v6Ct + ")\n", StandardCharsets.UTF_8);
+        RunResult upgraded = runCli(Map.of("UPW", "upgrade-pw"), "",
+                "upgrade",
+                "--file", v6Props.toString(),
+                "--password-env", "UPW",
+                "--suite", "argon2id-xaes-256-gcm",
+                "--argon2-memory-kib", "1024",
+                "--argon2-iterations", "1");
+        assertThat(upgraded.code).isZero();
+        RunResult decUpgraded = runCli(Map.of("UPW", "upgrade-pw"), "",
+                "decrypt",
+                "--file", v6Props.toString(),
+                "--password-env", "UPW",
+                "--suite", "argon2id-xaes-256-gcm");
+        assertThat(decUpgraded.code).isZero();
+        assertThat(decUpgraded.stdout).contains("db.secret=DEC(migrated-v6-secret)");
     }
 
     private record RunResult(int code, String stdout, String stderr) {

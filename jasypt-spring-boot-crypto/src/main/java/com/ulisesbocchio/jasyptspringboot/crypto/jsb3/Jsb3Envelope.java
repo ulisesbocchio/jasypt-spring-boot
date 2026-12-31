@@ -154,7 +154,7 @@ public final class Jsb3Envelope {
         if (knownSuite != null && payload.length < headerLen + nonceLen + Xaes256Gcm.TAG_BYTES) {
             throw new IllegalArgumentException("Truncated JSB3 nonce or AEAD ciphertext/tag for suite " + knownSuite.cliName());
         }
-        byte[] nonce = nonceLen > 0 ? Arrays.copyOfRange(payload, headerLen, headerLen + nonceLen) : new byte[0];
+        byte[] nonce = Arrays.copyOfRange(payload, headerLen, headerLen + nonceLen);
         byte[] ct = Arrays.copyOfRange(payload, headerLen + nonceLen, payload.length);
         return new Jsb3Envelope(suiteId, flags, keyId, suiteParams, headerBytes, nonce, ct);
     }

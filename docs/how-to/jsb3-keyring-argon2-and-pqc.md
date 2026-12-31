@@ -48,7 +48,7 @@ jasypt {
 
 </details>
 
-### Encrypt with CLI & Configure Spring Boot
+### Encrypt with CLI, Maven or Gradle & Configure Spring Boot
 
 ```bash
 jasypt encrypt-value \
@@ -57,6 +57,31 @@ jasypt encrypt-value \
   --gcm-secret-key-location file:./secrets/xaes-2026-q1.key \
   --value "my-db-secret"
 ```
+
+<details>
+<summary><b>Or encrypt with Maven / Gradle</b></summary>
+
+```bash
+# Maven
+mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.2.0:encrypt-value \
+  -Djasypt.encryptor.suite=xaes-256-gcm \
+  -Djasypt.encryptor.key-id=2026-q1 \
+  -Djasypt.encryptor.gcm-secret-key-location=file:./secrets/xaes-2026-q1.key \
+  -Djasypt.plugin.value="my-db-secret"
+```
+
+```groovy
+// Gradle
+jasypt {
+    suite = 'xaes-256-gcm'
+    keyId = '2026-q1'
+    gcmSecretKeyLocation = 'file:./secrets/xaes-2026-q1.key'
+    value = 'my-db-secret'
+}
+// ./gradlew jasyptEncryptValue
+```
+
+</details>
 
 ```yaml
 jasypt:
@@ -68,8 +93,23 @@ jasypt:
 
 spring:
   datasource:
-    password: ENC(<ciphertext-from-cli>)
+    password: <output-from-cli-or-plugin>
 ```
+
+### Retrieve & Decrypt in Spring Boot
+
+No code changes are needed — inject the decrypted property normally via `@Value`, `@ConfigurationProperties`, or `Environment`:
+
+```java
+@Service
+public class DatabaseConfig {
+
+    @Value("${spring.datasource.password}")
+    private String dbPassword; // "my-db-secret"
+}
+```
+
+See the runnable Spring Boot integration tests in [`Jsb3StarterIntegrationTest.java`](../../jasypt-spring-boot-starter/src/test/java/com/ulisesbocchio/jasyptspringbootstarter/Jsb3StarterIntegrationTest.java).
 
 ---
 
@@ -128,7 +168,7 @@ jasypt:
 1. **Add the new key** (`2026-q2`) under `jasypt.encryptor.keys` while keeping `active-key-id: 2026-q1` and roll out to production so every running pod can decrypt `2026-q2`.
 2. **Flip `active-key-id: 2026-q2`** — newly encrypted secrets now stamp `kid=2026-q2`, while existing `2026-q1` secrets keep decrypting transparently in $O(1)$.
 3. **Gradually re-encrypt** files at your own pace and audit remaining `kid` usage with `jasypt inspect --dir src/main/resources --format json`.
-4. **Retire `2026-q1`** once `jasypt inspect` shows zero properties referencing `2026-q1`.
+4. **Retire `2026-q1`** only after scanning **every** configuration location that can hold ciphertexts (every service repository, Helm values file, ConfigMap/Secret, and Spring Cloud Config branch — not just `src/main/resources`) and confirming zero properties reference `2026-q1`. Keep an offline backup of the retired key material until you have verified no environment still holds `kid=2026-q1` ciphertexts.
 
 > **Migrating from `7.0`/`7.1` legacy ciphertexts?** If top-level legacy settings (such as `jasypt.encryptor.password` or `gcm-secret-key-location`) are also configured alongside `keys.*`, `KeyRingStringEncryptor` automatically uses them as a fallback when reading non-`JSB\x03` ciphertexts (`JSB\x02`, RSA hybrid, or PBE).
 
@@ -138,8 +178,16 @@ jasypt:
 
 Replace quantum-vulnerable RSA with NIST FIPS 203 **`ML-KEM`** (pure `ml-kem-1024`, or hybrid `x25519-ml-kem-768` / `p384-ml-kem-1024`). Developers and CI encrypt using **only the public key**; production holds **only the private key**.
 
-- **Java 24 / 25+:** Native OpenJDK JEP 496 `ML-KEM` — **zero extra dependencies**.
-- **Java 17 / 21:** Add `org.bouncycastle:bcprov-jdk18on` (`>= 1.79`) to your application classpath (and Maven plugin `<dependencies>` if using Maven). `KemBridge` detects and routes to it automatically.
+- **Java 24 / 25+:** Native OpenJDK JEP 496 `ML-KEM` — **zero extra dependencies** for both Spring Boot apps and the installed `jasypt` CLI.
+- **Java 17 / 21:** Add `org.bouncycastle:bcprov-jdk18on` (`>= 1.79`) to your application classpath (and Maven plugin `<dependencies>` when using Maven). The standalone `jasypt` CLI does not bundle Bouncy Castle, so on a Java 17/21 JDK without native `ML-KEM`, run PQ CLI commands either with a Java 24+ JDK on `PATH`, or by adding `bcprov-jdk18on` through Spring Boot's `PropertiesLauncher` (plain `java -jar` ignores `loader.path`):
+
+```bash
+java -Dloader.path=/path/to/bcprov-jdk18on.jar \
+  -cp jasypt-cli-7.2.0-exec.jar org.springframework.boot.loader.launch.PropertiesLauncher \
+  keygen --suite p384-ml-kem-1024 --public-out pub.pem --private-out priv.pem
+```
+
+`KemBridge` detects the provider and uses it automatically.
 
 ### Generate a PQ/T Hybrid Key Pair
 
@@ -204,12 +252,14 @@ jasypt:
   encryptor:
     suite: p384-ml-kem-1024
     pq-private-key-location: file:/run/secrets/p384-mlkem-priv.pem
-    wrapped-dek: ENC(<wrapped-dek-from-step-1>)
+    # Paste the complete ENC(...) output from `jasypt wrap-dek` (do not wrap in a second ENC(...))
+    wrapped-dek: <wrapped-dek-from-step-1>
     quantum-safe-only: true
 
 spring:
   datasource:
-    password: ENC(<compact-xaes-ciphertext>)
+    # Paste the complete ENC(...) output from `jasypt encrypt-value` (do not wrap in a second ENC(...))
+    password: <compact-xaes-ciphertext>
 ```
 
 ---

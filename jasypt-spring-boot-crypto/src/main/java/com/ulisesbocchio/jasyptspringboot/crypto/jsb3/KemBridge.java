@@ -37,6 +37,15 @@ public final class KemBridge {
     private static volatile Provider cachedBcProvider;
     private static volatile boolean bcLookupAttempted;
 
+    // NIST FIPS 203 ASN.1 DER OIDs inside SubjectPublicKeyInfo / PrivateKeyInfo AlgorithmIdentifier
+    // 2.16.840.1.101.3.4.4.1 (ML-KEM-512), .2 (ML-KEM-768), .3 (ML-KEM-1024)
+    private static final byte[] OID_ML_KEM_768 = new byte[]{
+            0x06, 0x09, 0x60, (byte) 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x04, 0x02
+    };
+    private static final byte[] OID_ML_KEM_1024 = new byte[]{
+            0x06, 0x09, 0x60, (byte) 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x04, 0x03
+    };
+
     private KemBridge() {
     }
 
@@ -67,26 +76,60 @@ public final class KemBridge {
         }
     }
 
-    /** Decodes an X.509 {@code SubjectPublicKeyInfo} {@code ML-KEM} public key. */
+    /** Decodes an X.509 {@code SubjectPublicKeyInfo} {@code ML-KEM} public key, validating its parameter set. */
     public static PublicKey decodeMlKemPublicKey(byte[] x509Bytes, String variant, Provider explicitProvider) {
+        validateMlKemOid(x509Bytes, variant);
         Provider provider = resolveMlKemProvider(variant, explicitProvider);
         try {
             KeyFactory kf = getMlKemKeyFactory(variant, provider);
-            return kf.generatePublic(new X509EncodedKeySpec(x509Bytes));
+            PublicKey key = kf.generatePublic(new X509EncodedKeySpec(x509Bytes));
+            validateMlKemOid(key.getEncoded(), variant);
+            return key;
         } catch (GeneralSecurityException e) {
             throw new EncryptionException("Unable to decode " + variant + " public key", e);
         }
     }
 
-    /** Decodes a PKCS#8 {@code PrivateKeyInfo} {@code ML-KEM} private key. */
+    /** Decodes a PKCS#8 {@code PrivateKeyInfo} {@code ML-KEM} private key, validating its parameter set. */
     public static PrivateKey decodeMlKemPrivateKey(byte[] pkcs8Bytes, String variant, Provider explicitProvider) {
+        validateMlKemOid(pkcs8Bytes, variant);
         Provider provider = resolveMlKemProvider(variant, explicitProvider);
         try {
             KeyFactory kf = getMlKemKeyFactory(variant, provider);
-            return kf.generatePrivate(new PKCS8EncodedKeySpec(pkcs8Bytes));
+            PrivateKey key = kf.generatePrivate(new PKCS8EncodedKeySpec(pkcs8Bytes));
+            validateMlKemOid(key.getEncoded(), variant);
+            return key;
         } catch (GeneralSecurityException e) {
             throw new EncryptionException("Unable to decode " + variant + " private key", e);
         }
+    }
+
+    static void validateMlKemOid(byte[] encoded, String expectedVariant) {
+        byte[] expectedOid = switch (expectedVariant) {
+            case "ML-KEM-768" -> OID_ML_KEM_768;
+            case "ML-KEM-1024" -> OID_ML_KEM_1024;
+            default -> throw new IllegalArgumentException("Unsupported ML-KEM variant: " + expectedVariant);
+        };
+        if (encoded == null || !containsInPrefix(encoded, expectedOid, 48)) {
+            throw new IllegalArgumentException("ML-KEM key does not match expected parameter set " + expectedVariant);
+        }
+    }
+
+    private static boolean containsInPrefix(byte[] haystack, byte[] needle, int maxPrefix) {
+        int limit = Math.min(haystack.length, maxPrefix) - needle.length;
+        for (int i = 0; i <= limit; i++) {
+            boolean match = true;
+            for (int j = 0; j < needle.length; j++) {
+                if (haystack[i + j] != needle[j]) {
+                    match = false;
+                    break;
+                }
+            }
+            if (match) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Encapsulates a fresh 32-byte shared secret to {@code publicKey}. */
@@ -109,9 +152,9 @@ public final class KemBridge {
 
     private static KeyFactory getMlKemKeyFactory(String variant, Provider provider) throws NoSuchAlgorithmException {
         try {
-            return provider == null ? KeyFactory.getInstance("ML-KEM") : KeyFactory.getInstance("ML-KEM", provider);
-        } catch (NoSuchAlgorithmException e) {
             return provider == null ? KeyFactory.getInstance(variant) : KeyFactory.getInstance(variant, provider);
+        } catch (NoSuchAlgorithmException e) {
+            return provider == null ? KeyFactory.getInstance("ML-KEM") : KeyFactory.getInstance("ML-KEM", provider);
         }
     }
 
@@ -218,14 +261,18 @@ public final class KemBridge {
         }
     }
 
-    private static EncapsulationResult encapsulateBouncyCastleJdk17(PublicKey publicKey, Provider provider) {
+    static EncapsulationResult encapsulateBouncyCastleJdk17(PublicKey publicKey, Provider provider) {
         try {
             KeyGenerator kg = provider == null
                     ? KeyGenerator.getInstance("ML-KEM")
                     : KeyGenerator.getInstance("ML-KEM", provider);
-            Class<?> specClass = Class.forName("org.bouncycastle.jcajce.spec.KEMGenerateSpec");
-            Constructor<?> ctor = specClass.getConstructor(PublicKey.class, String.class);
-            AlgorithmParameterSpec spec = (AlgorithmParameterSpec) ctor.newInstance(publicKey, "AES");
+            // Must use Builder.withNoKdf() so Bouncy Castle returns the raw 32-byte FIPS 203 shared secret
+            // matching OpenJDK javax.crypto.KEM (default KEMGenerateSpec constructor applies KDF3/SHA-256).
+            Class<?> builderClass = Class.forName("org.bouncycastle.jcajce.spec.KEMGenerateSpec$Builder");
+            Constructor<?> ctor = builderClass.getConstructor(PublicKey.class, String.class, int.class);
+            Object builder = ctor.newInstance(publicKey, "AES", 256);
+            builderClass.getMethod("withNoKdf").invoke(builder);
+            AlgorithmParameterSpec spec = (AlgorithmParameterSpec) builderClass.getMethod("build").invoke(builder);
             kg.init(spec);
             Object secretWithEnc = kg.generateKey();
             Method getEnc = secretWithEnc.getClass().getMethod("getEncapsulation");
@@ -236,14 +283,17 @@ public final class KemBridge {
         }
     }
 
-    private static byte[] decapsulateBouncyCastleJdk17(PrivateKey privateKey, byte[] ciphertext, Provider provider) {
+    static byte[] decapsulateBouncyCastleJdk17(PrivateKey privateKey, byte[] ciphertext, Provider provider) {
         try {
             KeyGenerator kg = provider == null
                     ? KeyGenerator.getInstance("ML-KEM")
                     : KeyGenerator.getInstance("ML-KEM", provider);
-            Class<?> specClass = Class.forName("org.bouncycastle.jcajce.spec.KEMExtractSpec");
-            Constructor<?> ctor = specClass.getConstructor(PrivateKey.class, byte[].class, String.class);
-            AlgorithmParameterSpec spec = (AlgorithmParameterSpec) ctor.newInstance(privateKey, ciphertext, "AES");
+            // Must use Builder.withNoKdf() to match OpenJDK javax.crypto.KEM raw shared secret.
+            Class<?> builderClass = Class.forName("org.bouncycastle.jcajce.spec.KEMExtractSpec$Builder");
+            Constructor<?> ctor = builderClass.getConstructor(PrivateKey.class, byte[].class, String.class, int.class);
+            Object builder = ctor.newInstance(privateKey, ciphertext, "AES", 256);
+            builderClass.getMethod("withNoKdf").invoke(builder);
+            AlgorithmParameterSpec spec = (AlgorithmParameterSpec) builderClass.getMethod("build").invoke(builder);
             kg.init(spec);
             SecretKey key = kg.generateKey();
             return key.getEncoded();

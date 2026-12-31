@@ -500,6 +500,10 @@ public final class CiphertextInspector {
             sb.append("      \"authenticated\": ").append(info.authenticated()).append(",\n");
             sb.append("      \"quantumSafe\": ").append(info.quantumSafe() == null ? "null" : info.quantumSafe()).append(",\n");
             sb.append("      \"payloadBytes\": ").append(info.payloadBytes()).append(",\n");
+            String kid = info.keyId();
+            if (kid != null) {
+                sb.append("      \"keyId\": ").append(jsonString(kid)).append(",\n");
+            }
             sb.append("      \"findings\": [");
             int fi = 0;
             for (CiphertextFinding f : info.findings()) {
@@ -536,7 +540,8 @@ public final class CiphertextInspector {
             String key = info.format().name() + "|" + info.algorithm()
                     + "|" + info.symmetricKeyBits()
                     + "|" + info.asymmetricKeyBits()
-                    + "|" + info.kdfIterations();
+                    + "|" + info.kdfIterations()
+                    + "|" + info.keyId();
             grouped.computeIfAbsent(key, ignored -> new ArrayList<>()).add(item);
         }
 
@@ -598,6 +603,9 @@ public final class CiphertextInspector {
             sb.append("        { \"name\": \"jasypt:format\", \"value\": ").append(jsonString(info.format().name())).append(" },\n");
             sb.append("        { \"name\": \"jasypt:authenticated\", \"value\": ").append(jsonString(String.valueOf(info.authenticated()))).append(" },\n");
             sb.append("        { \"name\": \"jasypt:quantumSafe\", \"value\": ").append(jsonString(info.quantumSafe() == null ? "unknown" : info.quantumSafe().toString())).append(" }");
+            if (info.keyId() != null) {
+                sb.append(",\n        { \"name\": \"jasypt:keyId\", \"value\": ").append(jsonString(info.keyId())).append(" }");
+            }
             if (info.kdfIterations() != null) {
                 sb.append(",\n        { \"name\": \"jasypt:kdfIterations\", \"value\": ").append(jsonString(info.kdfIterations().toString())).append(" }");
             }
@@ -654,7 +662,7 @@ public final class CiphertextInspector {
                 int m = buf.getInt();
                 int t = buf.getInt();
                 int p = buf.get() & 0xFF;
-                if (m <= 0 || t <= 0 || p <= 0) {
+                if (m <= 0 || t <= 0 || p <= 0 || m < 8L * p) {
                     return invalid("Invalid JSB\\x03 Argon2id parameters (m=" + m + ", t=" + t + ", p=" + p + ")");
                 }
                 kdfAlg = "Argon2id(m=" + m + "KiB,t=" + t + ",p=" + p + ")";

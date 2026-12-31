@@ -335,8 +335,8 @@ mvn jasypt:keygen \
 
 **Parameters:**
 - `jasypt.plugin.suite` - Target suite: `xaes-256-gcm` (default), `aes-256-gcm`, `ml-kem-1024`, `x25519-ml-kem-768`, or `p384-ml-kem-1024`
-- `jasypt.plugin.out` - Output file path for symmetric keys (written `0600`; prints to stdout when omitted)
-- `jasypt.plugin.publicOut` / `jasypt.plugin.privateOut` - Output file paths for PQ / PQ-T hybrid key pairs (private key written `0600`)
+- `jasypt.plugin.out` - Output file path for symmetric keys (required; written atomically with `0600` permissions — secret keys are never logged to Maven output)
+- `jasypt.plugin.publicOut` / `jasypt.plugin.privateOut` - Output file paths for PQ / PQ-T hybrid key pairs (at least one required; private key written atomically with `0600` permissions — never logged)
 
 ### Secret-Safe Environment Inputs *(since `7.1.0`)*
 

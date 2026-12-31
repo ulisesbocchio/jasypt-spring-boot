@@ -53,7 +53,7 @@ Objective command and option reference for `jasypt` CLI (`6.1.0+`, Homebrew/inst
 
 | Flag | Maps To | Since |
 |---|---|---|
-| `--suite <name>` | `jasypt.encryptor.suite` (and `keygen` target suite: `xaes-256-gcm`, `argon2id-xaes-256-gcm`, `pbkdf2-xaes-256-gcm`, `ml-kem-1024`, `x25519-ml-kem-768`, `p384-ml-kem-1024`) | `7.2.0` |
+| `--suite <name>` | `jasypt.encryptor.suite` (encrypt/decrypt/wrap-dek suites: `xaes-256-gcm`, `argon2id-xaes-256-gcm`, `pbkdf2-xaes-256-gcm`, `ml-kem-1024`, `x25519-ml-kem-768`, `p384-ml-kem-1024`; `keygen` target suites: `aes-256-gcm`, `xaes-256-gcm`, `ml-kem-1024`, `x25519-ml-kem-768`, `p384-ml-kem-1024`) | `7.2.0` |
 | `--key-id <kid>` | `jasypt.encryptor.key-id` | `7.2.0` |
 | `--active-key-id <kid>` | `jasypt.encryptor.active-key-id` | `7.2.0` |
 | `--pq-public-key-location <loc>` | `jasypt.encryptor.pq-public-key-location` | `7.2.0` |

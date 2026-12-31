@@ -230,5 +230,22 @@ class CiphertextInspectorTest {
         assertTrue(cbom.contains("\"primitive\": \"kem\""));
         assertTrue(cbom.contains("\"nistQuantumSecurityLevel\": 5"));
         assertTrue(cbom.contains("JSB_V3_P384_ML_KEM_1024"));
+        assertEquals("pq-prod", pqInfo.keyId());
+        assertTrue(cbom.contains("\"name\": \"jasypt:keyId\", \"value\": \"pq-prod\""));
+
+        // Reject Argon2id JSB3 headers where m < 8 * p as INVALID_ENCODING
+        byte[] badArgon2Params = ByteBuffer.allocate(9 + 16)
+                .putInt(1) // m = 1 KiB < 8 * p (8)
+                .putInt(2)
+                .put((byte) 1)
+                .put(new byte[16])
+                .array();
+        byte[] badHeader = com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Envelope.encodeHeader(
+                com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Suite.ARGON2ID_XAES_256_GCM, 0, "bad-a2", badArgon2Params);
+        byte[] badPayload = com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Envelope.pack(
+                badHeader, new byte[24], new byte[24]);
+        CiphertextInspection badA2 = CiphertextInspector.inspect(Base64.getEncoder().encodeToString(badPayload));
+        assertEquals(CiphertextFormat.INVALID_ENCODING, badA2.format());
+        assertTrue(badA2.findings().contains(CiphertextFinding.INVALID));
     }
 }

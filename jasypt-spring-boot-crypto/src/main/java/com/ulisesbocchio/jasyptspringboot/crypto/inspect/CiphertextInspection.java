@@ -47,4 +47,25 @@ public record CiphertextInspection(
                 : Collections.unmodifiableSet(EnumSet.copyOf(findings));
         note = note == null ? "" : note;
     }
+
+    /**
+     * Returns the {@code JSB\x03} header {@code keyId} when present, or {@code null} if not set or not a {@code JSB\x03} envelope.
+     *
+     * @since 7.2.0
+     */
+    public String keyId() {
+        int start = note.indexOf(" [kid=");
+        if (start < 0) {
+            return null;
+        }
+        int valStart = start + " [kid=".length();
+        int end = note.indexOf("] [context-bound];", valStart);
+        if (end < 0) {
+            end = note.indexOf("]; ", valStart);
+        }
+        if (end < 0 && note.endsWith("]")) {
+            end = note.length() - 1;
+        }
+        return end > valStart ? note.substring(valStart, end) : null;
+    }
 }

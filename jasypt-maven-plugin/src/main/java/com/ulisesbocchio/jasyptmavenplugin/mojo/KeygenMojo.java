@@ -14,7 +14,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Locale;
 
 /**
@@ -44,13 +43,12 @@ public class KeygenMojo extends AbstractMojo {
         String rawSuite = suite == null ? "xaes-256-gcm" : suite.trim();
         String norm = rawSuite.toLowerCase(Locale.ROOT).replace('_', '-').replace('+', '-');
         if ("aes-256-gcm".equals(norm) || "xaes-256-gcm".equals(norm) || "xaes".equals(norm)) {
-            String keyB64 = PostQuantumKeys.generateRawAes256KeyBase64();
-            if (out != null && !out.isBlank()) {
-                writeKeyFile(Path.of(out), keyB64 + "\n", true);
-                log.info("Wrote 256-bit key (0600) to {}", out);
-            } else {
-                log.info("\n{}", keyB64);
+            if (out == null || out.isBlank()) {
+                throw new MojoExecutionException("jasypt.plugin.out is required for symmetric keygen (secret keys are never written to Maven logs)");
             }
+            String keyB64 = PostQuantumKeys.generateRawAes256KeyBase64();
+            writeKeyFile(Path.of(out), keyB64 + "\n", true);
+            log.info("Wrote 256-bit key (0600) to {}", out);
             return;
         }
         Jsb3Suite parsed;
@@ -62,18 +60,17 @@ public class KeygenMojo extends AbstractMojo {
         if (!parsed.isAsymmetricKem()) {
             throw new MojoExecutionException("jasypt.plugin.suite must be aes-256-gcm, xaes-256-gcm, ml-kem-1024, x25519-ml-kem-768, or p384-ml-kem-1024");
         }
+        if ((publicOut == null || publicOut.isBlank()) && (privateOut == null || privateOut.isBlank())) {
+            throw new MojoExecutionException("jasypt.plugin.publicOut and/or jasypt.plugin.privateOut are required for PQ keygen (private keys are never written to Maven logs)");
+        }
         PostQuantumKeys.GeneratedKeyPair kp = PostQuantumKeys.generateKeyPair(parsed, null);
-        if ((publicOut != null && !publicOut.isBlank()) || (privateOut != null && !privateOut.isBlank())) {
-            if (publicOut != null && !publicOut.isBlank()) {
-                writeKeyFile(Path.of(publicOut), kp.publicKeyPem(), false);
-                log.info("Wrote {} public key to {}", parsed.cliName(), publicOut);
-            }
-            if (privateOut != null && !privateOut.isBlank()) {
-                writeKeyFile(Path.of(privateOut), kp.privateKeyPem(), true);
-                log.info("Wrote {} private key (0600) to {}", parsed.cliName(), privateOut);
-            }
-        } else {
-            log.info("\n{}{}", kp.publicKeyPem(), kp.privateKeyPem());
+        if (publicOut != null && !publicOut.isBlank()) {
+            writeKeyFile(Path.of(publicOut), kp.publicKeyPem(), false);
+            log.info("Wrote {} public key to {}", parsed.cliName(), publicOut);
+        }
+        if (privateOut != null && !privateOut.isBlank()) {
+            writeKeyFile(Path.of(privateOut), kp.privateKeyPem(), true);
+            log.info("Wrote {} private key (0600) to {}", parsed.cliName(), privateOut);
         }
     }
 
@@ -86,13 +83,10 @@ public class KeygenMojo extends AbstractMojo {
             if (parent != null) {
                 Files.createDirectories(parent);
             }
-            AtomicFileWriter.write(path, content, StandardCharsets.UTF_8);
             if (ownerOnly) {
-                try {
-                    Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rw-------"));
-                } catch (UnsupportedOperationException ignored) {
-                    // Non-POSIX filesystems
-                }
+                AtomicFileWriter.writeOwnerOnly(path, content, StandardCharsets.UTF_8);
+            } else {
+                AtomicFileWriter.write(path, content, StandardCharsets.UTF_8);
             }
         } catch (IOException e) {
             throw new MojoExecutionException("Unable to write key file " + path, e);

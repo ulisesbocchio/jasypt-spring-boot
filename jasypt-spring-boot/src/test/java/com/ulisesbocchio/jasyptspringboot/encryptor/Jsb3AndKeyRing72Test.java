@@ -122,4 +122,53 @@ class Jsb3AndKeyRing72Test {
                 .doesNotContain("RING-SECRET-GCM")
                 .doesNotContain("RING-SECRET-PQ-PRIV");
     }
+
+    @Test
+    void applyDefaultsBeforeVersion7ClearsJsb3AndKeyRingSelectors() {
+        JasyptEncryptorConfigurationProperties props = new JasyptEncryptorConfigurationProperties();
+        props.setPassword("pw");
+        props.setSuite("argon2id-xaes-256-gcm");
+        props.setKeyId("k1");
+        props.setActiveKeyId("k1");
+        props.setWrappedDek("ENC(abc)");
+        props.setPqPrivateKeyString("priv");
+        var entry = new JasyptEncryptorConfigurationProperties.KeyRingEntry();
+        entry.setPassword("pw");
+        props.setKeys(new LinkedHashMap<>(Map.of("k1", entry)));
+
+        props.applyDefaultsBeforeVersion7();
+
+        assertThat(props.getSuite()).isNull();
+        assertThat(props.getKeyId()).isNull();
+        assertThat(props.getActiveKeyId()).isNull();
+        assertThat(props.getKeys()).isEmpty();
+        assertThat(props.getWrappedDek()).isNull();
+        assertThat(props.getPqPrivateKeyString()).isNull();
+    }
+
+    @Test
+    void partialPerKeyArgon2OverridePreservesGlobalMemoryAndCeilings() {
+        JasyptEncryptorConfigurationProperties props = new JasyptEncryptorConfigurationProperties();
+        props.getArgon2().setMemoryKib(2048);
+        props.getArgon2().setMaxMemoryKib(131072);
+        props.getArgon2().setIterations(2);
+        props.setActiveKeyId("k1");
+
+        var entry = new JasyptEncryptorConfigurationProperties.KeyRingEntry();
+        entry.setSuite("argon2id-xaes-256-gcm");
+        entry.setPassword("ring-pw");
+        var override = new JasyptEncryptorConfigurationProperties.Argon2OverrideProperties();
+        override.setIterations(3); // only override iterations; memoryKib & maxMemoryKib stay global!
+        entry.setArgon2(override);
+        props.setKeys(Map.of("k1", entry));
+
+        StringEncryptor ring = new StringEncryptorBuilder(props, "jasypt.encryptor").build();
+        String ct = ring.encrypt("merged-argon2-secret");
+        assertThat(ring.decrypt(ct)).isEqualTo("merged-argon2-secret");
+        // Verify merged params kept global memoryKib=2048 and override iterations=3
+        var env = Jsb3Envelope.parse(Base64.getDecoder().decode(ct));
+        var buf = java.nio.ByteBuffer.wrap(env.suiteParams());
+        assertThat(buf.getInt()).isEqualTo(2048);
+        assertThat(buf.getInt()).isEqualTo(3);
+    }
 }

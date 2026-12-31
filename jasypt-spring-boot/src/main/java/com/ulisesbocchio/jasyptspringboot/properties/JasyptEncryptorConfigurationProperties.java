@@ -503,6 +503,16 @@ public class JasyptEncryptorConfigurationProperties {
         asymmetricStrictHybrid = false;
         asymmetricHybridAuthenticated = false;
         asymmetricMinKeyBits = 0;
+        // Clear 7.2+ JSB3 / key-ring / wrapped-dek selectors so upgrade reads pre-7.x ciphertexts with pre-7.x defaults
+        suite = null;
+        keyId = null;
+        activeKeyId = null;
+        keys = new LinkedHashMap<>();
+        wrappedDek = null;
+        pqPublicKeyString = null;
+        pqPublicKeyLocation = null;
+        pqPrivateKeyString = null;
+        pqPrivateKeyLocation = null;
     }
 
     /**
@@ -620,6 +630,41 @@ public class JasyptEncryptorConfigurationProperties {
     }
 
     /**
+     * Per-key partial {@code Argon2id} overrides inside a key ring entry. Unset ({@code null}) fields inherit the
+     * top-level {@link Argon2ConfigurationProperties} values.
+     *
+     * @since 7.2.0
+     */
+    @Data
+    public static class Argon2OverrideProperties {
+        /** Optional memory cost override in KiB. Since 7.2.0. */
+        private Integer memoryKib;
+        /** Optional time cost / iterations override. Since 7.2.0. */
+        private Integer iterations;
+        /** Optional parallelism / lanes override. Since 7.2.0. */
+        private Integer parallelism;
+        /** Optional max memory cost ceiling override in KiB. Since 7.2.0. */
+        private Integer maxMemoryKib;
+        /** Optional max iterations ceiling override. Since 7.2.0. */
+        private Integer maxIterations;
+        /** Optional max parallelism ceiling override. Since 7.2.0. */
+        private Integer maxParallelism;
+
+        /** Merges any non-null override fields onto {@code base}, returning a complete {@link Argon2ConfigurationProperties}. */
+        public Argon2ConfigurationProperties mergeWith(Argon2ConfigurationProperties base) {
+            Argon2ConfigurationProperties effective = new Argon2ConfigurationProperties();
+            Argon2ConfigurationProperties defaults = base != null ? base : new Argon2ConfigurationProperties();
+            effective.setMemoryKib(memoryKib != null ? memoryKib : defaults.getMemoryKib());
+            effective.setIterations(iterations != null ? iterations : defaults.getIterations());
+            effective.setParallelism(parallelism != null ? parallelism : defaults.getParallelism());
+            effective.setMaxMemoryKib(maxMemoryKib != null ? maxMemoryKib : defaults.getMaxMemoryKib());
+            effective.setMaxIterations(maxIterations != null ? maxIterations : defaults.getMaxIterations());
+            effective.setMaxParallelism(maxParallelism != null ? maxParallelism : defaults.getMaxParallelism());
+            return effective;
+        }
+    }
+
+    /**
      * Individual key definition inside a live multi-key rotation ring ({@code jasypt.encryptor.keys.<kid>.*}).
      *
      * @since 7.2.0
@@ -649,8 +694,8 @@ public class JasyptEncryptorConfigurationProperties {
         private Integer keyObtentionIterations;
         /** Optional PBKDF2 PRF algorithm ({@code PBKDF2WithHmacSHA256} or {@code PBKDF2WithHmacSHA512}). Since 7.2.0. */
         private String gcmSecretKeyAlgorithm;
-        /** Optional Argon2id parameters override for this key entry. Since 7.2.0. */
+        /** Optional partial Argon2id parameters override for this key entry (unset fields inherit global {@code argon2.*}). Since 7.2.0. */
         @NestedConfigurationProperty
-        private Argon2ConfigurationProperties argon2;
+        private Argon2OverrideProperties argon2;
     }
 }

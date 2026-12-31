@@ -174,7 +174,9 @@ public class StringEncryptorBuilder {
                 .keyId(kid)
                 .provider(provider);
         JasyptEncryptorConfigurationProperties.Argon2ConfigurationProperties argon2 =
-                entry.getArgon2() != null ? entry.getArgon2() : configProps.getArgon2();
+                entry.getArgon2() != null
+                        ? entry.getArgon2().mergeWith(configProps.getArgon2())
+                        : configProps.getArgon2();
         Integer iters = entry.getKeyObtentionIterations() != null
                 ? entry.getKeyObtentionIterations()
                 : configProps.getKeyObtentionIterationsInt();

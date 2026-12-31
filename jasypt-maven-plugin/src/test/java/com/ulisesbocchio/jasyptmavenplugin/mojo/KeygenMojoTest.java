@@ -1,14 +1,17 @@
 package com.ulisesbocchio.jasyptmavenplugin.mojo;
 
+import org.apache.maven.plugin.MojoExecutionException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Base64;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class KeygenMojoTest {
 
@@ -16,8 +19,16 @@ class KeygenMojoTest {
     Path tempDir;
 
     @Test
-    void generatesSymmetricXaes256GcmKeyToFile() throws Exception {
+    void generatesSymmetricXaes256GcmKeyToFileWith0600EvenWhenOverwriting0644() throws Exception {
         Path keyFile = tempDir.resolve("keys/xaes.key");
+        Files.createDirectories(keyFile.getParent());
+        Files.writeString(keyFile, "old-placeholder");
+        try {
+            Files.setPosixFilePermissions(keyFile, PosixFilePermissions.fromString("rw-r--r--"));
+        } catch (UnsupportedOperationException ignored) {
+            // Non-POSIX
+        }
+
         KeygenMojo mojo = new KeygenMojo();
         setField(mojo, "suite", "xaes-256-gcm");
         setField(mojo, "out", keyFile.toString());
@@ -25,6 +36,26 @@ class KeygenMojoTest {
 
         assertThat(keyFile).isRegularFile();
         assertThat(Base64.getDecoder().decode(Files.readString(keyFile).trim())).hasSize(32);
+        try {
+            assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(keyFile))).isEqualTo("rw-------");
+        } catch (UnsupportedOperationException ignored) {
+            // Non-POSIX
+        }
+    }
+
+    @Test
+    void refusesToLogSymmetricOrPqPrivateKeysWithoutOutputPath() throws Exception {
+        KeygenMojo sym = new KeygenMojo();
+        setField(sym, "suite", "xaes-256-gcm");
+        assertThatThrownBy(sym::execute)
+                .isInstanceOf(MojoExecutionException.class)
+                .hasMessageContaining("jasypt.plugin.out");
+
+        KeygenMojo pq = new KeygenMojo();
+        setField(pq, "suite", "p384-ml-kem-1024");
+        assertThatThrownBy(pq::execute)
+                .isInstanceOf(MojoExecutionException.class)
+                .hasMessageContaining("jasypt.plugin.privateOut");
     }
 
     private static void setField(Object target, String name, Object value) throws Exception {

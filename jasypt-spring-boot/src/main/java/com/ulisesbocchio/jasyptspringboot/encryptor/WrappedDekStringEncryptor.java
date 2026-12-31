@@ -66,6 +66,29 @@ public class WrappedDekStringEncryptor implements StringEncryptor {
         return "ENC(" + masterEncryptor.encrypt(rawDekBase64) + ")";
     }
 
+    /**
+     * Returns the underlying master encryptor used to wrap/unwrap the shared 256-bit DEK.
+     *
+     * @return the master encryptor
+     * @since 7.2.0
+     */
+    public StringEncryptor masterEncryptor() {
+        return masterEncryptor;
+    }
+
+    /**
+     * Returns {@code true} if {@code candidate} matches the wrapped-DEK ciphertext managed by this encryptor
+     * (with or without {@code ENC(...)} delimiters), allowing file-level tooling to preserve
+     * {@code jasypt.encryptor.wrapped-dek} metadata rather than treating it as a DEK-encrypted property.
+     *
+     * @param candidate raw or {@code ENC(...)}-wrapped ciphertext token
+     * @return {@code true} if {@code candidate} is this encryptor's wrapped DEK
+     * @since 7.2.0
+     */
+    public boolean isWrappedDekValue(String candidate) {
+        return candidate != null && wrappedDek.equals(unwrapEnc(candidate.trim()));
+    }
+
     @Override
     public String encrypt(String message) {
         return getDekEncryptor().encrypt(message);

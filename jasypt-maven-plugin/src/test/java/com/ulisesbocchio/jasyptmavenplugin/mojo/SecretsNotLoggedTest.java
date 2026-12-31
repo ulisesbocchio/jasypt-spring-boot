@@ -181,6 +181,18 @@ class SecretsNotLoggedTest extends MojoTestSupport {
     }
 
     @Test
+    void keygenDoesNotLogGeneratedSecretKeyMaterial() throws Exception {
+        Path keyFile = dir.resolve("generated.key");
+        KeygenMojo mojo = new KeygenMojo();
+        set(mojo, "suite", "xaes-256-gcm");
+        set(mojo, "out", keyFile.toString());
+        String log = execute(mojo);
+        String keyMaterial = java.nio.file.Files.readString(keyFile).trim();
+
+        assertThat(log).contains(keyFile.toString()).doesNotContain(keyMaterial);
+    }
+
+    @Test
     void aValueThatCannotBeDecryptedIsNotNamedByItsEncryptedForm() throws Exception {
         String encryptedWithAnotherPassword = TestEncryptors.rejectedBy(encryptor, TestEncryptors.withPassword(OLD_PASSWORD), SECRET);
         Path file = file("application.properties", "password=ENC(" + encryptedWithAnotherPassword + ")\n");

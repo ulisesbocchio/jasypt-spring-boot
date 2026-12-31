@@ -12,6 +12,7 @@ import com.ulisesbocchio.jasyptspringboot.crypto.inspect.CiphertextInspector;
 import com.ulisesbocchio.jasyptspringboot.crypto.inspect.InspectedProperty;
 import com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Suite;
 import com.ulisesbocchio.jasyptspringboot.crypto.jsb3.PostQuantumKeys;
+import com.ulisesbocchio.jasyptspringboot.encryptor.DefaultLazyEncryptor;
 import com.ulisesbocchio.jasyptspringboot.encryptor.WrappedDekStringEncryptor;
 import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
 import com.ulisesbocchio.jasyptspringboot.util.AsymmetricCryptography;
@@ -33,8 +34,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.nio.file.attribute.PosixFilePermission;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.security.Provider;
 import java.security.Security;
 import java.util.ArrayList;
@@ -288,7 +287,15 @@ public final class JasyptCli {
                         oldGcmPasswordInput == null ? null : oldGcmPasswordInput.value,
                         encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix);
                 case "upgrade" -> upgradeFile(arguments, service, context, encryptPrefix, encryptSuffix, decryptPrefix, decryptSuffix);
-                case "wrap-dek" -> output.println(WrappedDekStringEncryptor.wrapNewDek(encryptor));
+                case "wrap-dek" -> {
+                    StringEncryptor resolved = encryptor instanceof DefaultLazyEncryptor lazy
+                            ? lazy.unwrap()
+                            : encryptor;
+                    StringEncryptor master = resolved instanceof WrappedDekStringEncryptor wde
+                            ? wde.masterEncryptor()
+                            : resolved;
+                    output.println(WrappedDekStringEncryptor.wrapNewDek(master));
+                }
                 default -> throw new CliException("unsupported command '" + command + "'");
             }
         }
@@ -375,14 +382,10 @@ public final class JasyptCli {
             if (parent != null) {
                 Files.createDirectories(parent);
             }
-            AtomicFileWriter.write(path, content, StandardCharsets.UTF_8);
             if (ownerOnly) {
-                try {
-                    Set<PosixFilePermission> perms = PosixFilePermissions.fromString("rw-------");
-                    Files.setPosixFilePermissions(path, perms);
-                } catch (UnsupportedOperationException ignored) {
-                    // Non-POSIX filesystems (e.g., Windows)
-                }
+                AtomicFileWriter.writeOwnerOnly(path, content, StandardCharsets.UTF_8);
+            } else {
+                AtomicFileWriter.write(path, content, StandardCharsets.UTF_8);
             }
         } catch (IOException e) {
             throw new CliException("Unable to write key file " + path + ": " + e.getMessage(), e);

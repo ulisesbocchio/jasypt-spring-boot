@@ -139,7 +139,10 @@ public final class Jsb3Encryptor implements ByteEncryptor, StringEncryptor {
             }
 
             public Builder keyId(String keyId) { this.keyId = keyId; return this; }
-            public Builder rawKey(byte[] rawKey) { this.rawKey = rawKey; return this; }
+            public Builder rawKey(byte[] rawKey) {
+                this.rawKey = rawKey == null ? null : rawKey.clone();
+                return this;
+            }
             public Builder rawKeyBase64(String base64) {
                 this.rawKey = base64 == null ? null : Base64.getDecoder().decode(base64.trim());
                 return this;
@@ -148,7 +151,10 @@ public final class Jsb3Encryptor implements ByteEncryptor, StringEncryptor {
                 this.password = password == null ? null : password.toCharArray();
                 return this;
             }
-            public Builder password(char[] password) { this.password = password; return this; }
+            public Builder password(char[] password) {
+                this.password = password == null ? null : password.clone();
+                return this;
+            }
             public Builder pqPublicKey(String pqPublicKey) { this.pqPublicKey = pqPublicKey; return this; }
             public Builder pqPrivateKey(String pqPrivateKey) { this.pqPrivateKey = pqPrivateKey; return this; }
             public Builder argon2MemoryKiB(int m) { this.argon2MemoryKiB = m; return this; }
@@ -170,6 +176,28 @@ public final class Jsb3Encryptor implements ByteEncryptor, StringEncryptor {
                 if ((suite == Jsb3Suite.ARGON2ID_XAES_256_GCM || suite == Jsb3Suite.PBKDF2_XAES_256_GCM)
                         && (password == null || password.length == 0)) {
                     throw new IllegalArgumentException(suite.cliName() + " requires a non-empty password");
+                }
+                if (suite == Jsb3Suite.ARGON2ID_XAES_256_GCM) {
+                    if (argon2Parallelism < 1 || argon2Parallelism > 255) {
+                        throw new IllegalArgumentException("Argon2id parallelism must be in [1, 255] to fit JSB3 wire encoding: " + argon2Parallelism);
+                    }
+                    if (argon2MaxParallelism < 1 || argon2MaxParallelism > 255) {
+                        throw new IllegalArgumentException("Argon2id maxParallelism must be in [1, 255]: " + argon2MaxParallelism);
+                    }
+                    Argon2id.validateBounds(argon2MemoryKiB, argon2Iterations, argon2Parallelism,
+                            argon2MaxMemoryKiB, argon2MaxIterations, argon2MaxParallelism);
+                }
+                if (suite == Jsb3Suite.PBKDF2_XAES_256_GCM) {
+                    if (pbkdf2Prf != PBKDF2_PRF_SHA256 && pbkdf2Prf != PBKDF2_PRF_SHA512) {
+                        throw new IllegalArgumentException("Unsupported PBKDF2 PRF ID: " + pbkdf2Prf);
+                    }
+                    if (pbkdf2MaxIterations < 1) {
+                        throw new IllegalArgumentException("PBKDF2 maxIterations must be >= 1: " + pbkdf2MaxIterations);
+                    }
+                    if (pbkdf2Iterations < 1 || pbkdf2Iterations > pbkdf2MaxIterations) {
+                        throw new IllegalArgumentException("PBKDF2 iterations " + pbkdf2Iterations
+                                + " outside configured decryption ceiling [1, " + pbkdf2MaxIterations + "]");
+                    }
                 }
                 if (suite.isAsymmetricKem() && (pqPublicKey == null || pqPublicKey.isBlank())
                         && (pqPrivateKey == null || pqPrivateKey.isBlank())) {
@@ -287,6 +315,9 @@ public final class Jsb3Encryptor implements ByteEncryptor, StringEncryptor {
     }
 
     private byte[] encryptArgon2idXaes(byte[] plaintext, int flags, String context) {
+        if (config.argon2Parallelism < 1 || config.argon2Parallelism > 255) {
+            throw new IllegalArgumentException("Argon2id parallelism must be in [1, 255]: " + config.argon2Parallelism);
+        }
         byte[] salt = randomBytes(SALT_BYTES);
         // SuiteParams: memoryKiB (4B BE) | iterations (4B BE) | parallelism (1B) | salt (16B) = 25 bytes
         byte[] params = ByteBuffer.allocate(9 + SALT_BYTES)
@@ -326,7 +357,11 @@ public final class Jsb3Encryptor implements ByteEncryptor, StringEncryptor {
         buf.get(salt);
         Argon2id.validateBounds(m, t, p, config.argon2MaxMemoryKiB, config.argon2MaxIterations, config.argon2MaxParallelism);
         byte[] key = getOrDeriveArgon2Key(m, t, p, salt);
-        return Xaes256Gcm.decrypt(key, env.nonce(), env.ciphertextWithTag(), aad, config.provider);
+        try {
+            return Xaes256Gcm.decrypt(key, env.nonce(), env.ciphertextWithTag(), aad, config.provider);
+        } finally {
+            Arrays.fill(key, (byte) 0);
+        }
     }
 
     private byte[] encryptPbkdf2Xaes(byte[] plaintext, int flags, String context) {
@@ -364,7 +399,11 @@ public final class Jsb3Encryptor implements ByteEncryptor, StringEncryptor {
                     + config.pbkdf2MaxIterations + "]");
         }
         byte[] key = getOrDerivePbkdf2Key(prf, iterations, salt);
-        return Xaes256Gcm.decrypt(key, env.nonce(), env.ciphertextWithTag(), aad, config.provider);
+        try {
+            return Xaes256Gcm.decrypt(key, env.nonce(), env.ciphertextWithTag(), aad, config.provider);
+        } finally {
+            Arrays.fill(key, (byte) 0);
+        }
     }
 
     private byte[] encryptKem(byte[] plaintext, int flags, String context) {
@@ -525,14 +564,23 @@ public final class Jsb3Encryptor implements ByteEncryptor, StringEncryptor {
 
     private byte[] getOrDeriveArgon2Key(int m, int t, int p, byte[] salt) {
         DerivedKeyId id = new DerivedKeyId(Jsb3Suite.ARGON2ID_XAES_256_GCM.id(), m, t, p, salt);
-        byte[] cached = derivedKeyCache.get(id);
-        if (cached != null) {
-            return cached;
+        synchronized (derivedKeyCache) {
+            byte[] cached = derivedKeyCache.get(id);
+            if (cached != null) {
+                return cached.clone();
+            }
         }
         byte[] pwdBytes = new String(config.password).getBytes(StandardCharsets.UTF_8);
         try {
             byte[] derived = Argon2id.deriveKey(pwdBytes, salt, m, t, p, Xaes256Gcm.KEY_BYTES);
-            derivedKeyCache.put(id, derived);
+            synchronized (derivedKeyCache) {
+                byte[] existing = derivedKeyCache.get(id);
+                if (existing != null) {
+                    Arrays.fill(derived, (byte) 0);
+                    return existing.clone();
+                }
+                derivedKeyCache.put(id, derived.clone());
+            }
             return derived;
         } finally {
             Arrays.fill(pwdBytes, (byte) 0);
@@ -541,12 +589,21 @@ public final class Jsb3Encryptor implements ByteEncryptor, StringEncryptor {
 
     private byte[] getOrDerivePbkdf2Key(int prf, int iterations, byte[] salt) {
         DerivedKeyId id = new DerivedKeyId(Jsb3Suite.PBKDF2_XAES_256_GCM.id(), prf, iterations, 0, salt);
-        byte[] cached = derivedKeyCache.get(id);
-        if (cached != null) {
-            return cached;
+        synchronized (derivedKeyCache) {
+            byte[] cached = derivedKeyCache.get(id);
+            if (cached != null) {
+                return cached.clone();
+            }
         }
         byte[] derived = derivePbkdf2Key(prf, iterations, salt);
-        derivedKeyCache.put(id, derived);
+        synchronized (derivedKeyCache) {
+            byte[] existing = derivedKeyCache.get(id);
+            if (existing != null) {
+                Arrays.fill(derived, (byte) 0);
+                return existing.clone();
+            }
+            derivedKeyCache.put(id, derived.clone());
+        }
         return derived;
     }
 

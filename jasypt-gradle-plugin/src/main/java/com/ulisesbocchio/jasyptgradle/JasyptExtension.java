@@ -9,7 +9,7 @@ import javax.inject.Inject;
 
 /**
  * Configuration shared by the Jasypt Gradle tasks.
- * @since 6.1.3
+ * @since 6.1.1
  */
 public class JasyptExtension {
     private final Property<String> password;

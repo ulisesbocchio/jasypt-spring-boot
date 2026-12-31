@@ -292,7 +292,7 @@ public class JasyptEncryptorConfigurationProperties {
     /**
      * Maximum iteration count accepted from a password-mode AES-GCM ciphertext header. Defaults to 1,000,000.
      * Raise this trusted local limit to read values created with a higher count. It does not limit the explicitly
-     * configured legacy iteration count. Since 6.0.0.
+     * configured legacy iteration count. Since 6.1.4.
      *
      * @see SimpleGCMConfig#getMaxDecryptionIterations()
      */
@@ -345,7 +345,7 @@ public class JasyptEncryptorConfigurationProperties {
      * Whether to wrap property sources during Spring Boot environment preparation, before bean definition post-processors run.
      * This is an opt-in integration for clients that read encrypted values from a {@code BeanDefinitionRegistryPostProcessor}.
      * It uses the built-in encryptor, detector, filter, and resolver; custom beans must not be relied on in this phase.
-     * Since 6.1.0.
+     * Since 6.0.0.
      */
     private boolean early = false;
 

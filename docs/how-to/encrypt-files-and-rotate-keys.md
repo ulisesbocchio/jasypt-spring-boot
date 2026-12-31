@@ -1,6 +1,6 @@
 [← Documentation Index](../README.md) · [CLI & Plugin Reference](../reference/cli-and-plugin-commands.md)
 
-> **Applies to:** `7.0.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/how-to/encrypt-files-and-rotate-keys.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** Maven encrypt 2.1.0 · reencrypt/load 3.0.4 · CLI/Gradle 6.1.3
+> **Applies to:** `7.0.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/how-to/encrypt-files-and-rotate-keys.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** Maven encrypt/load 3.0.0 · reencrypt 3.0.3 · CLI 6.1.0 · Gradle 6.1.1
 
 # How to Encrypt Files, Rotate Keys & Load Properties
 

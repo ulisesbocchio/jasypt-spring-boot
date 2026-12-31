@@ -4,7 +4,7 @@
 
 # CLI, Maven Plugin & Gradle Plugin Reference
 
-Objective command and option reference for `jasypt` CLI (`6.1.3+`, Homebrew/installer since `6.2.1`), `jasypt-maven-plugin` (`2.1.0+`), and `jasypt-gradle-plugin` (`6.1.3+`).
+Objective command and option reference for `jasypt` CLI (`6.1.0+`, Homebrew/installer since `6.2.1`), `jasypt-maven-plugin` (`3.0.0+`), and `jasypt-gradle-plugin` (`6.1.1+`).
 
 ---
 
@@ -13,13 +13,13 @@ Objective command and option reference for `jasypt` CLI (`6.1.3+`, Homebrew/inst
 | Operation | `jasypt` CLI | Maven Plugin (`jasypt:*`) | Gradle Plugin | Since |
 |---|---|---|---|---|
 | Print version | `jasypt --version` / `-V` | — | — | `6.2.1` |
-| Encrypt file in place (`DEC(...)` → `ENC(...)`) | `jasypt encrypt --file ...` | `mvn jasypt:encrypt` | `./gradlew jasyptEncrypt` | Maven `2.1.0` · CLI/Gradle `6.1.3` |
-| Print decrypted file to stdout | `jasypt decrypt --file ...` | `mvn jasypt:decrypt` | `./gradlew jasyptDecrypt` | Maven `2.1.0` · CLI/Gradle `6.1.3` |
-| Encrypt a single value | `jasypt encrypt-value --value ...` | `mvn jasypt:encrypt-value` | `./gradlew jasyptEncryptValue` | Maven `2.1.0` · CLI/Gradle `6.1.3` |
-| Decrypt a single value | `jasypt decrypt-value --value ...` | `mvn jasypt:decrypt-value` | `./gradlew jasyptDecryptValue` | Maven `2.1.0` · CLI/Gradle `6.1.3` |
-| Rotate keys/settings in place | `jasypt reencrypt --file ...` | `mvn jasypt:reencrypt` | `./gradlew jasyptReencrypt` | Maven `3.0.4` · CLI/Gradle `6.1.3` |
-| Upgrade from an older major version | `jasypt upgrade --file ...` | `mvn jasypt:upgrade` | `./gradlew jasyptUpgrade` | Maven `6.0.0` · CLI/Gradle `6.1.3` |
-| Load decrypted properties into build | — | `mvn jasypt:load` | — | `3.0.4` |
+| Encrypt file in place (`DEC(...)` → `ENC(...)`) | `jasypt encrypt --file ...` | `mvn jasypt:encrypt` | `./gradlew jasyptEncrypt` | Maven `3.0.0` · CLI `6.1.0` · Gradle `6.1.1` |
+| Print decrypted file to stdout | `jasypt decrypt --file ...` | `mvn jasypt:decrypt` | `./gradlew jasyptDecrypt` | Maven `3.0.0` · CLI `6.1.0` · Gradle `6.1.1` |
+| Encrypt a single value | `jasypt encrypt-value --value ...` | `mvn jasypt:encrypt-value` | `./gradlew jasyptEncryptValue` | Maven `3.0.0` · CLI `6.1.0` · Gradle `6.1.1` |
+| Decrypt a single value | `jasypt decrypt-value --value ...` | `mvn jasypt:decrypt-value` | `./gradlew jasyptDecryptValue` | Maven `3.0.0` · CLI `6.1.0` · Gradle `6.1.1` |
+| Rotate keys/settings in place | `jasypt reencrypt --file ...` | `mvn jasypt:reencrypt` | `./gradlew jasyptReencrypt` | Maven `3.0.3` · CLI `6.1.0` · Gradle `6.1.1` |
+| Upgrade from an older major version | `jasypt upgrade --file ...` | `mvn jasypt:upgrade` | `./gradlew jasyptUpgrade` | Maven `3.0.3` · CLI `6.1.0` · Gradle `6.1.1` |
+| Load decrypted properties into build | — | `mvn jasypt:load` | — | `3.0.0` |
 
 ---
 
@@ -29,17 +29,17 @@ Objective command and option reference for `jasypt` CLI (`6.1.3+`, Homebrew/inst
 
 | Flag | Default | Since | Description |
 |---|---|---|---|
-| `-h`, `--help` | — | `6.1.3` | Print usage and exit `0` |
+| `-h`, `--help` | — | `6.1.0` | Print usage and exit `0` |
 | `-V`, `--version` | — | `6.2.1` | Print `jasypt <version>` and exit `0` |
-| `--file <path>` | — | `6.1.3` | Target `.properties` or `.yml` file (`encrypt`, `decrypt`, `reencrypt`, `upgrade`) |
-| `--value <value>` | — | `6.1.3` | Target value (`encrypt-value`, `decrypt-value`) |
-| `--config <location>` | `optional:file:./src/main/resources/` | `6.1.3` | Spring `spring.config.location` |
-| `--profile <profile>` | — | `6.1.4` | Active Spring profile (`spring.profiles.active`) |
-| `--encoding <charset>` | `UTF-8` | `6.1.3` | File character encoding (strict UTF-8 / charset validation) |
-| `--encrypt-prefix <text>` | `ENC(` | `6.1.3` | Encrypted value prefix |
-| `--encrypt-suffix <text>` | `)` | `6.1.3` | Encrypted value suffix |
-| `--decrypt-prefix <text>` | `DEC(` | `6.1.3` | Plaintext marker prefix |
-| `--decrypt-suffix <text>` | `)` | `6.1.3` | Plaintext marker suffix |
+| `--file <path>` | — | `6.1.0` | Target `.properties` or `.yml` file (`encrypt`, `decrypt`, `reencrypt`, `upgrade`) |
+| `--value <value>` | — | `6.1.0` | Target value (`encrypt-value`, `decrypt-value`) |
+| `--config <location>` | `optional:file:./src/main/resources/` | `6.1.0` | Spring `spring.config.location` |
+| `--profile <profile>` | — | `6.1.0` | Active Spring profile (`spring.profiles.active`) |
+| `--encoding <charset>` | `UTF-8` | `6.1.0` | File character encoding (strict UTF-8 / charset validation) |
+| `--encrypt-prefix <text>` | `ENC(` | `6.1.0` | Encrypted value prefix |
+| `--encrypt-suffix <text>` | `)` | `6.1.0` | Encrypted value suffix |
+| `--decrypt-prefix <text>` | `DEC(` | `6.1.0` | Plaintext marker prefix |
+| `--decrypt-suffix <text>` | `)` | `6.1.0` | Plaintext marker suffix |
 
 ### AES-256-GCM Options
 
@@ -74,8 +74,8 @@ Objective command and option reference for `jasypt` CLI (`6.1.3+`, Homebrew/inst
 | Flag | Maps To | Since |
 |---|---|---|
 | `--password-env <name>` | `jasypt.encryptor.password` *(literal from env)* | `6.1.4` |
-| `--password <password>` | `jasypt.encryptor.password` *(legacy, resolves Spring placeholders)* | `6.1.3` |
-| `--algorithm <alg>` | `jasypt.encryptor.algorithm` | `6.1.3` |
+| `--password <password>` | `jasypt.encryptor.password` *(legacy, resolves Spring placeholders)* | `6.1.0` |
+| `--algorithm <alg>` | `jasypt.encryptor.algorithm` | `6.1.0` |
 | `--key-obtention-iterations <n>` | `jasypt.encryptor.key-obtention-iterations` | `6.2.1` |
 | `--salt-generator-classname <class>` | `jasypt.encryptor.salt-generator-classname` | `6.2.1` |
 | `--iv-generator-classname <class>` | `jasypt.encryptor.iv-generator-classname` | `6.2.1` |
@@ -90,12 +90,12 @@ Objective command and option reference for `jasypt` CLI (`6.1.3+`, Homebrew/inst
 
 | Flag | Since | Description |
 |---|---|---|
-| `--old-major-version <3\|4\|5\|6>` | `6.1.3` *(default `6` since `7.0.0`)* | Previous major version preset for `upgrade` (use `reencrypt` for `2.x` values) |
-| `--old-password-env <name>` / `--old-password <val>` | `6.1.4` / `6.1.3` | Previous password for `reencrypt` |
+| `--old-major-version <3\|4\|5\|6>` | `6.1.0` *(default `6` since `7.0.0`)* | Previous major version preset for `upgrade` (use `reencrypt` for `2.x` values) |
+| `--old-password-env <name>` / `--old-password <val>` | `6.1.4` / `6.1.0` | Previous password for `reencrypt` |
 | `--old-gcm-secret-key-password-env <name>` / `--old-gcm-secret-key-password <val>` | `6.1.4` | Previous GCM password for `reencrypt` |
 | `--old-gcm-secret-key-location` / `--old-gcm-secret-key-string` / `--old-gcm-secret-key-salt` / `--old-gcm-secret-key-algorithm` / `--old-gcm-legacy-decryption` | `6.1.4` | Previous GCM settings for `reencrypt` |
 | `--old-private-key-location` / `--old-private-key-string` / `--old-private-key-format` / `--old-asymmetric-*` | `6.1.4` *(hardened `6.2.0`)* | Previous asymmetric settings for `reencrypt` |
-| `--old-algorithm` / `--old-key-obtention-iterations` / `--old-salt-generator-classname` / `--old-iv-generator-classname` / `--old-string-output-type` / `--old-provider-name` / `--old-provider-class-name` / `--old-pool-size` | `6.1.3`–`6.1.4` | Previous PBE settings for `reencrypt` |
+| `--old-algorithm` / `--old-key-obtention-iterations` / `--old-salt-generator-classname` / `--old-iv-generator-classname` / `--old-string-output-type` / `--old-provider-name` / `--old-provider-class-name` / `--old-pool-size` | `6.1.0`–`6.1.4` | Previous PBE settings for `reencrypt` |
 
 > Tip: Use `--option=value` when a value begins with `--`.
 

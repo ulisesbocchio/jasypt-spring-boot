@@ -82,7 +82,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
   - *Migration:* See [`docs/migration/upgrading-to-6.x.md`](docs/migration/upgrading-to-6.x.md) (`jasypt upgrade --old-major-version 5` or `key-obtention-iterations=1000` / `gcm-legacy-decryption=true`).
 
 ### Added
-- `jasypt:upgrade` Maven goal, `jasypt-cli`, and `jasypt-gradle-plugin` (`6.1.3+`).
+- Early property wrapping (`jasypt.encryptor.early`), `jasypt:upgrade` `5.x` preset, `jasypt-cli` (`6.1.0+`), and `jasypt-gradle-plugin` (`6.1.1+`).
 
 ---
 

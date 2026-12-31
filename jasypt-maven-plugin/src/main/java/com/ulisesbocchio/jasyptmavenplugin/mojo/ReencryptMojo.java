@@ -11,7 +11,7 @@ import org.apache.maven.plugins.annotations.Parameter;
  *
  * @author Sergio.U.Bocchio
  * @version $Id: $Id
- * @since 3.0.4
+ * @since 3.0.3
  */
 @Mojo(name = "reencrypt", defaultPhase = LifecyclePhase.PROCESS_RESOURCES)
 public class ReencryptMojo extends AbstractReencryptMojo {

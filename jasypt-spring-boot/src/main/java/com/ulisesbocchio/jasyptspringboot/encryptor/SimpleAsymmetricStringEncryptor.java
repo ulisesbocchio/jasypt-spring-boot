@@ -6,7 +6,7 @@ package com.ulisesbocchio.jasyptspringboot.encryptor;
  *
  * @author Ulises Bocchio
  * @version $Id: $Id
- * @since 2.1.0
+ * @since 2.1.1
  */
 public class SimpleAsymmetricStringEncryptor extends ByteEncryptorStringEncryptorDelegate {
 

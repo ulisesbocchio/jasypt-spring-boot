@@ -13,7 +13,7 @@ import org.springframework.core.env.ConfigurableEnvironment;
  *
  * @author Sergio.U.Bocchio
  * @version $Id: $Id
- * @since 6.0.0
+ * @since 3.0.3
  */
 @Mojo(name = "upgrade", defaultPhase = LifecyclePhase.PROCESS_RESOURCES)
 public class UpgradeMojo extends AbstractReencryptMojo {

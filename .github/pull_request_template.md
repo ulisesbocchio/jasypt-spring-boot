@@ -2,7 +2,7 @@
 <!-- Concise user-facing description of what changed and why. Reference issues with Fixes #123 or Refs #123. -->
 
 ## Breaking Changes
-<!-- Explicitly list every breaking API, behavior, default, or dependency change with a before/after migration note, OR write "None — backwards compatible." Apply the `breaking-change` label whenever this section is non-empty. -->
+<!-- Explicitly list every breaking API, behavior, default, or dependency change with a before/after migration note, OR write "None — backwards compatible." Apply the `breaking-change` label ONLY when this PR introduces an actual breaking change (do not apply it for "None — backwards compatible."). -->
 
 ## Compatibility / Migration
 <!-- Note new opt-in flags, defaults, deprecations (`@Deprecated(since = "...", forRemoval = true)`), or migration guide links. -->

@@ -10,6 +10,13 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+---
+
+## [6.2.2] - 2026-12-31
+
+### Security
+- **Embedded-fragment boundary placeholder hardening (`GHSA-24pg-x5hq-7v4j`, #520):** Backported the `DefaultPropertyResolver` fix for `jasypt.encryptor.property.decrypt-embedded=true` preventing cross-boundary placeholder collisions with trailing `\` or `$`, unclosed `${`, adjacent secrets, and empty-secret collapses, while preserving chained encrypted lookups. Thanks to `@harshkumarse92-ship-it` for the responsible disclosure.
+
 ### Changed
 - Enabled multi-version CI and Maven Central / GitHub Release automation on the `support/6.x` maintenance trunk (`--latest=false` when `7.x` is higher, paired with `jasypt-spring-boot-samples@support/6.x`).
 
@@ -93,7 +100,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ### Legacy Line
 - Final Spring Boot `2.x` release.
 
-[Unreleased]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-6.2.1...support/6.x
+[Unreleased]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-6.2.2...support/6.x
+[6.2.2]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-6.2.1...jasypt-spring-boot-parent-6.2.2
 [6.2.1]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-6.2.0...jasypt-spring-boot-parent-6.2.1
 [6.2.0]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-6.1.4...jasypt-spring-boot-parent-6.2.0
 [6.1.4]: https://github.com/ulisesbocchio/jasypt-spring-boot/compare/jasypt-spring-boot-parent-6.1.3...jasypt-spring-boot-parent-6.1.4

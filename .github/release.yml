@@ -8,27 +8,28 @@ changelog:
     authors:
       - dependabot
   categories:
-    - title: Breaking Changes
+    - title: "⚠️ Breaking Changes"
       labels:
         - breaking-change
-    - title: Security
+        - breaking
+    - title: "🔒 Security"
       labels:
         - security
-    - title: New Features & Enhancements
+    - title: "🚀 New Features & Enhancements"
       labels:
         - feature
         - enhancement
-    - title: Bug Fixes
+    - title: "🐛 Bug Fixes"
       labels:
         - bug
         - spring cloud refresh
-    - title: Performance
+    - title: "⚡ Performance"
       labels:
         - performance
-    - title: Documentation
+    - title: "📚 Documentation"
       labels:
         - doc update
-    - title: CI & Build
+    - title: "🧰 CI & Build"
       labels:
         - ci
         - dependencies

@@ -4,6 +4,8 @@
 
 **Zero-boilerplate property encryption for Spring Boot 4 — authenticated AES-256-GCM, RSA hybrid, and PBE, with a standalone CLI, Maven plugin, and Gradle plugin.**
 
+> **Maintenance Trunk (`6.2.x`):** You are viewing docs for the `6.2.x` maintenance branch (`support/6.x`). Looking for the latest release? Switch to **[`7.0.x` (Current, zero `org.jasypt` runtime dependency)](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/master)** ([Upgrading to `7.0`](https://github.com/ulisesbocchio/jasypt-spring-boot/blob/master/docs/migration/upgrading-to-7.0.md)) · [`4.0.x` (Spring Boot 3.5)](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x) · [`6.2.x` Samples](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/support/6.x) · [Changelog](CHANGELOG.md).
+
 [![Java CI](https://github.com/ulisesbocchio/jasypt-spring-boot/actions/workflows/maven.yml/badge.svg)](https://github.com/ulisesbocchio/jasypt-spring-boot/actions/workflows/maven.yml)
 [![Maven Central](https://img.shields.io/maven-central/v/com.github.ulisesbocchio/jasypt-spring-boot-starter?style=flat-square&label=Maven%20Central)](https://central.sonatype.com/artifact/com.github.ulisesbocchio/jasypt-spring-boot-starter)
 [![Java](https://img.shields.io/badge/Java-17%20%7C%2021%20%7C%2025-ED8B00?style=flat-square)](https://adoptium.net/)

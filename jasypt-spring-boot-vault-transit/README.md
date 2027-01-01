@@ -9,7 +9,7 @@ Wraps freshly generated 256-bit Data Encryption Keys (DEKs) through Vault's Tran
 ## When to Use This Module
 
 - You run **HashiCorp Vault** (self-hosted, Vault Enterprise, or HCP Vault) and want Vault Transit to hold master keys and enforce ACLs/audit logs without pulling Spring Vault or heavy third-party HTTP libraries into your app.
-- You want GitOps-friendly `ENC(...)` values in `application.yml` with centralized Vault key rotation and revocation (new unwraps fail immediately; running processes honor cached DEKs until `cache-ttl` expiry, and `wrapped-dek` or `cache-mode=MEMORY` properties until refresh/restart).
+- You want GitOps-friendly `ENC(...)` values in `application.yml` with centralized Vault key rotation and revocation (new unwraps fail immediately; cached DEKs remain usable until `cache-ttl` expiry, `cache-mode=MEMORY` property caches clear on refresh/restart, and `wrapped-dek` retains its shared DEK in the singleton encryptor until application restart or encryptor bean replacement).
 - **When NOT to use:** Offline/air-gapped apps (use `JSB\x03` `xaes-256-gcm` / `ML-KEM`), or Stage 2 `jasypt.encryptor.early=true` `ConfigData` bootstrap (Vault Transit registers a Spring `@Bean` inside the `ApplicationContext`, which runs after `ConfigData` loading).
 
 ---

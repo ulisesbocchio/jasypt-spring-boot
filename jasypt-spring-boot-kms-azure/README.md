@@ -57,7 +57,7 @@ Keep `jasypt-spring-boot-starter` and add this optional module:
 
 - If `jasypt.encryptor.kms.azure.key-identifier` is **not** set, the entire auto-configuration backs off cleanly.
 - **Versioned key rotation:** Configure a **versionless** `key-identifier` (`https://my-vault.vault.azure.net/keys/app-key`). On wrap, the exact key version URL returned by Key Vault is stored in the authenticated `JSB\x03` header; on unwrap after rotation, `AzureKmsKeyWrapper` validates the same vault origin and key name (blocking cross-vault redirects) and uses a bounded LRU cache of version-pinned `CryptographyClient`s built from your `TokenCredential`.
-- **Custom wiring escape hatches:** Supply a custom `@Bean TokenCredential` (reused for both primary and rotated version clients), or a custom `@Bean CryptographyClient`. Registering a custom `CryptographyClient` suppresses the auto-configured `TokenCredential`, so if you also need versioned key rotation under a versionless `key-identifier`, register an `@Bean AzureVersionedClientResolver` (or `@Bean TokenCredential`) as well.
+- **Custom wiring escape hatches:** Supply a custom `@Bean TokenCredential` (reused for both primary and rotated version clients), or a custom `@Bean CryptographyClient`. Registering a custom `CryptographyClient` suppresses the auto-configured `TokenCredential`, so if you also need versioned key rotation under a versionless `key-identifier`, register a matching `@Bean AzureVersionedClientResolver` (or `@Bean TokenCredential` if default HTTP/proxy settings suffice — custom HTTP pipelines or proxies on your `CryptographyClient` are not carried over by `TokenCredential` alone).
 
 ---
 

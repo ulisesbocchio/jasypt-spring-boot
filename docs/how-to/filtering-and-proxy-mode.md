@@ -77,7 +77,7 @@ Final classes and command-line sources automatically fall back to wrappers.
 During Spring Boot 4 startup, property sources are read across four distinct stages:
 
 1. **`BootstrapRegistryInitializer`** — initializes `BootstrapContext` before the `Environment` exists.
-2. **`ConfigDataEnvironmentPostProcessor`** (`HIGHEST_PRECEDENCE + 10`) — processes `spring.config.import` and invokes vendor `ConfigDataLocationResolver`s (such as Alibaba Nacos, Spring Cloud Consul, or Spring Cloud Vault). Resolvers that retrieve the `BindHandler` registered by Jasypt (`EarlyEncryptablePropertiesBindHandler`, or a custom `BindHandler` delegating to it) from `BootstrapContext` and pass it to `context.getBinder().bind(...)` decrypt `ENC(...)` values during `ConfigData` loading.
+2. **`ConfigDataEnvironmentPostProcessor`** (`HIGHEST_PRECEDENCE + 10`) — processes `spring.config.import` and invokes `ConfigDataLocationResolver`s (such as Alibaba Nacos, Spring Cloud Consul, or custom resolvers). Resolvers that explicitly opt in by retrieving the `BindHandler` registered by Jasypt (`EarlyEncryptablePropertiesBindHandler`, or a custom `BindHandler` delegating to it) from `BootstrapContext` and passing it to `context.getBinder().bind(...)` decrypt `ENC(...)` values during `ConfigData` loading. Resolvers that do not pass the registered `BindHandler` (for example, Spring Cloud Vault's `VaultConfigLocationResolver`) are not decrypted during Stage 2.
 3. **`EarlyEncryptablePropertySourcesEnvironmentPostProcessor`** (`HIGHEST_PRECEDENCE + 100`) — wraps loaded `PropertySource`s during environment preparation (for integrations reading properties inside a `BeanDefinitionRegistryPostProcessor`).
 4. **Standard `BeanFactoryPostProcessor`** *(default)* — wraps `PropertySource`s once the `ApplicationContext` is created and custom `StringEncryptor` beans are available.
 
@@ -88,7 +88,7 @@ When an external config client binds credentials during Stage 2 (`ConfigData` lo
 ```yaml
 spring:
   config:
-    import: optional:nacos:app.yml   # or consul:, vault:, or any custom ConfigDataLocationResolver
+    import: optional:nacos:app.yml   # or consul:, or any ConfigDataLocationResolver that passes BootstrapContext's BindHandler
 
 jasypt:
   encryptor:
@@ -115,7 +115,7 @@ vendor:
 
 ### Custom `ConfigDataLocationResolver` Contract
 
-`EarlyEncryptablePropertiesBootstrapRegistryInitializer` (auto-registered via `META-INF/spring.factories`) calls `registry.registerIfAbsent(BindHandler.class, ...)` so any user-supplied `BindHandler` registration always takes precedence. Vendor or custom `ConfigDataLocationResolver`s participate automatically by passing the registered `BindHandler` to `context.getBinder()`:
+`EarlyEncryptablePropertiesBootstrapRegistryInitializer` (auto-registered via `META-INF/spring.factories`) calls `registry.registerIfAbsent(BindHandler.class, ...)` so any user-supplied `BindHandler` registration always takes precedence. Vendor or custom `ConfigDataLocationResolver`s explicitly opt in by retrieving the registered `BindHandler` from `BootstrapContext` and passing it to `context.getBinder()`:
 
 ```java
 BindHandler handler = context.getBootstrapContext().isRegistered(BindHandler.class)

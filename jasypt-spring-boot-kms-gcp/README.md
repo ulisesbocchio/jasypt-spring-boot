@@ -34,8 +34,8 @@ Keep `jasypt-spring-boot-starter` and add this optional module:
 `GcpKmsAutoConfiguration` calls `KeyManagementServiceClient.create()`, which automatically uses Google **Application Default Credentials (ADC)**:
 
 1. `GOOGLE_APPLICATION_CREDENTIALS` environment variable pointing to a service-account or workload-identity-federation JSON file
-2. GKE Workload Identity Federation, Cloud Run, App Engine, or GCE attached service account (via the GCP metadata server)
-3. Local developer credentials created with `gcloud auth application-default login`
+2. Local developer credentials created with `gcloud auth application-default login` (`~/.config/gcloud/application_default_credentials.json`)
+3. GKE Workload Identity Federation, Cloud Run, App Engine, or GCE attached service account (via the GCP metadata server)
 
 **Minimum IAM Roles:**
 - **Application runtime service account:** `roles/cloudkms.cryptoKeyDecrypter` on the CryptoKey
@@ -54,7 +54,7 @@ Keep `jasypt-spring-boot-starter` and add this optional module:
 | `jasyptStringEncryptor` (`KmsEnvelopeEncryptor` or `WrappedDekStringEncryptor`) | `@ConditionalOnMissingBean(name = "jasyptStringEncryptor")` | Encrypts/decrypts `ENC(...)` values automatically for `@Value`, `@ConfigurationProperties`, and `Environment` |
 
 - If `jasypt.encryptor.kms.gcp.key-resource-name` is **not** set, the entire auto-configuration backs off cleanly.
-- To supply explicit credentials, custom endpoints, or mocks in tests, register your own `@Bean KeyManagementServiceClient` — the wrapper and encryptor will use it automatically.
+- To supply explicit credentials, custom endpoints, or mocks in tests, register your own `@Bean KeyManagementServiceClient` — the wrapper and encryptor will use it automatically. Note that overriding only `KmsKeyWrapper` does not suppress `KeyManagementServiceClient.create()`, so supply a custom/mock `KeyManagementServiceClient` bean as well when bypassing ADC.
 
 ---
 

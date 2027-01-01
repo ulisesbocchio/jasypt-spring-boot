@@ -23,7 +23,7 @@ Use a Cloud KMS or Vault Transit module when you want **GitOps-friendly encrypte
 
 | Scenario | Best Choice | Why |
 |---|---|---|
-| **Production apps on AWS / GCP / Azure / Vault with Workload Identity** | **Cloud KMS / Vault starter (`7.3.0+`)** | Zero master secret in env vars; access governed by IAM/RBAC/Vault ACLs; centralized audit logs (CloudTrail / Cloud Audit Logs / Azure Monitor / Vault Audit); instant key revocation & rotation. |
+| **Production apps on AWS / GCP / Azure / Vault with Workload Identity** | **Cloud KMS / Vault starter (`7.3.0+`)** | Zero master secret in env vars; access governed by IAM/RBAC/Vault ACLs; centralized audit logs (CloudTrail / Cloud Audit Logs / Azure Monitor / Vault Audit); centralized key rotation & revocation (new unwraps fail immediately, while running processes honor cached DEKs until `cache-ttl` expiry and already-bound Spring properties or `wrapped-dek` until refresh/restart). |
 | **Many `ENC(...)` properties per app + strict KMS API quota/latency** | **Cloud KMS / Vault starter + `jasypt.encryptor.wrapped-dek`** | Makes **1 KMS unwrap call at startup** instead of 1 per property, while keeping per-property ciphertexts compact (~116 chars). |
 | **Air-gapped / offline apps or zero cloud dependencies** | **`JSB\x03` `xaes-256-gcm` / `argon2id-xaes-256-gcm` / `ML-KEM`** | No network dependency on KMS at startup. |
 | **Stage 2 `ConfigData` bootstrap (`jasypt.encryptor.early=true`)** | **Built-in `JSB\x03` / AES-GCM / RSA (NOT KMS starters)** | KMS starters register Spring `@Bean`s inside the `ApplicationContext`, which does not exist yet during `ConfigDataLocationResolver` execution. |
@@ -50,7 +50,7 @@ Because `jasypt-spring-boot`'s `DefaultLazyEncryptor` automatically picks up any
 
 ### Custom Wiring Escape Hatches (Optional)
 
-Every auto-configured bean is guarded by `@ConditionalOnMissingBean`. If you need custom credentials, proxy settings, VPC/FIPS endpoints, retry policies, or mocks in tests, define **just the bean you want to replace** and the rest of the starter still auto-wires around it:
+Every auto-configured bean is guarded by `@ConditionalOnMissingBean`. If you need custom credentials, proxy settings, VPC/FIPS endpoints, retry policies, or mocks in tests, define **just the bean you want to replace** and the rest of the starter still auto-wires around it. Note that overriding only `KmsKeyWrapper` does **not** suppress the starter's auto-configured provider client bean (for example, `GcpKmsAutoConfiguration` still calls `KeyManagementServiceClient.create()` via ADC), so if your custom `KmsKeyWrapper` replaces cloud connectivity or runs without default cloud credentials, also supply a custom/mock provider client bean (or omit the starter's activation property and register `jasyptStringEncryptor` directly):
 
 | Provider | Override This Bean to Customize Transport / Auth | Override This Bean for Custom Wrapping |
 |---|---|---|
@@ -77,8 +77,8 @@ Every auto-configured bean is guarded by `@ConditionalOnMissingBean`. If you nee
 
 - **How it authenticates:** `AwsKmsAutoConfiguration` builds `KmsClient.builder().build()`, which uses AWS SDK v2's standard `DefaultCredentialsProvider` chain automatically:
   1. Java system properties (`aws.accessKeyId` / `aws.secretAccessKey`) or environment variables (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`)
-  2. EKS IRSA (`AWS_WEB_IDENTITY_TOKEN_FILE` + `AWS_ROLE_ARN`) or EKS Pod Identity (`AWS_CONTAINER_CREDENTIALS_FULL_URI`)
-  3. Shared credentials / AWS SSO profile (`~/.aws/credentials`, `~/.aws/config`, `AWS_PROFILE`)
+  2. EKS IRSA (`AWS_WEB_IDENTITY_TOKEN_FILE` + `AWS_ROLE_ARN` — requires adding `software.amazon.awssdk:sts` to your app) or EKS Pod Identity (`AWS_CONTAINER_CREDENTIALS_FULL_URI`)
+  3. Shared credentials / AWS SSO profile (`~/.aws/credentials`, `~/.aws/config`, `AWS_PROFILE` — SSO profiles require adding `software.amazon.awssdk:sso` and `software.amazon.awssdk:ssooidc`)
   4. ECS task role or EC2 Instance Metadata Service (IMDSv2)
 - **Minimum IAM permissions:**
   - **Runtime app role:** `kms:Decrypt` on the target key ARN (least privilege — app cannot encrypt new values unless needed)
@@ -119,10 +119,10 @@ Every auto-configured bean is guarded by `@ConditionalOnMissingBean`. If you nee
 
 ### Google Cloud KMS (`jasypt-spring-boot-kms-gcp`)
 
-- **How it authenticates:** `GcpKmsAutoConfiguration` calls `KeyManagementServiceClient.create()`, which uses Google **Application Default Credentials (ADC)** automatically:
+- **How it authenticates:** `GcpKmsAutoConfiguration` calls `KeyManagementServiceClient.create()`, which uses Google **Application Default Credentials (ADC)** automatically in this order:
   1. `GOOGLE_APPLICATION_CREDENTIALS` environment variable pointing to a service-account or workload-identity-federation JSON file
-  2. GKE Workload Identity Federation, Cloud Run, App Engine, or GCE attached service account (via metadata server)
-  3. Local developer credentials from `gcloud auth application-default login`
+  2. Local developer credentials from `gcloud auth application-default login` (`~/.config/gcloud/application_default_credentials.json`)
+  3. GKE Workload Identity Federation, Cloud Run, App Engine, or GCE attached service account (via the GCP metadata server)
 - **Minimum IAM roles:**
   - **Runtime service account:** `roles/cloudkms.cryptoKeyDecrypter` on the CryptoKey
   - **CI / developer encrypting secrets:** `roles/cloudkms.cryptoKeyEncrypter` on the CryptoKey
@@ -192,7 +192,7 @@ Every auto-configured bean is guarded by `@ConditionalOnMissingBean`. If you nee
            cache-max-entries: 64
    ```
    - **Key rotation under a versionless `key-identifier`:** On wrap, `AzureKmsKeyWrapper` records the exact versioned key URL returned by Key Vault inside the authenticated `JSB\x03` header. When unwrapping an older ciphertext after the key rotates, it validates that the embedded URL has the **exact same vault origin and key name** (blocking cross-vault/SSRF redirection) and resolves a cached version-pinned `CryptographyClient` using the active `TokenCredential`.
-   - **Custom wiring escape hatches:** Register a custom `@Bean TokenCredential` (reused for both primary and rotated version clients), a custom `@Bean CryptographyClient`, and/or a custom `@Bean AzureVersionedClientResolver` if you supply a bespoke `CryptographyClient` with custom HTTP pipelines or proxies.
+   - **Custom wiring escape hatches:** Register a custom `@Bean TokenCredential` (reused for both primary and rotated version clients), or a custom `@Bean CryptographyClient`. Note that registering a custom `CryptographyClient` suppresses the auto-configured `TokenCredential`, so if you also need versioned key rotation under a versionless `key-identifier`, also register an `@Bean AzureVersionedClientResolver` (or `@Bean TokenCredential`) — otherwise rotated unwraps fall back to the primary client and will fail across key versions.
 
 ---
 
@@ -254,7 +254,7 @@ Encrypt individual secrets using your application's `StringEncryptor` bean (or a
 // Example: encrypt a property value using AWS KMS (swap in GcpKmsKeyWrapper / AzureKmsKeyWrapper / VaultTransitKeyWrapper)
 try (KmsClient kms = KmsClient.builder().region(Region.US_EAST_1).build();
      KmsEnvelopeEncryptor encryptor = new KmsEnvelopeEncryptor(KmsEnvelopeEncryptor.Config
-             .builder(new AwsKmsKeyWrapper(kms, keyArn, Map.of("service", "checkout")))
+             .builder(new AwsKmsKeyWrapper(kms, keyArn, Map.of("service", "checkout", "env", "prod")))
              .keyId("aws-prod-1")
              .build())) {
     String encPassword = "ENC(" + encryptor.encrypt("db-password-value") + ")";

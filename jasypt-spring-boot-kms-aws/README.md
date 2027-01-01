@@ -9,7 +9,7 @@ Wraps freshly generated 256-bit Data Encryption Keys (DEKs) via AWS KMS SDK v2 (
 ## When to Use This Module
 
 - You run Spring Boot on **EKS, ECS, EC2, or Lambda** and want AWS IAM (IRSA / Pod Identity / task role) to authorize secret decryption instead of storing a master password or raw AES key in environment variables or Kubernetes `Secret`s.
-- You want CloudTrail audit logs for every DEK unwrap, AWS KMS key policies/encryption context enforcement, and instant key revocation.
+- You want CloudTrail audit logs for every DEK unwrap, AWS KMS key policies/encryption context enforcement, and centralized key revocation (new unwraps fail immediately; running processes honor cached DEKs until `cache-ttl` expiry, and `wrapped-dek` or `cache-mode=MEMORY` properties until refresh/restart).
 - **When NOT to use:** Offline/air-gapped apps (use `JSB\x03` `xaes-256-gcm` / `ML-KEM`), or Stage 2 `jasypt.encryptor.early=true` `ConfigData` bootstrap (KMS starters create Spring `@Bean`s inside the `ApplicationContext`, which runs after `ConfigData` loading).
 
 ---
@@ -34,8 +34,8 @@ Keep `jasypt-spring-boot-starter` and add this optional module:
 `AwsKmsAutoConfiguration` constructs `KmsClient.builder().build()`, which automatically uses AWS SDK v2's **`DefaultCredentialsProvider` chain**:
 
 1. System properties (`aws.accessKeyId` / `aws.secretAccessKey`) or environment variables (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`)
-2. EKS IRSA (`AWS_WEB_IDENTITY_TOKEN_FILE` + `AWS_ROLE_ARN`) or EKS Pod Identity (`AWS_CONTAINER_CREDENTIALS_FULL_URI`)
-3. Shared credentials / AWS SSO profile (`~/.aws/credentials`, `AWS_PROFILE`)
+2. EKS IRSA (`AWS_WEB_IDENTITY_TOKEN_FILE` + `AWS_ROLE_ARN` — add optional `software.amazon.awssdk:sts` to your app, since this starter includes only `software.amazon.awssdk:kms`) or EKS Pod Identity (`AWS_CONTAINER_CREDENTIALS_FULL_URI`)
+3. Shared credentials / AWS SSO profile (`~/.aws/credentials`, `AWS_PROFILE` — SSO profiles require adding `software.amazon.awssdk:sso` and `software.amazon.awssdk:ssooidc`)
 4. ECS Task IAM Role or EC2 Instance Metadata Service (IMDSv2)
 
 **Minimum IAM Permissions:**

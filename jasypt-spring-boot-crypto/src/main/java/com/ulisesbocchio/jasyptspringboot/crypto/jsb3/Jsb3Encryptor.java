@@ -280,6 +280,8 @@ public final class Jsb3Encryptor implements ByteEncryptor, StringEncryptor {
             case PBKDF2_XAES_256_GCM -> encryptPbkdf2Xaes(plaintext, flags, context);
             case ML_KEM_1024_AES_256_GCM, X25519_ML_KEM_768_AES_256_GCM, P384_ML_KEM_1024_AES_256_GCM ->
                     encryptKem(plaintext, flags, context);
+            case KMS_ENVELOPE_XAES_256_GCM -> throw new IllegalArgumentException(
+                    "Suite kms-envelope (0x20) requires KmsEnvelopeEncryptor with a KmsKeyWrapper");
         };
     }
 
@@ -303,6 +305,8 @@ public final class Jsb3Encryptor implements ByteEncryptor, StringEncryptor {
             case PBKDF2_XAES_256_GCM -> decryptPbkdf2Xaes(env, aad);
             case ML_KEM_1024_AES_256_GCM, X25519_ML_KEM_768_AES_256_GCM, P384_ML_KEM_1024_AES_256_GCM ->
                     decryptKem(env, aad);
+            case KMS_ENVELOPE_XAES_256_GCM -> throw new IllegalArgumentException(
+                    "Suite kms-envelope (0x20) requires KmsEnvelopeEncryptor with a KmsKeyWrapper");
         };
     }
 

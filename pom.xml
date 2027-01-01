@@ -16,6 +16,10 @@
         <spring.boot.version>4.2.1</spring.boot.version>
         <spring.cloud.version>2026.0.1</spring.cloud.version>
         <jasypt.version>1.9.3</jasypt.version>
+        <aws.sdk.version>2.61.10</aws.sdk.version>
+        <gcp.kms.version>2.109.0</gcp.kms.version>
+        <azure.keyvault.keys.version>4.13.2</azure.keyvault.keys.version>
+        <azure.identity.version>1.19.1</azure.identity.version>
         <maven.compiler.version>3.16.0</maven.compiler.version>
     </properties>
 
@@ -24,6 +28,10 @@
         <module>jasypt-spring-boot</module>
         <module>jasypt-spring-boot-starter</module>
         <module>jasypt-spring-boot-jasypt-compat</module>
+        <module>jasypt-spring-boot-kms-aws</module>
+        <module>jasypt-spring-boot-kms-gcp</module>
+        <module>jasypt-spring-boot-kms-azure</module>
+        <module>jasypt-spring-boot-vault-transit</module>
         <module>jasypt-maven-plugin</module>
         <module>jasypt-cli</module>
         <module>jasypt-gradle-plugin</module>
@@ -232,6 +240,26 @@
             <dependency>
                 <groupId>com.github.ulisesbocchio</groupId>
                 <artifactId>jasypt-spring-boot-jasypt-compat</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.github.ulisesbocchio</groupId>
+                <artifactId>jasypt-spring-boot-kms-aws</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.github.ulisesbocchio</groupId>
+                <artifactId>jasypt-spring-boot-kms-gcp</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.github.ulisesbocchio</groupId>
+                <artifactId>jasypt-spring-boot-kms-azure</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.github.ulisesbocchio</groupId>
+                <artifactId>jasypt-spring-boot-vault-transit</artifactId>
                 <version>${project.version}</version>
             </dependency>
         </dependencies>

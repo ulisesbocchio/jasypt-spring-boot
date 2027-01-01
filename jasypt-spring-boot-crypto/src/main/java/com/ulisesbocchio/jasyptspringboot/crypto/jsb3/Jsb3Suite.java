@@ -25,7 +25,15 @@ public enum Jsb3Suite {
     X25519_ML_KEM_768_AES_256_GCM(0x11, "x25519-ml-kem-768", "X25519+ML-KEM-768+AES-256-GCM", 12, 256, 3, true),
 
     /** {@code 0x12}: CNSA 2.0 PQ/T Hybrid {@code P-384 + ML-KEM-1024} + {@code HKDF-SHA-384} + {@code AES-256-GCM}. */
-    P384_ML_KEM_1024_AES_256_GCM(0x12, "p384-ml-kem-1024", "P-384+ML-KEM-1024+AES-256-GCM", 12, 256, 5, true);
+    P384_ML_KEM_1024_AES_256_GCM(0x12, "p384-ml-kem-1024", "P-384+ML-KEM-1024+AES-256-GCM", 12, 256, 5, true),
+
+    /**
+     * {@code 0x20}: Cloud KMS / Vault Transit envelope ({@code AWS KMS}, {@code GCP KMS}, {@code Azure Key Vault},
+     * {@code Vault Transit}) wrapping a 256-bit DEK with C2SP {@code XAES-256-GCM}.
+     *
+     * @since 7.3.0
+     */
+    KMS_ENVELOPE_XAES_256_GCM(0x20, "kms-envelope", "KMS-Envelope+XAES-256-GCM", Xaes256Gcm.NONCE_BYTES, 256, 0, false);
 
     private final int id;
     private final String cliName;
@@ -104,8 +112,9 @@ public enum Jsb3Suite {
             case "ml-kem-1024", "mlkem1024", "ml-kem-1024-aes-256-gcm" -> ML_KEM_1024_AES_256_GCM;
             case "x25519-ml-kem-768", "ml-kem-768-x25519", "xwing", "x-wing", "x25519-ml-kem-768-aes-256-gcm" -> X25519_ML_KEM_768_AES_256_GCM;
             case "p384-ml-kem-1024", "p-384-ml-kem-1024", "ml-kem-1024-p384", "p384-ml-kem-1024-aes-256-gcm" -> P384_ML_KEM_1024_AES_256_GCM;
+            case "kms-envelope", "kms-envelope-xaes-256-gcm", "kms" -> KMS_ENVELOPE_XAES_256_GCM;
             default -> throw new IllegalArgumentException("Unknown JSB3 suite: '" + name
-                    + "' (expected xaes-256-gcm, argon2id-xaes-256-gcm, pbkdf2-xaes-256-gcm, ml-kem-1024, x25519-ml-kem-768, or p384-ml-kem-1024)");
+                    + "' (expected xaes-256-gcm, argon2id-xaes-256-gcm, pbkdf2-xaes-256-gcm, ml-kem-1024, x25519-ml-kem-768, p384-ml-kem-1024, or kms-envelope)");
         };
     }
 }

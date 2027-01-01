@@ -4,6 +4,7 @@ import com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Argon2id;
 import com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Encryptor;
 import com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Envelope;
 import com.ulisesbocchio.jasyptspringboot.crypto.jsb3.Jsb3Suite;
+import com.ulisesbocchio.jasyptspringboot.crypto.kms.KmsEnvelopeEncryptor;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -596,6 +597,7 @@ public final class CiphertextInspector {
                     || info.format() == CiphertextFormat.JSB_V3_ML_KEM_1024
                     || info.format() == CiphertextFormat.JSB_V3_X25519_ML_KEM_768
                     || info.format() == CiphertextFormat.JSB_V3_P384_ML_KEM_1024
+                    || info.format() == CiphertextFormat.JSB_V3_KMS_ENVELOPE
                     || info.format() == CiphertextFormat.ASYMMETRIC_HYBRID_V2
                     || info.format() == CiphertextFormat.ASYMMETRIC_HYBRID_V1) {
                 sb.append("          \"mode\": \"gcm\",\n");
@@ -705,6 +707,35 @@ public final class CiphertextInspector {
                     + kidSuffix + ctxSuffix + "; NIST Level 3 post-quantum + classical hybrid.";
             case P384_ML_KEM_1024_AES_256_GCM -> note = "Authenticated JSB\\x03 CNSA 2.0 PQ/T hybrid P-384 + ML-KEM-1024 + AES-256-GCM"
                     + kidSuffix + ctxSuffix + "; NIST Level 5 post-quantum + P-384 hybrid.";
+            case KMS_ENVELOPE_XAES_256_GCM -> {
+                KmsEnvelopeEncryptor.SuiteParams kmsParams;
+                try {
+                    kmsParams = KmsEnvelopeEncryptor.parseSuiteParams(env.suiteParams());
+                } catch (IllegalArgumentException e) {
+                    return invalid("Invalid JSB\\x03 KMS envelope parameters: " + e.getMessage());
+                }
+                String kmsAlg = "KMS-Envelope(" + kmsParams.providerId() + ")+XAES-256-GCM";
+                String kmsNote = "Authenticated JSB\\x03 Cloud KMS envelope (" + kmsParams.providerId()
+                        + ", wrappedDEK=" + kmsParams.wrappedDek().length + "B) + XAES-256-GCM"
+                        + kidSuffix + ctxSuffix
+                        + "; payload uses quantum-resistant AES-256, overall quantum safety depends on backing KMS key.";
+                return new CiphertextInspection(
+                        CiphertextFormat.JSB_V3_KMS_ENVELOPE,
+                        encoding,
+                        kmsAlg,
+                        suite.symmetricKeyBits(),
+                        null,
+                        null,
+                        null,
+                        null,
+                        true,
+                        null,
+                        bytes.length,
+                        findings,
+                        kmsNote,
+                        env.keyId().isEmpty() ? null : env.keyId()
+                );
+            }
             default -> note = "Authenticated JSB\\x03 " + suite.displayName() + kidSuffix + ctxSuffix;
         }
 
@@ -715,6 +746,7 @@ public final class CiphertextInspector {
             case ML_KEM_1024_AES_256_GCM -> CiphertextFormat.JSB_V3_ML_KEM_1024;
             case X25519_ML_KEM_768_AES_256_GCM -> CiphertextFormat.JSB_V3_X25519_ML_KEM_768;
             case P384_ML_KEM_1024_AES_256_GCM -> CiphertextFormat.JSB_V3_P384_ML_KEM_1024;
+            case KMS_ENVELOPE_XAES_256_GCM -> CiphertextFormat.JSB_V3_KMS_ENVELOPE;
         };
 
         return new CiphertextInspection(
@@ -1015,7 +1047,8 @@ public final class CiphertextInspector {
 
     private static String cbomPrimitive(CiphertextFormat format) {
         return switch (format) {
-            case JSB_V2_AES_256_GCM, JSB_V3_XAES_256_GCM, JSB_V3_ARGON2ID_XAES_256_GCM, JSB_V3_PBKDF2_XAES_256_GCM -> "ae";
+            case JSB_V2_AES_256_GCM, JSB_V3_XAES_256_GCM, JSB_V3_ARGON2ID_XAES_256_GCM,
+                    JSB_V3_PBKDF2_XAES_256_GCM, JSB_V3_KMS_ENVELOPE -> "ae";
             case JSB_V3_ML_KEM_1024, JSB_V3_X25519_ML_KEM_768, JSB_V3_P384_ML_KEM_1024 -> "kem";
             case ASYMMETRIC_HYBRID_V2, ASYMMETRIC_HYBRID_V1 -> "pke";
             case OPAQUE_UNVERSIONED, INVALID_ENCODING -> "unknown";
@@ -1041,7 +1074,8 @@ public final class CiphertextInspector {
     private static int classicalSecurityLevel(CiphertextInspection info) {
         return switch (info.format()) {
             case JSB_V2_AES_256_GCM, JSB_V3_XAES_256_GCM, JSB_V3_ARGON2ID_XAES_256_GCM,
-                    JSB_V3_PBKDF2_XAES_256_GCM, JSB_V3_ML_KEM_1024, JSB_V3_P384_ML_KEM_1024 -> 256;
+                    JSB_V3_PBKDF2_XAES_256_GCM, JSB_V3_ML_KEM_1024, JSB_V3_P384_ML_KEM_1024,
+                    JSB_V3_KMS_ENVELOPE -> 256;
             case JSB_V3_X25519_ML_KEM_768 -> 192;
             case ASYMMETRIC_HYBRID_V2, ASYMMETRIC_HYBRID_V1 -> {
                 int bits = info.asymmetricKeyBits() == null ? 0 : info.asymmetricKeyBits();
@@ -1060,7 +1094,8 @@ public final class CiphertextInspector {
             case JSB_V2_AES_256_GCM, JSB_V3_XAES_256_GCM, JSB_V3_ARGON2ID_XAES_256_GCM,
                     JSB_V3_PBKDF2_XAES_256_GCM, JSB_V3_ML_KEM_1024, JSB_V3_P384_ML_KEM_1024 -> 5;
             case JSB_V3_X25519_ML_KEM_768 -> 3;
-            case ASYMMETRIC_HYBRID_V2, ASYMMETRIC_HYBRID_V1, OPAQUE_UNVERSIONED, INVALID_ENCODING -> 0;
+            case JSB_V3_KMS_ENVELOPE, ASYMMETRIC_HYBRID_V2, ASYMMETRIC_HYBRID_V1,
+                    OPAQUE_UNVERSIONED, INVALID_ENCODING -> 0;
         };
     }
 

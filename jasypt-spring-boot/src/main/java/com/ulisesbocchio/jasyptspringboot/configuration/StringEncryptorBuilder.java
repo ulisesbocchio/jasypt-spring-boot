@@ -252,6 +252,10 @@ public class StringEncryptorBuilder {
                 b.pqPublicKey(pubPem);
                 b.pqPrivateKey(privPem);
             }
+            case KMS_ENVELOPE_XAES_256_GCM -> throw new IllegalStateException(
+                    "Suite 'kms-envelope' requires an optional Cloud KMS / Vault starter module "
+                            + "(jasypt-spring-boot-kms-aws, jasypt-spring-boot-kms-gcp, jasypt-spring-boot-kms-azure, "
+                            + "or jasypt-spring-boot-vault-transit) or a custom KmsEnvelopeEncryptor bean");
         }
     }
 

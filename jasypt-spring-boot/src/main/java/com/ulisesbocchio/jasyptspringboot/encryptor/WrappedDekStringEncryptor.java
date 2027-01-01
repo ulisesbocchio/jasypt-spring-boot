@@ -22,7 +22,7 @@ import java.util.Base64;
  *
  * @since 7.2.0
  */
-public class WrappedDekStringEncryptor implements StringEncryptor {
+public class WrappedDekStringEncryptor implements StringEncryptor, AutoCloseable {
 
     private final StringEncryptor masterEncryptor;
     private final String wrappedDek;
@@ -107,6 +107,13 @@ public class WrappedDekStringEncryptor implements StringEncryptor {
     @Override
     public String decrypt(String encryptedMessage) {
         return getDekEncryptor().decrypt(encryptedMessage);
+    }
+
+    @Override
+    public void close() throws Exception {
+        if (masterEncryptor instanceof AutoCloseable closeable) {
+            closeable.close();
+        }
     }
 
     private Jsb3Encryptor getDekEncryptor() {

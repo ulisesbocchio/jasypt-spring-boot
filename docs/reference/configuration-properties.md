@@ -123,3 +123,42 @@ Complete reference for all `jasypt.encryptor.*` properties bound by `JasyptEncry
 | `jasypt.encryptor.cache-mode` | `MEMORY` | `7.1.0` | Decrypted property cache policy: `MEMORY` (cache until refresh), `NONE` (never retain plaintext in cache), or `TTL` (evict after `cache-ttl`) |
 | `jasypt.encryptor.cache-ttl` | `5m` | `7.1.0` | Time-to-live for cached decrypted values when `cache-mode=TTL` (Spring Boot `Duration`, e.g., `30s`, `5m`) |
 | `jasypt.encryptor.bootstrap` | `true` | `1.17` | Starter only: enables encryptable properties in a Spring Cloud bootstrap context |
+
+---
+
+## Optional Cloud KMS & Vault Transit Starters (`7.3.0+`)
+
+These properties apply only when the corresponding optional starter module is on the classpath. See [Cloud KMS & Vault Transit Envelopes](../how-to/cloud-kms-and-vault-envelopes.md).
+
+| Property | Default | Since | Description |
+|---|---|---|---|
+| `jasypt.encryptor.kms.aws.key-id` | `-` | `7.3.0` | AWS KMS key ID, key ARN, alias name, or alias ARN (activates `jasypt-spring-boot-kms-aws`) |
+| `jasypt.encryptor.kms.aws.region` | `-` | `7.3.0` | Optional AWS region override (defaults to AWS SDK region provider chain) |
+| `jasypt.encryptor.kms.aws.endpoint-override` | `-` | `7.3.0` | Optional custom AWS KMS endpoint URI (VPC endpoint or LocalStack) |
+| `jasypt.encryptor.kms.aws.encryption-context.*` | *(empty)* | `7.3.0` | Optional AWS KMS encryption context key-value pairs bound to wrap/unwrap requests |
+| `jasypt.encryptor.kms.aws.key-alias-id` | `-` | `7.3.0` | Optional short `kid` stamped into `JSB\x03` headers (1–64 UTF-8 bytes) |
+| `jasypt.encryptor.kms.aws.cache-ttl` | `5m` | `7.3.0` | TTL for bounded unwrapped-DEK cache (`0s` disables caching) |
+| `jasypt.encryptor.kms.aws.cache-max-entries` | `64` | `7.3.0` | Maximum unwrapped DEKs cached in memory (`0` disables caching) |
+| `jasypt.encryptor.kms.gcp.key-resource-name` | `-` | `7.3.0` | Full Google Cloud KMS CryptoKey resource name (activates `jasypt-spring-boot-kms-gcp`) |
+| `jasypt.encryptor.kms.gcp.additional-authenticated-data` | `-` | `7.3.0` | Optional UTF-8 AAD forwarded to GCP KMS Encrypt and Decrypt calls |
+| `jasypt.encryptor.kms.gcp.key-alias-id` | `-` | `7.3.0` | Optional short `kid` stamped into `JSB\x03` headers |
+| `jasypt.encryptor.kms.gcp.cache-ttl` | `5m` | `7.3.0` | TTL for bounded unwrapped-DEK cache (`0s` disables caching) |
+| `jasypt.encryptor.kms.gcp.cache-max-entries` | `64` | `7.3.0` | Maximum unwrapped DEKs cached in memory (`0` disables caching) |
+| `jasypt.encryptor.kms.azure.key-identifier` | `-` | `7.3.0` | Full Azure Key Vault key identifier URL (activates `jasypt-spring-boot-kms-azure`) |
+| `jasypt.encryptor.kms.azure.wrap-algorithm` | `RSA-OAEP-256` | `7.3.0` | Azure Key Vault key-wrap algorithm (`RSA-OAEP-256`, `A256KW`, etc.) |
+| `jasypt.encryptor.kms.azure.key-alias-id` | `-` | `7.3.0` | Optional short `kid` stamped into `JSB\x03` headers |
+| `jasypt.encryptor.kms.azure.cache-ttl` | `5m` | `7.3.0` | TTL for bounded unwrapped-DEK cache (`0s` disables caching) |
+| `jasypt.encryptor.kms.azure.cache-max-entries` | `64` | `7.3.0` | Maximum unwrapped DEKs cached in memory (`0` disables caching) |
+| `jasypt.encryptor.kms.vault.uri` | `-` | `7.3.0` | Vault server base URI (`https://` enforced for non-loopback hosts; activates `jasypt-spring-boot-vault-transit` alongside `key-name`) |
+| `jasypt.encryptor.kms.vault.token` | `-` | `7.3.0` | Vault authentication token (optional when `token-file` or `VAULT_TOKEN` env var is set) |
+| `jasypt.encryptor.kms.vault.token-file` | `-` | `7.3.0` | Path to a file containing the Vault token (e.g. Vault Agent sink) |
+| `jasypt.encryptor.kms.vault.namespace` | `-` | `7.3.0` | Optional Vault Enterprise / HCP Vault namespace (`X-Vault-Namespace`) |
+| `jasypt.encryptor.kms.vault.mount` | `transit` | `7.3.0` | Vault Transit secrets engine mount path |
+| `jasypt.encryptor.kms.vault.key-name` | `-` | `7.3.0` | Vault Transit encryption key name |
+| `jasypt.encryptor.kms.vault.context` | `-` | `7.3.0` | Optional UTF-8 key-derivation context (Base64-encoded before sending to Vault) |
+| `jasypt.encryptor.kms.vault.allow-insecure-http` | `false` | `7.3.0` | Explicitly allow plaintext `http://` for non-loopback Vault URIs |
+| `jasypt.encryptor.kms.vault.connect-timeout` | `5s` | `7.3.0` | HTTP connect timeout for Vault Transit requests |
+| `jasypt.encryptor.kms.vault.read-timeout` | `10s` | `7.3.0` | HTTP read timeout for Vault Transit requests |
+| `jasypt.encryptor.kms.vault.key-alias-id` | `-` | `7.3.0` | Optional short `kid` stamped into `JSB\x03` headers |
+| `jasypt.encryptor.kms.vault.cache-ttl` | `5m` | `7.3.0` | TTL for bounded unwrapped-DEK cache (`0s` disables caching) |
+| `jasypt.encryptor.kms.vault.cache-max-entries` | `64` | `7.3.0` | Maximum unwrapped DEKs cached in memory (`0` disables caching) |

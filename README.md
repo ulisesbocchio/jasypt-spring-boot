@@ -194,7 +194,7 @@ For architectural internals and security tradeoffs, see [Architecture & Security
 
 - **Lookup Reference:** [Encryption Primer & Mode Reference](jasypt-spring-boot-crypto/ENCRYPTION-PRIMER.md) · [All `jasypt.encryptor.*` Properties](docs/reference/configuration-properties.md) · [CLI Flags, Maven Goals & Gradle Tasks](docs/reference/cli-and-plugin-commands.md) · [Release & Multi-Version Policy](docs/reference/release-and-versioning.md)
 - **Changelog & Upgrading:** [Changelog (with Breaking Changes)](CHANGELOG.md) · [Upgrading to `7.0.0` (From `6.x`)](docs/migration/upgrading-to-7.0.md) · [Preparing for `7.0.0` (Starting in `6.2+`)](docs/migration/preparing-for-7.0.md) · [Upgrading from `5.x` or `4.x` to `6.x`](docs/migration/upgrading-to-6.x.md)
-- **Module READMEs:** [`jasypt-cli`](jasypt-cli/README.md) · [`jasypt-maven-plugin`](jasypt-maven-plugin/README.md) · [`jasypt-gradle-plugin`](jasypt-gradle-plugin/README.md) · [`jasypt-spring-boot-crypto`](jasypt-spring-boot-crypto/README.md) · [`jasypt-spring-boot-jasypt-compat`](jasypt-spring-boot-jasypt-compat/README.md)
+- **Module READMEs:** [`jasypt-cli`](jasypt-cli/README.md) · [`jasypt-maven-plugin`](jasypt-maven-plugin/README.md) · [`jasypt-gradle-plugin`](jasypt-gradle-plugin/README.md) · [`jasypt-spring-boot-crypto`](jasypt-spring-boot-crypto/README.md) · [`jasypt-spring-boot-jasypt-compat`](jasypt-spring-boot-jasypt-compat/README.md) · [Cloud KMS & Vault Transit (`aws`, `gcp`, `azure`, `vault-transit`)](docs/how-to/cloud-kms-and-vault-envelopes.md)
 
 ---
 

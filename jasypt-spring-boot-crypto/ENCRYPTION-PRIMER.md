@@ -109,7 +109,7 @@ A common source of confusion is when to use **`jasypt.encryptor.suite`** (CLI `-
 | **`jasypt.encryptor.algorithm`** | `--algorithm <name>` | Selects the **classical (non-`JSB\x03`)** algorithm when `suite` is **not** set. Defaults to `AES-256-GCM` for password mode in `7.0+`; set to `PBEWITHHMACSHA512ANDAES_256` to opt into legacy Jasypt PBE. | Only for classical password `AES-256-GCM` (default) or legacy Jasypt PBE compatibility. |
 | **`jasypt.encryptor.asymmetric-algorithm`** | `--asymmetric-algorithm <name>` | Selects the **RSA cipher padding** for classical RSA mode (default `RSA/ECB/OAEPWithSHA-256AndMGF1Padding`). | Only for classical RSA mode (`public-key-*` / `private-key-*`). |
 
-### All 6 `JSB\x03` Suites (`jasypt.encryptor.suite` / `--suite`)
+### All `JSB\x03` Suites (`jasypt.encryptor.suite` / `--suite` & Optional KMS Modules)
 
 | Canonical `suite` Name | Accepted Aliases | Wire ID | Type | Primitives | Nonce | NIST PQ Level | Runtime Dependency |
 |---|---|---|---|---|---|---|---|
@@ -119,6 +119,7 @@ A common source of confusion is when to use **`jasypt.encryptor.suite`** (CLI `-
 | `ml-kem-1024` | `mlkem1024`, `ml-kem-1024-aes-256-gcm` | `0x10` | **Asymmetric** (PQC KEM) | `ML-KEM-1024` + `HKDF-SHA-384` + `AES-256-GCM` | 96-bit *(ephemeral key)* | Level 5 | Native on Java 24/25+; requires `bcprov-jdk18on >= 1.79` on Java 17/21 (or a registered/configured `KEM` provider on Java 21) |
 | `x25519-ml-kem-768` | `xwing`, `x-wing`, `ml-kem-768-x25519` | `0x11` | **Asymmetric** (PQ/T Hybrid) | `X25519` + `ML-KEM-768` + `HKDF-SHA-256` + `AES-256-GCM` | 96-bit *(ephemeral key)* | Level 3 | Native on Java 24/25+; requires `bcprov-jdk18on >= 1.79` on Java 17/21 (or a registered/configured `KEM` provider on Java 21) |
 | `p384-ml-kem-1024` | `p-384-ml-kem-1024`, `ml-kem-1024-p384` | `0x12` | **Asymmetric** (PQ/T Hybrid) | `P-384` + `ML-KEM-1024` + `HKDF-SHA-384` + `AES-256-GCM` | 96-bit *(ephemeral key)* | Level 5 | Native on Java 24/25+; requires `bcprov-jdk18on >= 1.79` on Java 17/21 (or a registered/configured `KEM` provider on Java 21) |
+| `kms-envelope` *(since `7.3.0`)* | `kms`, `kms-envelope-xaes-256-gcm` | `0x20` | **Envelope** (Cloud KMS / Vault) | KMS-wrapped 256-bit DEK + `XAES-256-GCM` | 192-bit | Payload AES-256 *(KMS-dependent)* | Optional starter (`kms-aws`, `kms-gcp`, `kms-azure`, or zero-dep `vault-transit`) |
 
 > **Note on `jasypt keygen --suite`:** `keygen` generates raw key material, so it accepts `aes-256-gcm`, `xaes-256-gcm`, `ml-kem-1024`, `x25519-ml-kem-768`, and `p384-ml-kem-1024` (password suites `argon2id-xaes-256-gcm` and `pbkdf2-xaes-256-gcm` use a passphrase instead of a generated key file).
 

@@ -50,6 +50,13 @@ public enum CiphertextFormat {
     JSB_V3_P384_ML_KEM_1024,
 
     /**
+     * Unified {@code JSB\x03} Cloud KMS / Vault Transit envelope ({@code 0x20}) + {@code XAES-256-GCM} (v7.3.0+).
+     *
+     * @since 7.3.0
+     */
+    JSB_V3_KMS_ENVELOPE,
+
+    /**
      * Password-derived authenticated AES-256-GCM with {@code JSB\x02} header (v6.0+ / default in v7.0+).
      */
     JSB_V2_AES_256_GCM,

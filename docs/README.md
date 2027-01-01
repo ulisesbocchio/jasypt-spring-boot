@@ -24,6 +24,7 @@ Documentation is organized by **what you are trying to do** (following [Diátaxi
 - **Symmetric — AES-256-GCM (Password, Default in `7.0+`):** [Encrypt with AES-256-GCM (Password)](how-to/encrypt-with-aes-gcm-password.md) — Default when setting `jasypt.encryptor.password` (`JSB\x02`, PBKDF2 600k).
 - **Symmetric — AES-256-GCM (256-Bit Raw Key):** [Encrypt with AES-256-GCM (256-Bit Key)](how-to/encrypt-with-aes-gcm-key.md) — Fast raw-key AEAD for production & CI/CD.
 - **Symmetric & Asymmetric — `JSB\x03` Agile Suites (`7.2.0+`):** [Use JSB3 Suites: XAES-256-GCM, Argon2id, Live Key Rings & Post-Quantum ML-KEM](how-to/jsb3-keyring-argon2-and-pqc.md) — Symmetric `xaes-256-gcm` / `argon2id-xaes-256-gcm` / `pbkdf2-xaes-256-gcm`, asymmetric Post-Quantum `ml-kem-1024` / `x25519-ml-kem-768` / `p384-ml-kem-1024`, multi-key rotation rings (`keys.<kid>.*`), and two-tier `wrapped-dek`.
+- **Cloud KMS & HashiCorp Vault (`7.3.0+`):** [Cloud KMS & Vault Transit Envelopes](how-to/cloud-kms-and-vault-envelopes.md) — Zero-bloat optional starters for AWS KMS, Google Cloud KMS, Azure Key Vault, and HashiCorp Vault Transit using unified `JSB\x03` (`0x20`) `XAES-256-GCM` envelopes.
 - **Asymmetric — RSA & Hybrid Keys (PEM / DER):** [Encrypt with Asymmetric RSA & Hybrid Keys (PEM / DER)](how-to/encrypt-with-asymmetric-rsa.md) — Public-key encryption in dev/CI, private-key decryption in production (OAEP-SHA256 + authenticated hybrid v2 by default in `7.0+`).
 - **Symmetric — Legacy Password-Based Encryption (PBE, Opt-In):** [Encrypt with Password-Based Encryption (PBE)](how-to/encrypt-with-pbe-password.md) — Classic Jasypt-compatible password mode (`algorithm: PBEWITHHMACSHA512ANDAES_256`).
 
@@ -68,6 +69,10 @@ Documentation is organized by **what you are trying to do** (following [Diátaxi
 - [`jasypt-gradle-plugin`](../jasypt-gradle-plugin/README.md) — Gradle plugin DSL & tasks
 - [`jasypt-spring-boot-crypto`](../jasypt-spring-boot-crypto/README.md) — Standalone zero-Spring Java crypto library
 - [`jasypt-spring-boot-jasypt-compat`](../jasypt-spring-boot-jasypt-compat/README.md) — Optional `7.0+` bridge for legacy `org.jasypt.encryption.StringEncryptor` beans
+- [`jasypt-spring-boot-kms-aws`](../jasypt-spring-boot-kms-aws/README.md) — Optional `7.3.0+` AWS KMS envelope starter (`JSB\x03` `0x20`)
+- [`jasypt-spring-boot-kms-gcp`](../jasypt-spring-boot-kms-gcp/README.md) — Optional `7.3.0+` Google Cloud KMS envelope starter (`JSB\x03` `0x20`)
+- [`jasypt-spring-boot-kms-azure`](../jasypt-spring-boot-kms-azure/README.md) — Optional `7.3.0+` Azure Key Vault envelope starter (`JSB\x03` `0x20`)
+- [`jasypt-spring-boot-vault-transit`](../jasypt-spring-boot-vault-transit/README.md) — Optional `7.3.0+` zero-dep HashiCorp Vault Transit envelope starter (`JSB\x03` `0x20`)
 
 ---
 

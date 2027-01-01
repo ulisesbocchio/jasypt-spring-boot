@@ -5,7 +5,7 @@
     <parent>
         <groupId>com.github.ulisesbocchio</groupId>
         <artifactId>jasypt-spring-boot-parent</artifactId>
-        <version>7.3.0</version>
+        <version>7.3.1-SNAPSHOT</version>
     </parent>
 
     <artifactId>jasypt-spring-boot-kms-gcp</artifactId>

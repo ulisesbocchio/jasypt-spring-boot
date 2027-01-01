@@ -87,39 +87,64 @@ final class EarlyEncryptablePropertiesBindHandler extends AbstractBindHandler {
     @Override
     public Object onSuccess(ConfigurationPropertyName name, Bindable<?> target, BindContext context, Object result) {
         Object bound = super.onSuccess(name, target, context, result);
-        if (!(bound instanceof String value) || value.isEmpty()) {
-            return bound;
+        if (bound == null) {
+            return null;
         }
-        String decrypted = decryptIfEligible(name, context, value);
+        if (bound instanceof String value) {
+            if (value.isEmpty()) {
+                return bound;
+            }
+            String decrypted = decryptIfEligible(name, context, value);
+            return decrypted != null ? decrypted : bound;
+        }
+        // Non-String scalar targets whose converter accepted raw "ENC(...)" without failing (e.g., char[], Path,
+        // or permissive custom converters) never trigger onFailure; returning the decrypted String here lets
+        // Spring Boot's Binder convert it to the target type using the original Binder's BindConverter.
+        ConfigurationProperty originProperty = context.getConfigurationProperty();
+        String decrypted = decryptOriginIfEligible(name, context, originProperty);
         return decrypted != null ? decrypted : bound;
     }
 
     @Override
     public Object onFailure(ConfigurationPropertyName name, Bindable<?> target, BindContext context, Exception error) throws Exception {
-        ConfigurationProperty originProperty = context.getConfigurationProperty();
-        if (originProperty != null && originProperty.getValue() instanceof String rawValue && !rawValue.isEmpty()
-                && !isJasyptEncryptorProperty(name)) {
-            List<ConfigurationPropertySource> sources = effectiveSources(context);
-            if (isEarlyEnabled(sources)) {
-                Object rawUnderlying = originProperty.getSource() != null
-                        ? originProperty.getSource().getUnderlyingSource()
-                        : null;
-                if (!(rawUnderlying instanceof EncryptablePropertySource)) {
-                    CachedState state = stateFor(sources);
-                    PropertySource<?> originSource = originSourceFor(originProperty, rawUnderlying);
-                    if (!isSkippedSource(originSource, state.skipClasses)
-                            && isIncludedByFilter(state.filter, originSource, name)) {
-                        String decrypted = resolveFromRawValue(state, rawValue);
-                        if (decrypted != null && !decrypted.equals(rawValue)) {
-                            // Returning the decrypted String directly lets Binder.handleBindError convert it
-                            // using the original Binder's BindConverter (preserving custom converters/editors).
-                            return decrypted;
-                        }
-                    }
-                }
-            }
+        String decrypted = decryptOriginIfEligible(name, context, context.getConfigurationProperty());
+        if (decrypted != null) {
+            // Returning the decrypted String directly lets Binder.handleBindError convert it
+            // using the original Binder's BindConverter (preserving custom converters/editors).
+            return decrypted;
         }
         return super.onFailure(name, target, context, error);
+    }
+
+    private String decryptOriginIfEligible(
+            ConfigurationPropertyName name,
+            BindContext context,
+            ConfigurationProperty originProperty) {
+        if (originProperty == null
+                || !Objects.equals(name, originProperty.getName())
+                || !(originProperty.getValue() instanceof String rawValue)
+                || rawValue.isEmpty()
+                || isJasyptEncryptorProperty(name)) {
+            return null;
+        }
+        List<ConfigurationPropertySource> sources = effectiveSources(context);
+        if (!isEarlyEnabled(sources)) {
+            return null;
+        }
+        Object rawUnderlying = originProperty.getSource() != null
+                ? originProperty.getSource().getUnderlyingSource()
+                : null;
+        if (rawUnderlying instanceof EncryptablePropertySource) {
+            return null;
+        }
+        CachedState state = stateFor(sources);
+        PropertySource<?> originSource = originSourceFor(originProperty, rawUnderlying);
+        if (isSkippedSource(originSource, state.skipClasses)
+                || !isIncludedByFilter(state.filter, originSource, name)) {
+            return null;
+        }
+        String decrypted = resolveFromRawValue(state, rawValue);
+        return decrypted != null && !decrypted.equals(rawValue) ? decrypted : null;
     }
 
     private String decryptIfEligible(ConfigurationPropertyName name, BindContext context, String value) {
@@ -425,10 +450,12 @@ final class EarlyEncryptablePropertiesBindHandler extends AbstractBindHandler {
             return null;
         }
         ConfigurationPropertyName cpName = toConfigurationPropertyName(propName);
+        boolean included = cpName != null
+                ? isIncludedByFilter(filter, delegate, cpName)
+                : filter.shouldInclude(delegate, propName);
         if (isJasyptEncryptorProperty(cpName)
                 || isSkippedSource(delegate, skipClasses)
-                || !isIncludedByFilter(filter, delegate, cpName)
-                || !filter.shouldInclude(delegate, propName)) {
+                || !included) {
             DefaultPropertyResolver.markNestedExcluded();
             AliasTracking tracking = ALIAS_TRACKING.get();
             if (tracking != null) {

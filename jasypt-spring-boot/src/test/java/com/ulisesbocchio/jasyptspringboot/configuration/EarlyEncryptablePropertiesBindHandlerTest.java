@@ -481,6 +481,7 @@ class EarlyEncryptablePropertiesBindHandlerTest {
 
         DefaultConversionService conversionService = new DefaultConversionService();
         conversionService.addConverter(String.class, CustomToken.class, CustomToken::parse);
+        conversionService.addConverter(String.class, PermissiveToken.class, PermissiveToken::new);
         Binder binder = new Binder(
                 ConfigurationPropertySources.from(env.getPropertySources()),
                 new PropertySourcesPlaceholdersResolver(env),
@@ -490,6 +491,10 @@ class EarlyEncryptablePropertiesBindHandlerTest {
         assertThat(binder.bind("vendor.endpoints", Bindable.listOf(String.class), handler).get())
                 .containsExactly("https://high-pass-node");
         assertThat(binder.bind("vendor.custom", Bindable.of(CustomToken.class), handler).get().value())
+                .isEqualTo("custom-42");
+        assertThat(binder.bind("vendor.custom", Bindable.of(PermissiveToken.class), handler).get().value())
+                .isEqualTo("custom-42");
+        assertThat(new String(binder.bind("vendor.custom", Bindable.of(char[].class), handler).get()))
                 .isEqualTo("custom-42");
 
         // 2. include-names on original camelCase key AND exclude-names on exact SystemEnvironment key
@@ -515,6 +520,26 @@ class EarlyEncryptablePropertiesBindHandlerTest {
         assertThat(sysBinder.bind("vendor.config.password", Bindable.of(String.class),
                 new EarlyEncryptablePropertiesBindHandler()).get())
                 .isEqualTo("ENC(" + encExcludedEnv + ")");
+
+        // 3. include-names on original SystemEnvironment key works through a placeholder alias too
+        StandardEnvironment aliasIncludeEnv = new StandardEnvironment();
+        aliasIncludeEnv.getPropertySources().addFirst(new SystemEnvironmentPropertySource("sysEnv", Map.of(
+                "VENDOR_CONFIG_PASSWORD", "ENC(" + encIncludedCamel + ")")));
+        aliasIncludeEnv.getPropertySources().addFirst(new MapPropertySource("settings", Map.of(
+                "jasypt.encryptor.early", "true",
+                "jasypt.encryptor.password", "high-root-pass",
+                "jasypt.encryptor.property.filter.include-names[0]", "^VENDOR_CONFIG_PASSWORD$",
+                "jasypt.encryptor.property.filter.include-names[1]", "^included\\.alias$",
+                "included.alias", "${vendor.config.password}")));
+        Binder aliasIncludeBinder = new Binder(
+                ConfigurationPropertySources.from(aliasIncludeEnv.getPropertySources()),
+                new PropertySourcesPlaceholdersResolver(aliasIncludeEnv));
+        assertThat(aliasIncludeBinder.bind("included.alias", Bindable.of(String.class),
+                new EarlyEncryptablePropertiesBindHandler()).get())
+                .isEqualTo("camel-included");
+    }
+
+    private record PermissiveToken(String value) {
     }
 
     private record CustomToken(String value) {

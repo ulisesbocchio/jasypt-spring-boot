@@ -9,7 +9,7 @@ Wraps freshly generated 256-bit Data Encryption Keys (DEKs) via AWS KMS SDK v2 (
 ## When to Use This Module
 
 - You run Spring Boot on **EKS, ECS, EC2, or Lambda** and want AWS IAM (IRSA / Pod Identity / task role) to authorize secret decryption instead of storing a master password or raw AES key in environment variables or Kubernetes `Secret`s.
-- You want CloudTrail audit logs for every DEK unwrap, AWS KMS key policies/encryption context enforcement, and centralized key revocation (new unwraps fail immediately; cached DEKs remain usable until `cache-ttl` expiry, `cache-mode=MEMORY` property caches clear on refresh/restart, and `wrapped-dek` retains its shared DEK in the singleton encryptor until application restart or encryptor bean replacement).
+- You want CloudTrail audit logs for every DEK unwrap, AWS KMS key policies/encryption context enforcement, and centralized key revocation (new unwraps fail immediately; cached DEKs remain usable until `cache-ttl` expiry, `cache-mode=MEMORY` property caches clear on refresh/restart, and `wrapped-dek` retains its shared DEK in the singleton encryptor until application restart).
 - **When NOT to use:** Offline/air-gapped apps (use `JSB\x03` `xaes-256-gcm` / `ML-KEM`), or Stage 2 `jasypt.encryptor.early=true` `ConfigData` bootstrap (KMS starters create Spring `@Bean`s inside the `ApplicationContext`, which runs after `ConfigData` loading).
 
 ---

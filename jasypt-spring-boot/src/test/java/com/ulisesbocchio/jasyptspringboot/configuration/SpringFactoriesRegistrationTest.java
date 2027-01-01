@@ -2,6 +2,7 @@ package com.ulisesbocchio.jasyptspringboot.configuration;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.EnvironmentPostProcessor;
+import org.springframework.boot.bootstrap.BootstrapRegistryInitializer;
 import org.springframework.context.ApplicationListener;
 import org.springframework.core.io.support.SpringFactoriesLoader;
 
@@ -38,5 +39,12 @@ class SpringFactoriesRegistrationTest {
         List<ApplicationListener> listeners = loader.load(ApplicationListener.class, IGNORE_OTHERS);
 
         assertThat(listeners).hasAtLeastOneElementOfType(BootstrapSpringApplicationListener.class);
+    }
+
+    @Test
+    void earlyBindHandlerBootstrapRegistryInitializerIsRegistered() {
+        List<BootstrapRegistryInitializer> initializers = loader.load(BootstrapRegistryInitializer.class, IGNORE_OTHERS);
+
+        assertThat(initializers).hasAtLeastOneElementOfType(EarlyEncryptablePropertiesBootstrapRegistryInitializer.class);
     }
 }

@@ -1,5 +1,7 @@
 org.springframework.context.ApplicationListener=\
 com.ulisesbocchio.jasyptspringboot.configuration.BootstrapSpringApplicationListener
+org.springframework.boot.bootstrap.BootstrapRegistryInitializer=\
+com.ulisesbocchio.jasyptspringboot.configuration.EarlyEncryptablePropertiesBootstrapRegistryInitializer
 org.springframework.boot.EnvironmentPostProcessor=\
 com.ulisesbocchio.jasyptspringboot.configuration.EarlyEncryptablePropertySourcesEnvironmentPostProcessor,\
 com.ulisesbocchio.jasyptspringboot.configuration.EncryptableLoggingEnvironmentListener,\

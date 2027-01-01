@@ -71,15 +71,17 @@ public class AzureKmsAutoConfiguration {
                 : props.getWrapAlgorithm().trim();
 
         AzureVersionedClientResolver customResolver = customResolverProvider.getIfAvailable();
-        TokenCredential credential = credentialProvider.getIfAvailable();
         Function<String, CryptographyClient> boundedResolver = null;
         if (customResolver != null) {
             boundedResolver = boundedCache(customResolver::resolve);
-        } else if (credential != null) {
-            boundedResolver = boundedCache(id -> new CryptographyClientBuilder()
-                    .keyIdentifier(id)
-                    .credential(credential)
-                    .buildClient());
+        } else {
+            TokenCredential credential = credentialProvider.getIfUnique();
+            if (credential != null) {
+                boundedResolver = boundedCache(id -> new CryptographyClientBuilder()
+                        .keyIdentifier(id)
+                        .credential(credential)
+                        .buildClient());
+            }
         }
         return new AzureKmsKeyWrapper(
                 cryptographyClient,

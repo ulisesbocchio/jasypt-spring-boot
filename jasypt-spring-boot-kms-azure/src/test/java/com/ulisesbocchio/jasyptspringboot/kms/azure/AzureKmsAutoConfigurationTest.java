@@ -97,6 +97,22 @@ class AzureKmsAutoConfigurationTest {
                     assertThat(ctx).doesNotHaveBean(com.azure.core.credential.TokenCredential.class);
                     assertThat(ctx.getEnvironment().getProperty("app.secret")).isEqualTo("rotated-azure-secret");
                 });
+
+        // Custom resolver also succeeds when multiple non-primary TokenCredential beans exist in the context
+        runner.withBean(CryptographyClient.class, () -> v2Client)
+                .withBean(AzureVersionedClientResolver.class, () -> id -> v1Id.equals(id) ? v1Client : v2Client)
+                .withBean("credOne", com.azure.core.credential.TokenCredential.class,
+                        () -> mock(com.azure.core.credential.TokenCredential.class))
+                .withBean("credTwo", com.azure.core.credential.TokenCredential.class,
+                        () -> mock(com.azure.core.credential.TokenCredential.class))
+                .withPropertyValues(
+                        "jasypt.encryptor.kms.azure.key-identifier=" + versionlessId,
+                        "app.secret=ENC(" + ctV1 + ")"
+                )
+                .run(ctx -> {
+                    assertThat(ctx).hasNotFailed();
+                    assertThat(ctx.getEnvironment().getProperty("app.secret")).isEqualTo("rotated-azure-secret");
+                });
     }
 
     @Test

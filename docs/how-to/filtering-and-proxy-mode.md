@@ -77,7 +77,7 @@ Final classes and command-line sources automatically fall back to wrappers.
 During Spring Boot 4 startup, property sources are read across four distinct stages:
 
 1. **`BootstrapRegistryInitializer`** — initializes `BootstrapContext` before the `Environment` exists.
-2. **`ConfigDataEnvironmentPostProcessor`** (`HIGHEST_PRECEDENCE + 10`) — processes `spring.config.import` and invokes vendor `ConfigDataLocationResolver`s (such as Alibaba Nacos, Spring Cloud Consul, or Spring Cloud Vault), passing any `BindHandler` registered in `BootstrapContext`.
+2. **`ConfigDataEnvironmentPostProcessor`** (`HIGHEST_PRECEDENCE + 10`) — processes `spring.config.import` and invokes vendor `ConfigDataLocationResolver`s (such as Alibaba Nacos, Spring Cloud Consul, or Spring Cloud Vault). Resolvers that retrieve the registered `BindHandler` from `BootstrapContext` and pass it to `context.getBinder().bind(...)` decrypt `ENC(...)` values during `ConfigData` loading.
 3. **`EarlyEncryptablePropertySourcesEnvironmentPostProcessor`** (`HIGHEST_PRECEDENCE + 100`) — wraps loaded `PropertySource`s during environment preparation (for integrations reading properties inside a `BeanDefinitionRegistryPostProcessor`).
 4. **Standard `BeanFactoryPostProcessor`** *(default)* — wraps `PropertySource`s once the `ApplicationContext` is created and custom `StringEncryptor` beans are available.
 
@@ -95,7 +95,8 @@ jasypt:
     early: true                      # supports placeholders (${ENABLE_EARLY:true}) and Boolean aliases (on/yes)
     password: ${JASYPT_ENCRYPTOR_PASSWORD}   # or JSB3 suite / gcm-secret-key / keys.<kid>.* key ring
 
-# Vendor bootstrap properties bound during ConfigData loading are decrypted automatically:
+# Vendor bootstrap properties are decrypted when the ConfigDataLocationResolver retrieves
+# the registered BindHandler from BootstrapContext and passes it to context.getBinder().bind(...):
 vendor:
   config:
     password: ENC(...)               # String value

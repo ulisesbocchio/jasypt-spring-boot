@@ -12,7 +12,7 @@
 
 [60-Second Quick Start](#quick-start) · [Choose an Encryption Mode](#choose-an-encryption-mode) · [Encryption Primer](jasypt-spring-boot-crypto/ENCRYPTION-PRIMER.md) · [How-To Guides](#how-to-guides) · [CLI & Plugins](docs/how-to/install-cli.md) · [Reference](docs/reference/configuration-properties.md) · [Changelog](CHANGELOG.md) · [Samples](https://github.com/ulisesbocchio/jasypt-spring-boot-samples)
 
-**Docs & Samples by Version:** **`7.2.x` *(current)*** · [`6.2.x` Docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x) ([Samples](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/support/6.x)) · [`5.0.x` Docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/jasypt-spring-boot-parent-5.0.0) ([Samples](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/v5.0.0)) · [`4.0.x` (Boot 3) Docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x) ([Samples](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/support/4.x)) · [`3.0.x` (Boot 2) Docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/jasypt-spring-boot-parent-3.0.5)
+**Docs & Samples by Version:** **`7.3.x` *(current)*** · [`6.2.x` Docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x) ([Samples](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/support/6.x)) · [`5.0.x` Docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/jasypt-spring-boot-parent-5.0.0) ([Samples](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/v5.0.0)) · [`4.0.x` (Boot 3) Docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x) ([Samples](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/support/4.x)) · [`3.0.x` (Boot 2) Docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/jasypt-spring-boot-parent-3.0.5)
 
 </div>
 
@@ -46,7 +46,7 @@ Complete loop in under 60 seconds: **add starter → encrypt a secret → config
 <dependency>
     <groupId>com.github.ulisesbocchio</groupId>
     <artifactId>jasypt-spring-boot-starter</artifactId>
-    <version>7.2.1</version>
+    <version>7.3.0</version>
 </dependency>
 ```
 
@@ -57,7 +57,7 @@ Complete loop in under 60 seconds: **add starter → encrypt a secret → config
 
 ```groovy
 dependencies {
-    implementation 'com.github.ulisesbocchio:jasypt-spring-boot-starter:7.2.1'
+    implementation 'com.github.ulisesbocchio:jasypt-spring-boot-starter:7.3.0'
 }
 ```
 
@@ -77,7 +77,7 @@ jasypt encrypt-value --password-env JASYPT_ENCRYPTOR_PASSWORD --value "my-db-sec
 <summary><b>Or encrypt with Maven without installing the CLI</b></summary>
 
 ```bash
-mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.2.1:encrypt-value \
+mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.3.0:encrypt-value \
   -Djasypt.encryptor.password="change-me-in-prod" \
   -Djasypt.plugin.value="my-db-secret"
 ```
@@ -208,7 +208,7 @@ Explore **28 runnable Spring Boot sample applications** (also executed as our CI
 
 | Version Line | Spring Boot | Java | Release Trunk | Docs | Samples | Highlights |
 |---|---|---|---|---|---|---|
-| **`7.2.x`** *(current)* | `4.0+` (built against `4.2.1`) | `17`, `21`, `25` | [`master`](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/master) | [Docs (`7.x`)](docs/README.md) | [Samples (`7.x`)](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/master) | Zero third-party crypto runtime deps, `JSB\x03` agile suites (`XAES-256-GCM`, clean-room `Argon2id`, Post-Quantum `ML-KEM` / PQ-T hybrid, live multi-key rings, SOPS-style `wrapped-dek`), zero-key `inspect` / CycloneDX 1.6 CBOM, Actuator sanitization & secret hygiene |
+| **`7.3.x`** *(current)* | `4.0+` (built against `4.2.1`) | `17`, `21`, `25` | [`master`](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/master) | [Docs (`7.x`)](docs/README.md) | [Samples (`7.x`)](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/master) | Zero third-party crypto runtime deps, `JSB\x03` agile suites (`XAES-256-GCM`, clean-room `Argon2id`, Post-Quantum `ML-KEM` / PQ-T hybrid, live multi-key rings, SOPS-style `wrapped-dek`), zero-key `inspect` / CycloneDX 1.6 CBOM, Actuator sanitization & secret hygiene |
 | **`6.2.x`** *(maintenance)* | `4.0+` | `17`, `21`, `25` | [`support/6.x`](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x) | [Docs (`6.2.x`)](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/README.md) | [Samples (`6.2.x`)](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/support/6.x) | Bridge release with `jasypt-spring-boot-crypto`, opt-in password `AES-256-GCM`, hardened RSA hybrid, standalone `jasypt` CLI + Homebrew |
 | `5.0.x` *(superseded)* | `4.0+` | `17`, `21`, `25` | Tag `5.0.0` | [Docs (`5.0.0`)](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/jasypt-spring-boot-parent-5.0.0) | [Samples (`5.0.0`)](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/v5.0.0) | Initial Spring Boot 4 release (upgrade to `6.2.x` or `7.0.x` for CVE-2026-9370 defaults) |
 | **`4.0.x`** *(Boot 3 maintenance)* | `3.5.x` | `17+` | [`support/4.x`](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x) | [Docs (`4.0.x`)](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x) | [Samples (`4.0.x`)](https://github.com/ulisesbocchio/jasypt-spring-boot-samples/tree/support/4.x) | Maintenance line for Spring Boot 3 |

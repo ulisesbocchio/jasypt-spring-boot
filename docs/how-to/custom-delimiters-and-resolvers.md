@@ -1,6 +1,6 @@
 [← Documentation Index](../README.md) · [Configuration Reference](../reference/configuration-properties.md#custom-beans-detection--filtering)
 
-> **Applies to:** `7.2.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/how-to/custom-delimiters-and-resolvers.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** Delimiters 1.10 · Detector/Resolver 1.10 · decrypt-embedded 6.1.4
+> **Applies to:** `7.3.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/how-to/custom-delimiters-and-resolvers.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** Delimiters 1.10 · Detector/Resolver 1.10 · decrypt-embedded 6.1.4
 
 # How to Customize Delimiters, Embedded YAML Fragments, Detector & Resolver
 

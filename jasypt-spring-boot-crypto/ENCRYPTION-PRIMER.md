@@ -304,7 +304,7 @@ All modern `JSB\x03` suites, zero-key inspection, and legacy Jasypt-compatible P
 <dependency>
     <groupId>com.github.ulisesbocchio</groupId>
     <artifactId>jasypt-spring-boot-crypto</artifactId>
-    <version>7.2.1</version>
+    <version>7.3.0</version>
 </dependency>
 ```
 

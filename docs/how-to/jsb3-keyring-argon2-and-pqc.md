@@ -1,6 +1,6 @@
 [← Documentation Index](../README.md) · [Encryption Primer & Mode Reference](../../jasypt-spring-boot-crypto/ENCRYPTION-PRIMER.md) · [CLI & Plugin Reference](../reference/cli-and-plugin-commands.md) · [Configuration Reference](../reference/configuration-properties.md)
 
-> **Applies to:** `7.2.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/README.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** `JSB\x03` agile suites, `XAES-256-GCM`, `Argon2id`, Post-Quantum `ML-KEM` / PQ-T Hybrid KEM, live multi-key rotation rings (`keys.<kid>.*`), `wrapped-dek`, `keygen`, and `wrap-dek` `7.2.0`
+> **Applies to:** `7.3.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/README.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** `JSB\x03` agile suites, `XAES-256-GCM`, `Argon2id`, Post-Quantum `ML-KEM` / PQ-T Hybrid KEM, live multi-key rotation rings (`keys.<kid>.*`), `wrapped-dek`, `keygen`, and `wrap-dek` `7.2.0`
 
 # How to Use `JSB\x03` Suites: `XAES-256-GCM`, `Argon2id`, Live Key Rings & Post-Quantum `ML-KEM`
 
@@ -32,7 +32,7 @@ jasypt keygen --suite xaes-256-gcm --out ./secrets/xaes-2026-q1.key
 
 ```bash
 # Maven
-mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.2.1:keygen \
+mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.3.0:keygen \
   -Djasypt.plugin.suite=xaes-256-gcm \
   -Djasypt.plugin.out=./secrets/xaes-2026-q1.key
 ```
@@ -63,7 +63,7 @@ jasypt encrypt-value \
 
 ```bash
 # Maven
-mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.2.1:encrypt-value \
+mvn com.github.ulisesbocchio:jasypt-maven-plugin:7.3.0:encrypt-value \
   -Djasypt.encryptor.suite=xaes-256-gcm \
   -Djasypt.encryptor.key-id=2026-q1 \
   -Djasypt.encryptor.gcm-secret-key-location=file:./secrets/xaes-2026-q1.key \
@@ -184,7 +184,7 @@ Replace quantum-vulnerable RSA with NIST FIPS 203 **`ML-KEM`** (pure `ml-kem-102
 
 ```bash
 java -Dloader.path=/path/to/bcprov-jdk18on.jar \
-  -cp jasypt-cli-7.2.1-exec.jar org.springframework.boot.loader.launch.PropertiesLauncher \
+  -cp jasypt-cli-7.3.0-exec.jar org.springframework.boot.loader.launch.PropertiesLauncher \
   keygen --suite p384-ml-kem-1024 --public-out pub.pem --private-out priv.pem
 ```
 

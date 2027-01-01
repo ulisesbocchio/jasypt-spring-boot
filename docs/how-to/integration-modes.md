@@ -1,6 +1,6 @@
 [← Documentation Index](../README.md) · [Configuration Reference](../reference/configuration-properties.md)
 
-> **Applies to:** `7.2.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/how-to/integration-modes.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** Starter / @EnableEncryptableProperties 1.0.0 · StandardEncryptableEnvironment 1.15
+> **Applies to:** `7.3.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/how-to/integration-modes.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** Starter / @EnableEncryptableProperties 1.0.0 · StandardEncryptableEnvironment 1.15
 
 # How to Choose a Spring Boot Integration Mode
 
@@ -17,13 +17,13 @@
 
 ## 1. Spring Boot Starter *(Recommended)*
 
-Add `jasypt-spring-boot-starter` (`7.2.1`) — no annotations needed:
+Add `jasypt-spring-boot-starter` (`7.3.0`) — no annotations needed:
 
 ```xml
 <dependency>
     <groupId>com.github.ulisesbocchio</groupId>
     <artifactId>jasypt-spring-boot-starter</artifactId>
-    <version>7.2.1</version>
+    <version>7.3.0</version>
 </dependency>
 ```
 
@@ -41,7 +41,7 @@ Add the core `jasypt-spring-boot` artifact and annotate a `@Configuration` or `@
 <dependency>
     <groupId>com.github.ulisesbocchio</groupId>
     <artifactId>jasypt-spring-boot</artifactId>
-    <version>7.2.1</version>
+    <version>7.3.0</version>
 </dependency>
 ```
 

@@ -4,7 +4,7 @@
 
 | Version | Spring Boot | Supported |
 |---|---|---|
-| **`7.2.x`** *(current)* | Spring Boot `4.0+` | :white_check_mark: Active (new features & security fixes) |
+| **`7.3.x`** *(current)* | Spring Boot `4.0+` | :white_check_mark: Active (new features & security fixes) |
 | **`6.2.x`** | Spring Boot `4.0+` | :white_check_mark: Security & critical bug backports (`support/6.x`) |
 | **`4.0.x`** | Spring Boot `3.5.x` | :white_check_mark: Security & critical bug backports (`support/4.x`) |
 | `5.0.x` | Spring Boot `4.0+` | :x: Superseded — upgrade to the current `7.x` line or `6.2.x` |

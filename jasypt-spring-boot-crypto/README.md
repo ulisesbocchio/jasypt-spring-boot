@@ -26,7 +26,7 @@ Zero-Spring, zero-`org.jasypt` pure JDK 17 JCA cryptography SPI, modern `JSB\x03
 <dependency>
     <groupId>com.github.ulisesbocchio</groupId>
     <artifactId>jasypt-spring-boot-crypto</artifactId>
-    <version>7.2.1</version>
+    <version>7.3.0</version>
 </dependency>
 ```
 

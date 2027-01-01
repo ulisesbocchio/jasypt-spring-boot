@@ -1,6 +1,6 @@
 [← Documentation Index](../README.md) · [Encryption Primer & Mode Reference](../../jasypt-spring-boot-crypto/ENCRYPTION-PRIMER.md) · [Install the CLI](../how-to/install-cli.md)
 
-> **Version:** **`7.2.x` *(current)*** · [Previous Version Docs: `6.2.x`](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/reference/cli-and-plugin-commands.md)
+> **Version:** **`7.3.x` *(current)*** · [Previous Version Docs: `6.2.x`](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/reference/cli-and-plugin-commands.md)
 
 # CLI, Maven Plugin & Gradle Plugin Reference
 
@@ -142,8 +142,8 @@ Objective command and option reference for `jasypt` CLI (`6.1.0+`, Homebrew/inst
 
 ## Maven & Gradle Plugin Documentation
 
-- **Maven Plugin (`com.github.ulisesbocchio:jasypt-maven-plugin:7.2.1`):** Full `-Djasypt.plugin.*` property tables and `pom.xml` examples in [`jasypt-maven-plugin/README.md`](../../jasypt-maven-plugin/README.md).
-- **Gradle Plugin (`com.github.ulisesbocchio.jasypt:7.2.1`):** Full Groovy & Kotlin DSL reference in [`jasypt-gradle-plugin/README.md`](../../jasypt-gradle-plugin/README.md).
+- **Maven Plugin (`com.github.ulisesbocchio:jasypt-maven-plugin:7.3.0`):** Full `-Djasypt.plugin.*` property tables and `pom.xml` examples in [`jasypt-maven-plugin/README.md`](../../jasypt-maven-plugin/README.md).
+- **Gradle Plugin (`com.github.ulisesbocchio.jasypt:7.3.0`):** Full Groovy & Kotlin DSL reference in [`jasypt-gradle-plugin/README.md`](../../jasypt-gradle-plugin/README.md).
 
 ---
 

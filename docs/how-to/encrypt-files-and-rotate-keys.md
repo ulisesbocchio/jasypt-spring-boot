@@ -1,6 +1,6 @@
 [← Documentation Index](../README.md) · [CLI & Plugin Reference](../reference/cli-and-plugin-commands.md)
 
-> **Applies to:** `7.2.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/how-to/encrypt-files-and-rotate-keys.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** Maven encrypt/load 3.0.0 · reencrypt 3.0.3 · CLI 6.1.0 · Gradle 6.1.1
+> **Applies to:** `7.3.x` ([`6.2.x` docs](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/6.x/docs/how-to/encrypt-files-and-rotate-keys.md) · [`4.0.x` Boot 3](https://github.com/ulisesbocchio/jasypt-spring-boot/tree/support/4.x)) · **Since:** Maven encrypt/load 3.0.0 · reencrypt 3.0.3 · CLI 6.1.0 · Gradle 6.1.1
 
 # How to Encrypt Files, Rotate Keys & Load Properties
 
@@ -62,7 +62,7 @@ mvn -N jasypt:encrypt \
 ```groovy
 // build.gradle
 plugins {
-    id 'com.github.ulisesbocchio.jasypt' version '7.2.1'
+    id 'com.github.ulisesbocchio.jasypt' version '7.3.0'
 }
 
 jasypt {
@@ -160,7 +160,7 @@ Maven plugins such as Flyway, Liquibase, or MyBatis can consume decrypted proper
 <plugin>
     <groupId>com.github.ulisesbocchio</groupId>
     <artifactId>jasypt-maven-plugin</artifactId>
-    <version>7.2.1</version>
+    <version>7.3.0</version>
     <executions>
         <execution>
             <phase>initialize</phase>

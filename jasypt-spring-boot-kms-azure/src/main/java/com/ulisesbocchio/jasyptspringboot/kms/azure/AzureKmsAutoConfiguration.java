@@ -9,6 +9,7 @@ import com.ulisesbocchio.jasyptspringboot.crypto.StringEncryptor;
 import com.ulisesbocchio.jasyptspringboot.crypto.kms.KmsEnvelopeEncryptor;
 import com.ulisesbocchio.jasyptspringboot.crypto.kms.KmsKeyWrapper;
 import com.ulisesbocchio.jasyptspringboot.encryptor.KmsEncryptorSupport;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -16,8 +17,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.ConfigurableEnvironment;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
 /**
@@ -31,8 +33,10 @@ import java.util.function.Function;
 @ConditionalOnProperty(prefix = "jasypt.encryptor.kms.azure", name = "key-identifier")
 public class AzureKmsAutoConfiguration {
 
+    private static final int MAX_CACHED_VERSION_CLIENTS = 64;
+
     @Bean
-    @ConditionalOnMissingBean(TokenCredential.class)
+    @ConditionalOnMissingBean({CryptographyClient.class, TokenCredential.class})
     public TokenCredential jasyptAzureTokenCredential() {
         return new DefaultAzureCredentialBuilder().build();
     }
@@ -57,24 +61,31 @@ public class AzureKmsAutoConfiguration {
     @ConditionalOnMissingBean(KmsKeyWrapper.class)
     public KmsKeyWrapper jasyptAzureKmsKeyWrapper(
             CryptographyClient cryptographyClient,
-            TokenCredential credential,
+            ObjectProvider<AzureVersionedClientResolver> customResolverProvider,
+            ObjectProvider<TokenCredential> credentialProvider,
             ConfigurableEnvironment environment) {
         AzureKmsProperties props = KmsEncryptorSupport.bindSafely(
                 environment, "jasypt.encryptor.kms.azure", new AzureKmsProperties());
         String alg = props.getWrapAlgorithm() == null || props.getWrapAlgorithm().isBlank()
                 ? "RSA-OAEP-256"
                 : props.getWrapAlgorithm().trim();
-        Map<String, CryptographyClient> versionCache = new ConcurrentHashMap<>();
-        Function<String, CryptographyClient> versionedResolver = versionedKeyId ->
-                versionCache.computeIfAbsent(versionedKeyId, id -> new CryptographyClientBuilder()
-                        .keyIdentifier(id)
-                        .credential(credential)
-                        .buildClient());
+
+        AzureVersionedClientResolver customResolver = customResolverProvider.getIfAvailable();
+        TokenCredential credential = credentialProvider.getIfAvailable();
+        Function<String, CryptographyClient> boundedResolver = null;
+        if (customResolver != null) {
+            boundedResolver = boundedCache(customResolver::resolve);
+        } else if (credential != null) {
+            boundedResolver = boundedCache(id -> new CryptographyClientBuilder()
+                    .keyIdentifier(id)
+                    .credential(credential)
+                    .buildClient());
+        }
         return new AzureKmsKeyWrapper(
                 cryptographyClient,
                 KeyWrapAlgorithm.fromString(alg),
                 props.getKeyIdentifier(),
-                versionedResolver);
+                boundedResolver);
     }
 
     @Bean(name = "jasyptStringEncryptor", destroyMethod = "close")
@@ -89,5 +100,16 @@ public class AzureKmsAutoConfiguration {
                         .cacheMaxEntries(props.getCacheMaxEntries())
                         .build());
         return KmsEncryptorSupport.wrapWithOptionalDek(envelopeEncryptor, environment, props.getKeyAliasId());
+    }
+
+    static Function<String, CryptographyClient> boundedCache(Function<String, CryptographyClient> loader) {
+        Map<String, CryptographyClient> lru = Collections.synchronizedMap(
+                new LinkedHashMap<>(16, 0.75f, true) {
+                    @Override
+                    protected boolean removeEldestEntry(Map.Entry<String, CryptographyClient> eldest) {
+                        return size() > MAX_CACHED_VERSION_CLIENTS;
+                    }
+                });
+        return id -> lru.computeIfAbsent(id, loader);
     }
 }

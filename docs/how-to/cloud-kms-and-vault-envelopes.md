@@ -185,11 +185,13 @@ jasypt:
     kms:
       aws:
         key-id: arn:aws:kms:us-east-1:123456789012:key/your-key-id
-    wrapped-dek: ENC(<output-from-step-1>)
+    # Paste the complete ENC(...) output from Step 1 directly (do not double-wrap)
+    wrapped-dek: <output-from-step-1>
 
 spring:
   datasource:
-    password: ENC(<output-from-step-2>)
+    # Paste the complete ENC(...) output from Step 2 directly (do not double-wrap)
+    password: <output-from-step-2>
 ```
 
 All four KMS/Vault auto-configurations automatically detect `jasypt.encryptor.wrapped-dek` (including camelCase `wrappedDek` and env-var `JASYPT_ENCRYPTOR_WRAPPED_DEK`) and compose `WrappedDekStringEncryptor`.

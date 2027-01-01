@@ -85,6 +85,18 @@ class AzureKmsAutoConfigurationTest {
                 versionlessId, "https://demo-vault.vault.azure.net/keys/other-key/v1"))
                 .isInstanceOf(EncryptionException.class)
                 .hasMessageContaining("key name mismatch");
+
+        // Auto-configuration honors custom AzureVersionedClientResolver without creating DefaultAzureCredential
+        runner.withBean(CryptographyClient.class, () -> v2Client)
+                .withBean(AzureVersionedClientResolver.class, () -> id -> v1Id.equals(id) ? v1Client : v2Client)
+                .withPropertyValues(
+                        "jasypt.encryptor.kms.azure.key-identifier=" + versionlessId,
+                        "app.secret=ENC(" + ctV1 + ")"
+                )
+                .run(ctx -> {
+                    assertThat(ctx).doesNotHaveBean(com.azure.core.credential.TokenCredential.class);
+                    assertThat(ctx.getEnvironment().getProperty("app.secret")).isEqualTo("rotated-azure-secret");
+                });
     }
 
     @Test

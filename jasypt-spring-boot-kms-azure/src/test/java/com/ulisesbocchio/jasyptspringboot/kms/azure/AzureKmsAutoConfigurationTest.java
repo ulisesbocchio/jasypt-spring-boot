@@ -4,6 +4,7 @@ import com.azure.security.keyvault.keys.cryptography.CryptographyClient;
 import com.azure.security.keyvault.keys.cryptography.models.KeyWrapAlgorithm;
 import com.azure.security.keyvault.keys.cryptography.models.UnwrapResult;
 import com.azure.security.keyvault.keys.cryptography.models.WrapResult;
+import com.ulisesbocchio.jasyptspringboot.crypto.EncryptionException;
 import com.ulisesbocchio.jasyptspringboot.crypto.inspect.CiphertextFormat;
 import com.ulisesbocchio.jasyptspringboot.crypto.inspect.CiphertextInspector;
 import com.ulisesbocchio.jasyptspringboot.crypto.kms.KmsEnvelopeEncryptor;
@@ -13,6 +14,7 @@ import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -55,21 +57,56 @@ class AzureKmsAutoConfigurationTest {
     }
 
     @Test
+    void supportsVersionedKeyRotationUnderVersionlessIdentifierAndBlocksCrossVaultRedirect() {
+        String versionlessId = "https://demo-vault.vault.azure.net/keys/app-key";
+        String v1Id = versionlessId + "/v1";
+        String v2Id = versionlessId + "/v2";
+
+        CryptographyClient v1Client = mockXorAzureClient((byte) 0x11, v1Id);
+        CryptographyClient v2Client = mockXorAzureClient((byte) 0x22, v2Id);
+
+        // Encrypt using v1 (returns v1Id in WrapResult)
+        KmsEnvelopeEncryptor v1Writer = new KmsEnvelopeEncryptor(
+                new AzureKmsKeyWrapper(v1Client, KeyWrapAlgorithm.RSA_OAEP_256, versionlessId, null));
+        String ctV1 = v1Writer.encrypt("rotated-azure-secret");
+
+        // After key rotation to v2, reader configured with versionlessId routes v1 unwrap to v1Client!
+        KmsEnvelopeEncryptor rotatedReader = new KmsEnvelopeEncryptor(
+                new AzureKmsKeyWrapper(v2Client, KeyWrapAlgorithm.RSA_OAEP_256, versionlessId,
+                        id -> v1Id.equals(id) ? v1Client : v2Client));
+        assertThat(rotatedReader.decrypt(ctV1)).isEqualTo("rotated-azure-secret");
+
+        // Cross-vault or cross-key embedded IDs must be rejected
+        assertThatThrownBy(() -> AzureKmsKeyWrapper.validateSameVaultAndKey(
+                versionlessId, "https://attacker-vault.vault.azure.net/keys/app-key/v1"))
+                .isInstanceOf(EncryptionException.class)
+                .hasMessageContaining("origin mismatch");
+        assertThatThrownBy(() -> AzureKmsKeyWrapper.validateSameVaultAndKey(
+                versionlessId, "https://demo-vault.vault.azure.net/keys/other-key/v1"))
+                .isInstanceOf(EncryptionException.class)
+                .hasMessageContaining("key name mismatch");
+    }
+
+    @Test
     void backsOffWhenKeyIdentifierNotConfigured() {
         runner.run(ctx -> assertThat(ctx).doesNotHaveBean(AzureKmsAutoConfiguration.class));
     }
 
     private static CryptographyClient mockXorAzureClient(byte mask) {
+        return mockXorAzureClient(mask, KEY_ID);
+    }
+
+    private static CryptographyClient mockXorAzureClient(byte mask, String returnedKeyId) {
         CryptographyClient client = mock(CryptographyClient.class);
         when(client.wrapKey(any(KeyWrapAlgorithm.class), any(byte[].class))).thenAnswer(inv -> {
             KeyWrapAlgorithm alg = inv.getArgument(0);
             byte[] in = inv.getArgument(1);
-            return new WrapResult(xor(in, mask), alg, KEY_ID);
+            return new WrapResult(xor(in, mask), alg, returnedKeyId);
         });
         when(client.unwrapKey(any(KeyWrapAlgorithm.class), any(byte[].class))).thenAnswer(inv -> {
             KeyWrapAlgorithm alg = inv.getArgument(0);
             byte[] in = inv.getArgument(1);
-            return new UnwrapResult(xor(in, mask), alg, KEY_ID);
+            return new UnwrapResult(xor(in, mask), alg, returnedKeyId);
         });
         return client;
     }

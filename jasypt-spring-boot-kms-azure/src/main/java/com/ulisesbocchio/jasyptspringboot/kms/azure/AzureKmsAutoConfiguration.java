@@ -1,5 +1,6 @@
 package com.ulisesbocchio.jasyptspringboot.kms.azure;
 
+import com.azure.core.credential.TokenCredential;
 import com.azure.identity.DefaultAzureCredentialBuilder;
 import com.azure.security.keyvault.keys.cryptography.CryptographyClient;
 import com.azure.security.keyvault.keys.cryptography.CryptographyClientBuilder;
@@ -15,6 +16,10 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.ConfigurableEnvironment;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
+
 /**
  * Spring Boot auto-configuration wiring {@link KmsEnvelopeEncryptor} backed by Azure Key Vault as
  * {@code jasyptStringEncryptor} when {@code jasypt.encryptor.kms.azure.key-identifier} is set.
@@ -27,8 +32,16 @@ import org.springframework.core.env.ConfigurableEnvironment;
 public class AzureKmsAutoConfiguration {
 
     @Bean
+    @ConditionalOnMissingBean(TokenCredential.class)
+    public TokenCredential jasyptAzureTokenCredential() {
+        return new DefaultAzureCredentialBuilder().build();
+    }
+
+    @Bean
     @ConditionalOnMissingBean(CryptographyClient.class)
-    public CryptographyClient jasyptAzureCryptographyClient(ConfigurableEnvironment environment) {
+    public CryptographyClient jasyptAzureCryptographyClient(
+            TokenCredential credential,
+            ConfigurableEnvironment environment) {
         AzureKmsProperties props = KmsEncryptorSupport.bindSafely(
                 environment, "jasypt.encryptor.kms.azure", new AzureKmsProperties());
         if (props.getKeyIdentifier() == null || props.getKeyIdentifier().isBlank()) {
@@ -36,19 +49,32 @@ public class AzureKmsAutoConfiguration {
         }
         return new CryptographyClientBuilder()
                 .keyIdentifier(props.getKeyIdentifier().trim())
-                .credential(new DefaultAzureCredentialBuilder().build())
+                .credential(credential)
                 .buildClient();
     }
 
     @Bean
     @ConditionalOnMissingBean(KmsKeyWrapper.class)
-    public KmsKeyWrapper jasyptAzureKmsKeyWrapper(CryptographyClient cryptographyClient, ConfigurableEnvironment environment) {
+    public KmsKeyWrapper jasyptAzureKmsKeyWrapper(
+            CryptographyClient cryptographyClient,
+            TokenCredential credential,
+            ConfigurableEnvironment environment) {
         AzureKmsProperties props = KmsEncryptorSupport.bindSafely(
                 environment, "jasypt.encryptor.kms.azure", new AzureKmsProperties());
         String alg = props.getWrapAlgorithm() == null || props.getWrapAlgorithm().isBlank()
                 ? "RSA-OAEP-256"
                 : props.getWrapAlgorithm().trim();
-        return new AzureKmsKeyWrapper(cryptographyClient, KeyWrapAlgorithm.fromString(alg));
+        Map<String, CryptographyClient> versionCache = new ConcurrentHashMap<>();
+        Function<String, CryptographyClient> versionedResolver = versionedKeyId ->
+                versionCache.computeIfAbsent(versionedKeyId, id -> new CryptographyClientBuilder()
+                        .keyIdentifier(id)
+                        .credential(credential)
+                        .buildClient());
+        return new AzureKmsKeyWrapper(
+                cryptographyClient,
+                KeyWrapAlgorithm.fromString(alg),
+                props.getKeyIdentifier(),
+                versionedResolver);
     }
 
     @Bean(name = "jasyptStringEncryptor", destroyMethod = "close")

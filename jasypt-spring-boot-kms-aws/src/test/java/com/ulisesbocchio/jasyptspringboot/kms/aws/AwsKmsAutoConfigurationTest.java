@@ -73,8 +73,8 @@ class AwsKmsAutoConfigurationTest {
         runner.withBean(KmsClient.class, () -> kmsClient)
                 .withPropertyValues(
                         "jasypt.encryptor.kms.aws.key-id=alias/demo",
-                        "jasypt.encryptor.kms.aws.key-alias-id=dek-aws",
-                        "jasypt.encryptor.wrapped-dek=" + wrappedDek,
+                        "jasypt.encryptor.keyId=dek-aws",
+                        "jasypt.encryptor.wrappedDek=" + wrappedDek,
                         "app.secret=ENC(" + encrypted + ")"
                 )
                 .run(ctx -> {

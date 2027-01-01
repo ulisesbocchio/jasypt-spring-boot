@@ -256,7 +256,13 @@ public final class KmsEnvelopeEncryptor implements ByteEncryptor, StringEncrypto
         byte[] dek = new byte[Xaes256Gcm.KEY_BYTES];
         SECURE_RANDOM.nextBytes(dek);
         try {
-            byte[] wrappedDek = keyWrapper.wrapKey(dek.clone());
+            byte[] wrappedDek;
+            byte[] dekCopy = dek.clone();
+            try {
+                wrappedDek = keyWrapper.wrapKey(dekCopy);
+            } finally {
+                Arrays.fill(dekCopy, (byte) 0);
+            }
             validateWrappedDek(wrappedDek);
             byte[] suiteParams = encodeSuiteParams(providerId, wrappedDek);
             int flags = (context != null && !context.isEmpty()) ? Jsb3Envelope.FLAG_CONTEXT_BOUND : 0;

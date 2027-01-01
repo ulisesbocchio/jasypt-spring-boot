@@ -66,12 +66,14 @@ public final class KmsEncryptorSupport {
             StringEncryptor masterEncryptor,
             ConfigurableEnvironment environment,
             String keyId) {
-        ConfigurableEnvironment copy = new EnvCopy(environment).get();
-        String wrappedDek = copy.getProperty(WRAPPED_DEK_PROPERTY);
+        Binder binder = Binder.get(new EnvCopy(environment).get());
+        String wrappedDek = binder.bind(WRAPPED_DEK_PROPERTY, Bindable.of(String.class), BindHandler.DEFAULT)
+                .orElse(null);
         if (wrappedDek != null && !wrappedDek.isBlank()) {
             String effectiveKeyId = (keyId != null && !keyId.isBlank())
                     ? keyId
-                    : copy.getProperty("jasypt.encryptor.key-id");
+                    : binder.bind("jasypt.encryptor.key-id", Bindable.of(String.class), BindHandler.DEFAULT)
+                            .orElse(null);
             return new WrappedDekStringEncryptor(masterEncryptor, wrappedDek, effectiveKeyId, null);
         }
         return masterEncryptor;

@@ -7,6 +7,7 @@ import org.springframework.boot.bootstrap.DefaultBootstrapContext;
 import org.springframework.boot.context.properties.bind.BindHandler;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.bind.PropertySourcesPlaceholdersResolver;
 import org.springframework.boot.context.properties.source.ConfigurationPropertyName;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySource;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
@@ -226,6 +227,115 @@ class EarlyEncryptablePropertiesBindHandlerTest {
                 new EarlyEncryptablePropertiesBindHandler()).get();
 
         assertThat(bound).isEqualTo("ENC(literal-plaintext-not-ciphertext)");
+    }
+
+    @Test
+    void unescapesDecryptedPlaceholderLiteralsInEmbeddedModeWithoutExpandingThem() {
+        StandardEnvironment keyEnv = new StandardEnvironment();
+        keyEnv.getPropertySources().addFirst(new MapPropertySource("k", Map.of(
+                "jasypt.encryptor.password", "password")));
+        String encLiteral = new DefaultLazyEncryptor(keyEnv).encrypt("${literal}");
+
+        StandardEnvironment env = new StandardEnvironment();
+        env.getPropertySources().addFirst(new MapPropertySource("app", Map.of(
+                "jasypt.encryptor.password", "password",
+                "jasypt.encryptor.early", "true",
+                "jasypt.encryptor.property.decrypt-embedded", "true",
+                "literal", "SHOULD_NOT_EXPAND",
+                "vendor.config.whole", "ENC(" + encLiteral + ")",
+                "vendor.config.embedded", "prefix-ENC(" + encLiteral + ")-suffix")));
+
+        Binder binder = new Binder(
+                ConfigurationPropertySources.from(env.getPropertySources()),
+                new PropertySourcesPlaceholdersResolver(env));
+        EarlyEncryptablePropertiesBindHandler handler = new EarlyEncryptablePropertiesBindHandler();
+
+        assertThat(binder.bind("vendor.config.whole", Bindable.of(String.class), handler).get())
+                .isEqualTo("${literal}");
+        assertThat(binder.bind("vendor.config.embedded", Bindable.of(String.class), handler).get())
+                .isEqualTo("prefix-${literal}-suffix");
+    }
+
+    @Test
+    void resolvesPlaceholdersBeforeEvaluatingEarlyFlag() {
+        StandardEnvironment keyEnv = new StandardEnvironment();
+        keyEnv.getPropertySources().addFirst(new MapPropertySource("k", Map.of(
+                "jasypt.encryptor.password", "password")));
+        String encrypted = new DefaultLazyEncryptor(keyEnv).encrypt("from-placeholder-early");
+
+        StandardEnvironment env = new StandardEnvironment();
+        env.getPropertySources().addFirst(new MapPropertySource("app", Map.of(
+                "jasypt.encryptor.password", "password",
+                "jasypt.encryptor.early", "${ENABLE_EARLY:true}",
+                "vendor.config.password", "ENC(" + encrypted + ")")));
+
+        Binder binder = new Binder(ConfigurationPropertySources.from(env.getPropertySources()));
+        String bound = binder.bind("vendor.config.password", Bindable.of(String.class),
+                new EarlyEncryptablePropertiesBindHandler()).get();
+        assertThat(bound).isEqualTo("from-placeholder-early");
+
+        // Explicit ENABLE_EARLY=false overrides the default and keeps early binding inert
+        env.getPropertySources().addFirst(new MapPropertySource("override", Map.of("ENABLE_EARLY", "false")));
+        Binder disabledBinder = new Binder(ConfigurationPropertySources.from(env.getPropertySources()));
+        String boundDisabled = disabledBinder.bind("vendor.config.password", Bindable.of(String.class),
+                new EarlyEncryptablePropertiesBindHandler()).get();
+        assertThat(boundDisabled).isEqualTo("ENC(" + encrypted + ")");
+    }
+
+    @Test
+    void preservesFilterExclusionDuringReferencedPropertyLookups() {
+        StandardEnvironment keyEnv = new StandardEnvironment();
+        keyEnv.getPropertySources().addFirst(new MapPropertySource("k", Map.of(
+                "jasypt.encryptor.password", "password")));
+        String encrypted = new DefaultLazyEncryptor(keyEnv).encrypt("must-stay-encrypted");
+
+        StandardEnvironment env = new StandardEnvironment();
+        env.getPropertySources().addFirst(new MapPropertySource("app", Map.of(
+                "jasypt.encryptor.password", "password",
+                "jasypt.encryptor.early", "true",
+                "jasypt.encryptor.property.decrypt-embedded", "true",
+                "jasypt.encryptor.property.filter.exclude-names[0]", "^excluded\\..*",
+                "excluded.secret", "ENC(" + encrypted + ")",
+                "included.alias", "${excluded.secret}")));
+
+        EarlyEncryptablePropertiesBindHandler handler = new EarlyEncryptablePropertiesBindHandler();
+
+        // Plain Binder (unresolved template reaches handler)
+        Binder plainBinder = new Binder(ConfigurationPropertySources.from(env.getPropertySources()));
+        assertThat(plainBinder.bind("included.alias", Bindable.of(String.class), handler).get())
+                .isEqualTo("${excluded.secret}");
+
+        // Placeholder-resolving Binder (Spring Boot ConfigData path: resolves ${excluded.secret} before onSuccess)
+        Binder resolvingBinder = new Binder(
+                ConfigurationPropertySources.from(env.getPropertySources()),
+                new PropertySourcesPlaceholdersResolver(env));
+        assertThat(resolvingBinder.bind("included.alias", Bindable.of(String.class), handler).get())
+                .isEqualTo("ENC(" + encrypted + ")");
+    }
+
+    @Test
+    void enumeratesMapBackedConfigurationPropertySourceForKeyRingBinding() {
+        StandardEnvironment keyEnv = new StandardEnvironment();
+        keyEnv.getPropertySources().addFirst(new MapPropertySource("k", Map.of(
+                "jasypt.encryptor.active-key-id", "current",
+                "jasypt.encryptor.keys.current.password", "ring-pass",
+                "jasypt.encryptor.argon2.memory-kib", "1024",
+                "jasypt.encryptor.argon2.iterations", "1")));
+        String encrypted = new DefaultLazyEncryptor(keyEnv).encrypt("from-keyring-map-source");
+
+        Map<String, Object> backing = Map.of(
+                "jasypt.encryptor.early", "true",
+                "jasypt.encryptor.active-key-id", "current",
+                "jasypt.encryptor.keys.current.password", "ring-pass",
+                "jasypt.encryptor.argon2.memory-kib", "1024",
+                "jasypt.encryptor.argon2.iterations", "1",
+                "vendor.config.password", "ENC(" + encrypted + ")");
+        ConfigurationPropertySource mapSource = new MapConfigurationPropertySource(backing);
+
+        Binder binder = new Binder(List.of(mapSource));
+        String bound = binder.bind("vendor.config.password", Bindable.of(String.class),
+                new EarlyEncryptablePropertiesBindHandler()).get();
+        assertThat(bound).isEqualTo("from-keyring-map-source");
     }
 
     public static class VendorProps {

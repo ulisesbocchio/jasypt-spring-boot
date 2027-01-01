@@ -58,7 +58,7 @@ Documentation is organized by **what you are trying to do** (following [Diátaxi
 ## Explanation *(Background & design)*
 
 - [Encryption Primer & Mode Reference](../jasypt-spring-boot-crypto/ENCRYPTION-PRIMER.md) — Symmetric vs. asymmetric encryption, AEAD, KDFs (`PBKDF2` vs. `Argon2id`), `suite` (`JSB\x03`), Post-Quantum `ML-KEM`, key rings, and mode selection precedence.
-- [Architecture & Security Tradeoffs](explanation/architecture-and-security.md) — How property-source decoration works, caching, `jasypt-spring-boot-crypto`, and mode security tradeoffs.
+- [Architecture, Spring Lifecycle & Security Tradeoffs](explanation/architecture-and-security.md) — Spring Boot 4 startup timeline, complete map of every Spring class used/registered/extended, how `EarlyEncryptablePropertiesBindHandler` works, property-source decoration, `EnvCopy`, `jasypt-spring-boot-crypto`, and encryption mode tradeoffs.
 
 ---
 

@@ -19,7 +19,6 @@ import org.springframework.boot.context.properties.source.ConfigurationProperty;
 import org.springframework.boot.context.properties.source.ConfigurationPropertyName;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySource;
 import org.springframework.boot.context.properties.source.IterableConfigurationPropertySource;
-import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import org.springframework.core.env.CompositePropertySource;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.EnumerablePropertySource;
@@ -31,7 +30,6 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
@@ -113,16 +111,9 @@ final class EarlyEncryptablePropertiesBindHandler extends AbstractBindHandler {
                             && isIncludedByFilter(state.filter, originSource, name)) {
                         String decrypted = resolveFromRawValue(state, rawValue);
                         if (decrypted != null && !decrypted.equals(rawValue)) {
-                            try {
-                                Binder conversionBinder = new Binder(
-                                        new MapConfigurationPropertySource(Map.of(name.toString(), decrypted)));
-                                Object converted = conversionBinder.bind(name, target, BindHandler.DEFAULT).orElse(null);
-                                if (converted != null) {
-                                    return converted;
-                                }
-                            } catch (RuntimeException ignored) {
-                                // Fall through to original bind failure when decrypted value still cannot convert.
-                            }
+                            // Returning the decrypted String directly lets Binder.handleBindError convert it
+                            // using the original Binder's BindConverter (preserving custom converters/editors).
+                            return decrypted;
                         }
                     }
                 }
@@ -220,11 +211,8 @@ final class EarlyEncryptablePropertiesBindHandler extends AbstractBindHandler {
             PropertySource<?> originSource,
             ConfigurationPropertyName canonicalName) {
         String canonical = canonicalName != null ? canonicalName.toString() : "";
-        if (!filter.shouldInclude(originSource, canonical)) {
-            return false;
-        }
         String original = resolveOriginalPropertyName(originSource, canonicalName);
-        return original == null || original.equals(canonical) || filter.shouldInclude(originSource, original);
+        return filter.shouldInclude(originSource, original != null ? original : canonical);
     }
 
     private static String resolveOriginalPropertyName(
@@ -234,18 +222,21 @@ final class EarlyEncryptablePropertiesBindHandler extends AbstractBindHandler {
             return null;
         }
         String canonical = canonicalName.toString();
-        if (originSource.containsProperty(canonical)) {
-            return canonical;
-        }
         if (originSource instanceof EnumerablePropertySource<?> enumerable) {
+            // Check exact physical property names first (avoids SystemEnvironmentPropertySource.containsProperty
+            // relaxed matching hiding the original env-var key such as VENDOR_CONFIG_PASSWORD).
+            String relaxedMatch = null;
             for (String candidate : enumerable.getPropertyNames()) {
-                ConfigurationPropertyName adapted = toConfigurationPropertyName(candidate);
-                if (canonicalName.equals(adapted)) {
+                if (canonical.equals(candidate)) {
                     return candidate;
                 }
+                if (relaxedMatch == null && canonicalName.equals(toConfigurationPropertyName(candidate))) {
+                    relaxedMatch = candidate;
+                }
             }
+            return relaxedMatch;
         }
-        return null;
+        return originSource.containsProperty(canonical) ? canonical : null;
     }
 
     private static List<ConfigurationPropertySource> collectSources(BindContext context) {
@@ -267,15 +258,16 @@ final class EarlyEncryptablePropertiesBindHandler extends AbstractBindHandler {
             return current;
         }
         // During indexed collection/map element binding, Boot may restrict context.getSources() to the
-        // element's source. Preserve current sources first and append missing root sources as fallback.
+        // element's lower-priority source. Preserve root sources first in precedence order, then append
+        // any current sources not already present so higher-priority encryptor settings are never shadowed.
         Set<ConfigurationPropertySource> present = Collections.newSetFromMap(new IdentityHashMap<>());
-        List<ConfigurationPropertySource> merged = new ArrayList<>(current.size() + roots.size());
-        for (ConfigurationPropertySource src : current) {
+        List<ConfigurationPropertySource> merged = new ArrayList<>(roots.size() + current.size());
+        for (ConfigurationPropertySource src : roots) {
             if (present.add(src)) {
                 merged.add(src);
             }
         }
-        for (ConfigurationPropertySource src : roots) {
+        for (ConfigurationPropertySource src : current) {
             if (present.add(src)) {
                 merged.add(src);
             }

@@ -18,6 +18,7 @@ import org.springframework.boot.context.properties.source.MapConfigurationProper
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.convert.support.DefaultConversionService;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
@@ -455,6 +456,74 @@ class EarlyEncryptablePropertiesBindHandlerTest {
                 .isEqualTo("ENC(" + encCamel + ")");
         assertThat(binder.bind("vendor.endpoints", Bindable.listOf(String.class), handler).get())
                 .containsExactly("https://node-0.internal", "https://node-1.internal");
+    }
+
+    @Test
+    void preservesRootPrecedenceForIndexedElementsCustomConvertersAndOriginalKeyFilters() {
+        StandardEnvironment highKeyEnv = new StandardEnvironment();
+        highKeyEnv.getPropertySources().addFirst(new MapPropertySource("hk", Map.of(
+                "jasypt.encryptor.password", "high-root-pass")));
+        DefaultLazyEncryptor highEnc = new DefaultLazyEncryptor(highKeyEnv);
+        String encEndpoint = highEnc.encrypt("https://high-pass-node");
+        String encCustom = highEnc.encrypt("custom-42");
+        String encIncludedCamel = highEnc.encrypt("camel-included");
+        String encExcludedEnv = highEnc.encrypt("env-excluded");
+
+        // 1. Root source sets high-root-pass; lower-priority source sets wrong password + indexed list items.
+        StandardEnvironment env = new StandardEnvironment();
+        env.getPropertySources().addLast(new MapPropertySource("high", Map.of(
+                "jasypt.encryptor.early", "true",
+                "jasypt.encryptor.password", "high-root-pass")));
+        env.getPropertySources().addLast(new MapPropertySource("low", Map.of(
+                "jasypt.encryptor.password", "low-wrong-pass",
+                "vendor.endpoints[0]", "ENC(" + encEndpoint + ")",
+                "vendor.custom", "ENC(" + encCustom + ")")));
+
+        DefaultConversionService conversionService = new DefaultConversionService();
+        conversionService.addConverter(String.class, CustomToken.class, CustomToken::parse);
+        Binder binder = new Binder(
+                ConfigurationPropertySources.from(env.getPropertySources()),
+                new PropertySourcesPlaceholdersResolver(env),
+                conversionService);
+        EarlyEncryptablePropertiesBindHandler handler = new EarlyEncryptablePropertiesBindHandler();
+
+        assertThat(binder.bind("vendor.endpoints", Bindable.listOf(String.class), handler).get())
+                .containsExactly("https://high-pass-node");
+        assertThat(binder.bind("vendor.custom", Bindable.of(CustomToken.class), handler).get().value())
+                .isEqualTo("custom-42");
+
+        // 2. include-names on original camelCase key AND exclude-names on exact SystemEnvironment key
+        StandardEnvironment filterEnv = new StandardEnvironment();
+        filterEnv.getPropertySources().addFirst(new MapPropertySource("settings", Map.of(
+                "jasypt.encryptor.early", "true",
+                "jasypt.encryptor.password", "high-root-pass",
+                "jasypt.encryptor.property.filter.include-names[0]", "^vendor\\.config\\.someSecret$",
+                "vendor.config.someSecret", "ENC(" + encIncludedCamel + ")")));
+        Binder includeBinder = new Binder(ConfigurationPropertySources.from(filterEnv.getPropertySources()));
+        assertThat(includeBinder.bind("vendor.config.some-secret", Bindable.of(String.class),
+                new EarlyEncryptablePropertiesBindHandler()).get())
+                .isEqualTo("camel-included");
+
+        StandardEnvironment sysEnv = new StandardEnvironment();
+        sysEnv.getPropertySources().addFirst(new SystemEnvironmentPropertySource("sysEnv", Map.of(
+                "VENDOR_CONFIG_PASSWORD", "ENC(" + encExcludedEnv + ")")));
+        sysEnv.getPropertySources().addFirst(new MapPropertySource("settings", Map.of(
+                "jasypt.encryptor.early", "true",
+                "jasypt.encryptor.password", "high-root-pass",
+                "jasypt.encryptor.property.filter.exclude-names[0]", "^VENDOR_CONFIG_PASSWORD$")));
+        Binder sysBinder = new Binder(ConfigurationPropertySources.from(sysEnv.getPropertySources()));
+        assertThat(sysBinder.bind("vendor.config.password", Bindable.of(String.class),
+                new EarlyEncryptablePropertiesBindHandler()).get())
+                .isEqualTo("ENC(" + encExcludedEnv + ")");
+    }
+
+    private record CustomToken(String value) {
+        static CustomToken parse(String raw) {
+            if (raw == null || !raw.startsWith("custom-")) {
+                throw new IllegalArgumentException("Expected custom-* token, got: " + raw);
+            }
+            return new CustomToken(raw);
+        }
     }
 
     @Test

@@ -1,0 +1,4 @@
+org.springframework.boot.context.config.ConfigDataLocationResolver=\
+com.ulisesbocchio.jasyptspringboot.configuration.TestVendorConfigDataLocationResolver
+org.springframework.boot.context.config.ConfigDataLoader=\
+com.ulisesbocchio.jasyptspringboot.configuration.TestVendorConfigDataLoader

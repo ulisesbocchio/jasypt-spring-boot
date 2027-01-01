@@ -3,7 +3,10 @@ package com.ulisesbocchio.jasyptspringboot.configuration;
 import com.ulisesbocchio.jasyptspringboot.encryptor.DefaultLazyEncryptor;
 import com.ulisesbocchio.jasyptspringboot.wrapper.EncryptableMapPropertySourceWrapper;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.bootstrap.DefaultBootstrapContext;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.context.event.ApplicationEnvironmentPreparedEvent;
 import org.springframework.boot.context.properties.bind.BindHandler;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
@@ -12,13 +15,19 @@ import org.springframework.boot.context.properties.source.ConfigurationPropertyN
 import org.springframework.boot.context.properties.source.ConfigurationPropertySource;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
+import org.springframework.context.ApplicationListener;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -336,6 +345,200 @@ class EarlyEncryptablePropertiesBindHandlerTest {
         String bound = binder.bind("vendor.config.password", Bindable.of(String.class),
                 new EarlyEncryptablePropertiesBindHandler()).get();
         assertThat(bound).isEqualTo("from-keyring-map-source");
+    }
+
+    @Test
+    void decryptsEmbeddedCiphertextThroughIncludedAliasWhilePreservingExclusion() {
+        StandardEnvironment keyEnv = new StandardEnvironment();
+        keyEnv.getPropertySources().addFirst(new MapPropertySource("k", Map.of(
+                "jasypt.encryptor.password", "password")));
+        DefaultLazyEncryptor enc = new DefaultLazyEncryptor(keyEnv);
+        String encDsnSecret = enc.encrypt("dsn-secret");
+        String encExcluded = enc.encrypt("must-not-decrypt");
+
+        StandardEnvironment embeddedEnv = new StandardEnvironment();
+        embeddedEnv.getPropertySources().addFirst(new MapPropertySource("app", Map.of(
+                "jasypt.encryptor.password", "password",
+                "jasypt.encryptor.early", "true",
+                "jasypt.encryptor.property.decrypt-embedded", "true",
+                "jasypt.encryptor.property.filter.exclude-names[0]", "^excluded\\..*",
+                "vendor.dsn", "redis://user:ENC(" + encDsnSecret + ")@localhost:6379",
+                "included.dsn-alias", "${vendor.dsn}",
+                "excluded.secret", "ENC(" + encExcluded + ")",
+                "included.excluded-alias", "${excluded.secret}")));
+
+        Binder embeddedBinder = new Binder(
+                ConfigurationPropertySources.from(embeddedEnv.getPropertySources()),
+                new PropertySourcesPlaceholdersResolver(embeddedEnv));
+        EarlyEncryptablePropertiesBindHandler handler = new EarlyEncryptablePropertiesBindHandler();
+
+        assertThat(embeddedBinder.bind("included.dsn-alias", Bindable.of(String.class), handler).get())
+                .isEqualTo("redis://user:dsn-secret@localhost:6379");
+        assertThat(embeddedBinder.bind("included.excluded-alias", Bindable.of(String.class), handler).get())
+                .isEqualTo("ENC(" + encExcluded + ")");
+
+        // Also preserve exclusion on aliases in non-embedded mode
+        StandardEnvironment wholeEnv = new StandardEnvironment();
+        wholeEnv.getPropertySources().addFirst(new MapPropertySource("app", Map.of(
+                "jasypt.encryptor.password", "password",
+                "jasypt.encryptor.early", "true",
+                "jasypt.encryptor.property.filter.exclude-names[0]", "^excluded\\..*",
+                "excluded.secret", "ENC(" + encExcluded + ")",
+                "included.excluded-alias", "${excluded.secret}")));
+        Binder wholeBinder = new Binder(
+                ConfigurationPropertySources.from(wholeEnv.getPropertySources()),
+                new PropertySourcesPlaceholdersResolver(wholeEnv));
+        assertThat(wholeBinder.bind("included.excluded-alias", Bindable.of(String.class),
+                new EarlyEncryptablePropertiesBindHandler()).get())
+                .isEqualTo("ENC(" + encExcluded + ")");
+    }
+
+    @Test
+    void decryptsTypedValuesAndHonorsRelaxedFlagsAndSkipPlaceholders() {
+        StandardEnvironment keyEnv = new StandardEnvironment();
+        keyEnv.getPropertySources().addFirst(new MapPropertySource("k", Map.of(
+                "jasypt.encryptor.password", "password")));
+        DefaultLazyEncryptor enc = new DefaultLazyEncryptor(keyEnv);
+        String encPort = enc.encrypt("8848");
+        String encTimeout = enc.encrypt("30s");
+        String encEmbedded = enc.encrypt("relax-ok");
+        String encSkipped = enc.encrypt("skip-me");
+
+        StandardEnvironment env = new StandardEnvironment();
+        env.getPropertySources().addFirst(new CustomSkippedPropertySource("customSkipped", Map.of(
+                "vendor.skipped", "ENC(" + encSkipped + ")")));
+        env.getPropertySources().addFirst(new MapPropertySource("app", Map.of(
+                "jasypt.encryptor.password", "password",
+                "jasypt.encryptor.early", "on",
+                "jasypt.encryptor.property.decryptEmbedded", "true",
+                "SKIPPED_CLASS", CustomSkippedPropertySource.class.getName(),
+                "jasypt.encryptor.skip-property-sources[0]", "${SKIPPED_CLASS}",
+                "vendor.port", "ENC(" + encPort + ")",
+                "vendor.timeout", "ENC(" + encTimeout + ")",
+                "vendor.banner", "v=ENC(" + encEmbedded + ")")));
+
+        Binder binder = new Binder(
+                ConfigurationPropertySources.from(env.getPropertySources()),
+                new PropertySourcesPlaceholdersResolver(env));
+        EarlyEncryptablePropertiesBindHandler handler = new EarlyEncryptablePropertiesBindHandler();
+
+        assertThat(binder.bind("vendor.port", Bindable.of(Integer.class), handler).get()).isEqualTo(8848);
+        assertThat(binder.bind("vendor.timeout", Bindable.of(Duration.class), handler).get()).isEqualTo(Duration.ofSeconds(30));
+        assertThat(binder.bind("vendor.banner", Bindable.of(String.class), handler).get()).isEqualTo("v=relax-ok");
+        assertThat(binder.bind("vendor.skipped", Bindable.of(String.class), handler).get()).isEqualTo("ENC(" + encSkipped + ")");
+    }
+
+    @Test
+    void preservesOriginalCamelCaseFilterAndRootSourcesAcrossIndexedCollections() {
+        StandardEnvironment keyEnv = new StandardEnvironment();
+        keyEnv.getPropertySources().addFirst(new MapPropertySource("k", Map.of(
+                "jasypt.encryptor.password", "password")));
+        DefaultLazyEncryptor enc = new DefaultLazyEncryptor(keyEnv);
+        String encCamel = enc.encrypt("should-stay-encrypted");
+        String encItem0 = enc.encrypt("https://node-0.internal");
+        String encItem1 = enc.encrypt("https://node-1.internal");
+
+        StandardEnvironment env = new StandardEnvironment();
+        env.getPropertySources().addFirst(new MapPropertySource("settings", Map.of(
+                "jasypt.encryptor.password", "password",
+                "jasypt.encryptor.early", "true",
+                "jasypt.encryptor.property.filter.exclude-names[0]", "^vendor\\.config\\.someSecret$")));
+        env.getPropertySources().addLast(new MapPropertySource("vendorData", Map.of(
+                "vendor.config.someSecret", "ENC(" + encCamel + ")",
+                "vendor.endpoints[0]", "ENC(" + encItem0 + ")",
+                "vendor.endpoints[1]", "ENC(" + encItem1 + ")")));
+
+        Binder binder = new Binder(ConfigurationPropertySources.from(env.getPropertySources()));
+        EarlyEncryptablePropertiesBindHandler handler = new EarlyEncryptablePropertiesBindHandler();
+
+        assertThat(binder.bind("vendor.config.some-secret", Bindable.of(String.class), handler).get())
+                .isEqualTo("ENC(" + encCamel + ")");
+        assertThat(binder.bind("vendor.endpoints", Bindable.listOf(String.class), handler).get())
+                .containsExactly("https://node-0.internal", "https://node-1.internal");
+    }
+
+    @Test
+    void invalidatesCachedStateWhenMutableMapPropertySourceChangesInPlace() {
+        StandardEnvironment keyEnv1 = new StandardEnvironment();
+        keyEnv1.getPropertySources().addFirst(new MapPropertySource("k1", Map.of(
+                "jasypt.encryptor.password", "pass-one")));
+        String encOne = new DefaultLazyEncryptor(keyEnv1).encrypt("secret-one");
+
+        StandardEnvironment keyEnv2 = new StandardEnvironment();
+        keyEnv2.getPropertySources().addFirst(new MapPropertySource("k2", Map.of(
+                "jasypt.encryptor.password", "pass-two")));
+        String encTwo = new DefaultLazyEncryptor(keyEnv2).encrypt("secret-two");
+
+        Map<String, Object> mutable = new LinkedHashMap<>();
+        mutable.put("jasypt.encryptor.early", "true");
+        mutable.put("jasypt.encryptor.password", "pass-one");
+        mutable.put("vendor.config.password", "ENC(" + encOne + ")");
+
+        StandardEnvironment env = new StandardEnvironment();
+        env.getPropertySources().addFirst(new MapPropertySource("mutable", mutable));
+        Binder binder = new Binder(ConfigurationPropertySources.from(env.getPropertySources()));
+        EarlyEncryptablePropertiesBindHandler handler = new EarlyEncryptablePropertiesBindHandler();
+
+        assertThat(binder.bind("vendor.config.password", Bindable.of(String.class), handler).get())
+                .isEqualTo("secret-one");
+
+        // Mutate the SAME MapPropertySource instance in place
+        mutable.put("jasypt.encryptor.password", "pass-two");
+        mutable.put("vendor.config.password", "ENC(" + encTwo + ")");
+
+        assertThat(binder.bind("vendor.config.password", Bindable.of(String.class), handler).get())
+                .isEqualTo("secret-two");
+    }
+
+    @Test
+    void endToEndSpringApplicationConfigDataResolverDecryptsBeforeEnvironmentPrepared() {
+        StandardEnvironment keyEnv = new StandardEnvironment();
+        keyEnv.getPropertySources().addFirst(new MapPropertySource("k", Map.of(
+                "jasypt.encryptor.password", "bootstrap-secret")));
+        DefaultLazyEncryptor enc = new DefaultLazyEncryptor(keyEnv);
+        String encPassword = enc.encrypt("nacos-bootstrap-token");
+        String encPort = enc.encrypt("8848");
+        String encTimeout = enc.encrypt("45s");
+
+        AtomicReference<String> observedPasswordOnEnvPrepared = new AtomicReference<>();
+        AtomicReference<Integer> observedPortOnEnvPrepared = new AtomicReference<>();
+        AtomicReference<String> observedTimeoutOnEnvPrepared = new AtomicReference<>();
+
+        ApplicationListener<ApplicationEnvironmentPreparedEvent> observer = event -> {
+            observedPasswordOnEnvPrepared.set(event.getEnvironment().getProperty("test.vendor.loaded.password"));
+            observedPortOnEnvPrepared.set(event.getEnvironment().getProperty("test.vendor.loaded.port", Integer.class));
+            observedTimeoutOnEnvPrepared.set(event.getEnvironment().getProperty("test.vendor.loaded.timeout"));
+        };
+
+        try (ConfigurableApplicationContext ctx = new SpringApplicationBuilder(MinimalBootstrapTestConfig.class)
+                .web(WebApplicationType.NONE)
+                .listeners(observer)
+                .properties(
+                        "spring.config.import=jasypt-test-vendor:e2e",
+                        "jasypt.encryptor.early=true",
+                        "jasypt.encryptor.password=bootstrap-secret",
+                        "test.vendor.password=ENC(" + encPassword + ")",
+                        "test.vendor.port=ENC(" + encPort + ")",
+                        "test.vendor.timeout=ENC(" + encTimeout + ")")
+                .run()) {
+            assertThat(observedPasswordOnEnvPrepared.get()).isEqualTo("nacos-bootstrap-token");
+            assertThat(observedPortOnEnvPrepared.get()).isEqualTo(8848);
+            assertThat(observedTimeoutOnEnvPrepared.get()).isEqualTo("PT45S");
+            assertThat(ctx.getEnvironment().getProperty("test.vendor.loaded.password"))
+                    .isEqualTo("nacos-bootstrap-token");
+            assertThat(ctx.getEnvironment().getProperty("test.vendor.loaded.port", Integer.class))
+                    .isEqualTo(8848);
+        }
+    }
+
+    @Configuration
+    static class MinimalBootstrapTestConfig {
+    }
+
+    private static final class CustomSkippedPropertySource extends MapPropertySource {
+        CustomSkippedPropertySource(String name, Map<String, Object> source) {
+            super(name, source);
+        }
     }
 
     public static class VendorProps {

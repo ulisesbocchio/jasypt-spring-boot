@@ -7,16 +7,19 @@ import com.ulisesbocchio.jasyptspringboot.EncryptablePropertySourceConverter;
 import com.ulisesbocchio.jasyptspringboot.detector.DefaultLazyPropertyDetector;
 import com.ulisesbocchio.jasyptspringboot.encryptor.DefaultLazyEncryptor;
 import com.ulisesbocchio.jasyptspringboot.filter.DefaultLazyPropertyFilter;
+import com.ulisesbocchio.jasyptspringboot.properties.JasyptEncryptorConfigurationProperties;
 import com.ulisesbocchio.jasyptspringboot.resolver.DefaultPropertyResolver;
 import org.springframework.boot.context.properties.bind.AbstractBindHandler;
 import org.springframework.boot.context.properties.bind.BindContext;
 import org.springframework.boot.context.properties.bind.BindHandler;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.bind.PropertySourcesPlaceholdersResolver;
 import org.springframework.boot.context.properties.source.ConfigurationProperty;
 import org.springframework.boot.context.properties.source.ConfigurationPropertyName;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySource;
 import org.springframework.boot.context.properties.source.IterableConfigurationPropertySource;
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import org.springframework.core.env.CompositePropertySource;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.EnumerablePropertySource;
@@ -28,19 +31,24 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 /**
- * Decrypts scalar string values while Spring Boot {@code ConfigData} integrations bind their
+ * Decrypts scalar and typed property values while Spring Boot {@code ConfigData} integrations bind their
  * bootstrap properties. The handler is deliberately inert unless {@code jasypt.encryptor.early=true}
  * is set in the binding sources.
  * <p>
- * Preserves exact Spring Boot property-source precedence, respects {@code jasypt.encryptor.property.filter.*}
- * and {@code jasypt.encryptor.skip-property-sources}, excludes {@code jasypt.encryptor.*}, honors
- * {@code jasypt.encryptor.property.decrypt-embedded}, skips values already coming from an
- * {@link EncryptablePropertySource}, and refreshes its view when new sources are added mid-bootstrap.
+ * Preserves exact Spring Boot property-source precedence, supports relaxed binding and placeholder resolution
+ * for {@code jasypt.encryptor.*} flags, respects {@code jasypt.encryptor.property.filter.*} (including original
+ * camelCase/raw source keys) and {@code jasypt.encryptor.skip-property-sources}, excludes {@code jasypt.encryptor.*},
+ * honors {@code jasypt.encryptor.property.decrypt-embedded} (including aliased embedded values and literal {@code ${...}}
+ * preservation), supports typed conversion recovery (e.g. {@code Integer}, {@code Duration}), preserves root sources
+ * during nested collection element binding, skips values already coming from an {@link EncryptablePropertySource},
+ * and refreshes its cached state whenever sources or effective encryptor settings change.
  */
 final class EarlyEncryptablePropertiesBindHandler extends AbstractBindHandler {
 
@@ -48,19 +56,34 @@ final class EarlyEncryptablePropertiesBindHandler extends AbstractBindHandler {
             ConfigurationPropertyName.of(EarlyEncryptablePropertySourcesEnvironmentPostProcessor.EARLY_PROPERTY);
     private static final ConfigurationPropertyName JASYPT_ENCRYPTOR_PREFIX =
             ConfigurationPropertyName.of("jasypt.encryptor");
-    private static final String DECRYPT_EMBEDDED_PROPERTY = "jasypt.encryptor.property.decrypt-embedded";
-    private static final String SKIP_PROPERTY = "jasypt.encryptor.skip-property-sources";
+    private static final ConfigurationPropertyName DECRYPT_EMBEDDED_PROPERTY =
+            ConfigurationPropertyName.of("jasypt.encryptor.property.decrypt-embedded");
+    private static final ConfigurationPropertyName SKIP_PROPERTY =
+            ConfigurationPropertyName.of("jasypt.encryptor.skip-property-sources");
     private static final String CONFIGURATION_PROPERTIES_CLASS =
             "org.springframework.boot.context.properties.source.ConfigurationPropertySourcesPropertySource";
     private static final String DYNAMIC_VALUES_CLASS =
             "org.springframework.test.context.support.DynamicValuesPropertySource";
 
     private static final StandardEnvironment UNESCAPE_ENVIRONMENT = createEmptyEnvironment();
+    private static final ThreadLocal<AliasTracking> ALIAS_TRACKING = new ThreadLocal<>();
 
     private final AtomicReference<CachedState> cachedState = new AtomicReference<>();
+    private final AtomicReference<List<ConfigurationPropertySource>> rootSources = new AtomicReference<>(Collections.emptyList());
 
     EarlyEncryptablePropertiesBindHandler() {
         super(BindHandler.DEFAULT);
+    }
+
+    @Override
+    public <T> Bindable<T> onStart(ConfigurationPropertyName name, Bindable<T> target, BindContext context) {
+        if (context.getDepth() == 0) {
+            List<ConfigurationPropertySource> current = collectSources(context);
+            if (!current.isEmpty()) {
+                rootSources.set(List.copyOf(current));
+            }
+        }
+        return super.onStart(name, target, context);
     }
 
     @Override
@@ -69,12 +92,52 @@ final class EarlyEncryptablePropertiesBindHandler extends AbstractBindHandler {
         if (!(bound instanceof String value) || value.isEmpty()) {
             return bound;
         }
-        if (isJasyptEncryptorProperty(name)) {
-            return bound;
+        String decrypted = decryptIfEligible(name, context, value);
+        return decrypted != null ? decrypted : bound;
+    }
+
+    @Override
+    public Object onFailure(ConfigurationPropertyName name, Bindable<?> target, BindContext context, Exception error) throws Exception {
+        ConfigurationProperty originProperty = context.getConfigurationProperty();
+        if (originProperty != null && originProperty.getValue() instanceof String rawValue && !rawValue.isEmpty()
+                && !isJasyptEncryptorProperty(name)) {
+            List<ConfigurationPropertySource> sources = effectiveSources(context);
+            if (isEarlyEnabled(sources)) {
+                Object rawUnderlying = originProperty.getSource() != null
+                        ? originProperty.getSource().getUnderlyingSource()
+                        : null;
+                if (!(rawUnderlying instanceof EncryptablePropertySource)) {
+                    CachedState state = stateFor(sources);
+                    PropertySource<?> originSource = originSourceFor(originProperty, rawUnderlying);
+                    if (!isSkippedSource(originSource, state.skipClasses)
+                            && isIncludedByFilter(state.filter, originSource, name)) {
+                        String decrypted = resolveFromRawValue(state, rawValue);
+                        if (decrypted != null && !decrypted.equals(rawValue)) {
+                            try {
+                                Binder conversionBinder = new Binder(
+                                        new MapConfigurationPropertySource(Map.of(name.toString(), decrypted)));
+                                Object converted = conversionBinder.bind(name, target, BindHandler.DEFAULT).orElse(null);
+                                if (converted != null) {
+                                    return converted;
+                                }
+                            } catch (RuntimeException ignored) {
+                                // Fall through to original bind failure when decrypted value still cannot convert.
+                            }
+                        }
+                    }
+                }
+            }
         }
-        List<ConfigurationPropertySource> sources = collectSources(context);
+        return super.onFailure(name, target, context, error);
+    }
+
+    private String decryptIfEligible(ConfigurationPropertyName name, BindContext context, String value) {
+        if (isJasyptEncryptorProperty(name)) {
+            return null;
+        }
+        List<ConfigurationPropertySource> sources = effectiveSources(context);
         if (!isEarlyEnabled(sources)) {
-            return bound;
+            return null;
         }
         ConfigurationProperty originProperty = context.getConfigurationProperty();
         Object rawUnderlying = originProperty != null && originProperty.getSource() != null
@@ -82,30 +145,33 @@ final class EarlyEncryptablePropertiesBindHandler extends AbstractBindHandler {
                 : null;
         if (rawUnderlying instanceof EncryptablePropertySource) {
             // Source is already wrapped and decrypted; never re-scan or double-decrypt plaintext.
-            return bound;
+            return null;
         }
         CachedState state = stateFor(sources);
         PropertySource<?> originSource = originSourceFor(originProperty, rawUnderlying);
         if (isSkippedSource(originSource, state.skipClasses)) {
-            return bound;
+            return null;
         }
-        String propertyName = name != null ? name.toString() : "";
-        if (!state.filter.shouldInclude(originSource, propertyName)) {
-            return bound;
+        if (!isIncludedByFilter(state.filter, originSource, name)) {
+            return null;
         }
+        String rawOrigin = originProperty != null && originProperty.getValue() instanceof String s ? s : null;
+        return resolveValue(state, value, rawOrigin);
+    }
 
-        // When Binder already resolved a placeholder before calling onSuccess (e.g., included.secret=${excluded.secret}),
-        // resolve through the filter-aware environment from the raw template so exclusions on referenced properties
-        // are preserved rather than bypassed.
-        if (state.decryptEmbedded && originProperty != null
-                && originProperty.getValue() instanceof String rawOrigin
-                && rawOrigin.contains("${")
-                && !rawOrigin.equals(value)) {
-            String resolvedFromTemplate = state.resolver.resolvePropertyValue(rawOrigin);
-            if (resolvedFromTemplate == null || resolvedFromTemplate.equals(rawOrigin)) {
-                return bound;
-            }
-            return state.resolutionEnvironment.resolvePlaceholders(resolvedFromTemplate);
+    private static String resolveFromRawValue(CachedState state, String rawValue) {
+        if (rawValue.contains("${")) {
+            return resolveTemplateAlias(state, rawValue, rawValue);
+        }
+        return resolveValue(state, rawValue, rawValue);
+    }
+
+    private static String resolveValue(CachedState state, String value, String rawOrigin) {
+        // When Binder already resolved a placeholder before calling onSuccess (e.g., included.alias=${excluded.secret}
+        // or included.alias=${vendor.dsn}), resolve from the raw template through the filter- and decrypt-aware
+        // resolutionEnvironment so exclusions are preserved AND embedded ciphertexts in included targets decrypt.
+        if (rawOrigin != null && rawOrigin.contains("${") && !rawOrigin.equals(value)) {
+            return resolveTemplateAlias(state, value, rawOrigin);
         }
 
         String resolved = state.resolver.resolvePropertyValue(value);
@@ -121,8 +187,65 @@ final class EarlyEncryptablePropertiesBindHandler extends AbstractBindHandler {
         return resolved;
     }
 
+    private static String resolveTemplateAlias(CachedState state, String alreadyResolvedByBinder, String rawOrigin) {
+        if (state.decryptEmbedded) {
+            String resolvedFromTemplate = state.resolver.resolvePropertyValue(rawOrigin);
+            if (resolvedFromTemplate == null) {
+                return alreadyResolvedByBinder;
+            }
+            return state.resolutionEnvironment.resolvePlaceholders(resolvedFromTemplate);
+        }
+        // Non-embedded mode: evaluate placeholders through the filter- and decrypt-aware environment while
+        // tracking whether any referenced property was already decrypted or explicitly excluded.
+        AliasTracking tracking = new AliasTracking();
+        ALIAS_TRACKING.set(tracking);
+        String resolvedTemplate;
+        try {
+            resolvedTemplate = state.resolutionEnvironment.resolvePlaceholders(rawOrigin);
+        } finally {
+            ALIAS_TRACKING.remove();
+        }
+        if (tracking.excluded || tracking.decrypted) {
+            return resolvedTemplate;
+        }
+        return state.resolver.resolvePropertyValue(resolvedTemplate);
+    }
+
     private static boolean isJasyptEncryptorProperty(ConfigurationPropertyName name) {
         return name != null && (JASYPT_ENCRYPTOR_PREFIX.equals(name) || JASYPT_ENCRYPTOR_PREFIX.isAncestorOf(name));
+    }
+
+    private static boolean isIncludedByFilter(
+            EncryptablePropertyFilter filter,
+            PropertySource<?> originSource,
+            ConfigurationPropertyName canonicalName) {
+        String canonical = canonicalName != null ? canonicalName.toString() : "";
+        if (!filter.shouldInclude(originSource, canonical)) {
+            return false;
+        }
+        String original = resolveOriginalPropertyName(originSource, canonicalName);
+        return original == null || original.equals(canonical) || filter.shouldInclude(originSource, original);
+    }
+
+    private static String resolveOriginalPropertyName(
+            PropertySource<?> originSource,
+            ConfigurationPropertyName canonicalName) {
+        if (originSource == null || canonicalName == null) {
+            return null;
+        }
+        String canonical = canonicalName.toString();
+        if (originSource.containsProperty(canonical)) {
+            return canonical;
+        }
+        if (originSource instanceof EnumerablePropertySource<?> enumerable) {
+            for (String candidate : enumerable.getPropertyNames()) {
+                ConfigurationPropertyName adapted = toConfigurationPropertyName(candidate);
+                if (canonicalName.equals(adapted)) {
+                    return candidate;
+                }
+            }
+        }
+        return null;
     }
 
     private static List<ConfigurationPropertySource> collectSources(BindContext context) {
@@ -131,48 +254,108 @@ final class EarlyEncryptablePropertiesBindHandler extends AbstractBindHandler {
         return sources;
     }
 
+    private List<ConfigurationPropertySource> effectiveSources(BindContext context) {
+        List<ConfigurationPropertySource> current = collectSources(context);
+        if (context.getDepth() == 0) {
+            if (!current.isEmpty()) {
+                rootSources.set(List.copyOf(current));
+            }
+            return current;
+        }
+        List<ConfigurationPropertySource> roots = rootSources.get();
+        if (roots.isEmpty()) {
+            return current;
+        }
+        // During indexed collection/map element binding, Boot may restrict context.getSources() to the
+        // element's source. Preserve current sources first and append missing root sources as fallback.
+        Set<ConfigurationPropertySource> present = Collections.newSetFromMap(new IdentityHashMap<>());
+        List<ConfigurationPropertySource> merged = new ArrayList<>(current.size() + roots.size());
+        for (ConfigurationPropertySource src : current) {
+            if (present.add(src)) {
+                merged.add(src);
+            }
+        }
+        for (ConfigurationPropertySource src : roots) {
+            if (present.add(src)) {
+                merged.add(src);
+            }
+        }
+        return merged;
+    }
+
     private static boolean isEarlyEnabled(List<ConfigurationPropertySource> sources) {
+        boolean hasEarlyProperty = false;
         for (ConfigurationPropertySource source : sources) {
             ConfigurationProperty property = source.getConfigurationProperty(EARLY_PROPERTY);
             if (property != null && property.getValue() != null) {
+                hasEarlyProperty = true;
                 String raw = property.getValue().toString().trim();
-                if (raw.contains("${")) {
-                    raw = buildEnvironment(sources).resolvePlaceholders(raw).trim();
+                if ("true".equalsIgnoreCase(raw)) {
+                    return true;
                 }
-                return Boolean.parseBoolean(raw);
+                if ("false".equalsIgnoreCase(raw)) {
+                    return false;
+                }
+                break;
             }
         }
-        return false;
+        if (!hasEarlyProperty) {
+            return false;
+        }
+        ConfigurableEnvironment configEnvironment = buildEnvironment(sources);
+        Binder configBinder = new Binder(sources, new PropertySourcesPlaceholdersResolver(configEnvironment));
+        return Boolean.TRUE.equals(configBinder.bind(EARLY_PROPERTY, Bindable.of(Boolean.class), BindHandler.DEFAULT).orElse(false));
     }
 
     private CachedState stateFor(List<ConfigurationPropertySource> sources) {
+        ConfigurableEnvironment configEnvironment = buildEnvironment(sources);
+        JasyptEncryptorConfigurationProperties configProps =
+                JasyptEncryptorConfigurationProperties.bindConfigProps(configEnvironment);
+        Binder configBinder = new Binder(sources, new PropertySourcesPlaceholdersResolver(configEnvironment));
+        boolean decryptEmbedded = Boolean.TRUE.equals(
+                configBinder.bind(DECRYPT_EMBEDDED_PROPERTY, Bindable.of(Boolean.class), BindHandler.DEFAULT).orElse(false));
+        List<String> skipClassNames = configBinder
+                .bind(SKIP_PROPERTY, Bindable.listOf(String.class), BindHandler.DEFAULT)
+                .orElse(Collections.emptyList());
+
         CachedState existing = cachedState.get();
-        if (existing != null && existing.matches(sources)) {
+        if (existing != null && existing.matches(sources, configProps, decryptEmbedded, skipClassNames)) {
             return existing;
         }
-        CachedState created = createState(sources);
-        cachedState.compareAndSet(existing, created);
+        CachedState created = createState(sources, configEnvironment, configProps, decryptEmbedded, skipClassNames);
+        cachedState.set(created);
         return created;
     }
 
-    private static CachedState createState(List<ConfigurationPropertySource> sources) {
-        ConfigurableEnvironment configEnvironment = buildEnvironment(sources);
+    private static CachedState createState(
+            List<ConfigurationPropertySource> sources,
+            ConfigurableEnvironment configEnvironment,
+            JasyptEncryptorConfigurationProperties configProps,
+            boolean decryptEmbedded,
+            List<String> skipClassNames) {
         EncryptablePropertyFilter filter = new DefaultLazyPropertyFilter(configEnvironment);
-        List<Class<PropertySource<?>>> skipClasses = new Binder(sources)
-                .bind(SKIP_PROPERTY, Bindable.listOf(String.class))
-                .orElse(Collections.emptyList()).stream()
+        List<Class<PropertySource<?>>> skipClasses = skipClassNames.stream()
                 .map(EncryptablePropertySourceConverter::getPropertiesClass)
                 .collect(Collectors.toList());
-        boolean decryptEmbedded = Boolean.TRUE.equals(
-                configEnvironment.getProperty(DECRYPT_EMBEDDED_PROPERTY, Boolean.class, false));
+
+        AtomicReference<EncryptablePropertyResolver> resolverRef = new AtomicReference<>();
         ConfigurableEnvironment resolutionEnvironment =
-                buildFilterAwareEnvironment(configEnvironment, filter, skipClasses);
+                buildFilterAndDecryptAwareEnvironment(configEnvironment, filter, skipClasses, resolverRef);
         EncryptablePropertyResolver resolver = new DefaultPropertyResolver(
                 new DefaultLazyEncryptor(configEnvironment),
                 new DefaultLazyPropertyDetector(configEnvironment),
                 resolutionEnvironment,
                 () -> decryptEmbedded);
-        return new CachedState(List.copyOf(sources), resolver, filter, skipClasses, decryptEmbedded, resolutionEnvironment);
+        resolverRef.set(resolver);
+        return new CachedState(
+                List.copyOf(sources),
+                configProps,
+                decryptEmbedded,
+                List.copyOf(skipClassNames),
+                resolver,
+                filter,
+                skipClasses,
+                resolutionEnvironment);
     }
 
     private static StandardEnvironment createEmptyEnvironment() {
@@ -200,21 +383,24 @@ final class EarlyEncryptablePropertiesBindHandler extends AbstractBindHandler {
         return environment;
     }
 
-    private static ConfigurableEnvironment buildFilterAwareEnvironment(
+    private static ConfigurableEnvironment buildFilterAndDecryptAwareEnvironment(
             ConfigurableEnvironment configEnvironment,
             EncryptablePropertyFilter filter,
-            List<Class<PropertySource<?>>> skipClasses) {
+            List<Class<PropertySource<?>>> skipClasses,
+            AtomicReference<EncryptablePropertyResolver> resolverRef) {
         StandardEnvironment resolutionEnvironment = createEmptyEnvironment();
         for (PropertySource<?> source : configEnvironment.getPropertySources()) {
-            resolutionEnvironment.getPropertySources().addLast(wrapFilterAware(source, filter, skipClasses));
+            resolutionEnvironment.getPropertySources().addLast(
+                    wrapFilterAndDecryptAware(source, filter, skipClasses, resolverRef));
         }
         return resolutionEnvironment;
     }
 
-    private static PropertySource<?> wrapFilterAware(
+    private static PropertySource<?> wrapFilterAndDecryptAware(
             PropertySource<?> delegate,
             EncryptablePropertyFilter filter,
-            List<Class<PropertySource<?>>> skipClasses) {
+            List<Class<PropertySource<?>>> skipClasses,
+            AtomicReference<EncryptablePropertyResolver> resolverRef) {
         if (delegate instanceof EnumerablePropertySource<?> enumerable) {
             return new EnumerablePropertySource<Object>(delegate.getName(), delegate) {
                 @Override
@@ -224,23 +410,24 @@ final class EarlyEncryptablePropertiesBindHandler extends AbstractBindHandler {
 
                 @Override
                 public Object getProperty(String propName) {
-                    return getPropertyMarkingExcluded(delegate, propName, filter, skipClasses);
+                    return getPropertyFilterAndDecryptAware(delegate, propName, filter, skipClasses, resolverRef);
                 }
             };
         }
         return new PropertySource<Object>(delegate.getName(), delegate) {
             @Override
             public Object getProperty(String propName) {
-                return getPropertyMarkingExcluded(delegate, propName, filter, skipClasses);
+                return getPropertyFilterAndDecryptAware(delegate, propName, filter, skipClasses, resolverRef);
             }
         };
     }
 
-    private static Object getPropertyMarkingExcluded(
+    private static Object getPropertyFilterAndDecryptAware(
             PropertySource<?> delegate,
             String propName,
             EncryptablePropertyFilter filter,
-            List<Class<PropertySource<?>>> skipClasses) {
+            List<Class<PropertySource<?>>> skipClasses,
+            AtomicReference<EncryptablePropertyResolver> resolverRef) {
         Object value = delegate.getProperty(propName);
         if (value == null) {
             return null;
@@ -248,8 +435,28 @@ final class EarlyEncryptablePropertiesBindHandler extends AbstractBindHandler {
         ConfigurationPropertyName cpName = toConfigurationPropertyName(propName);
         if (isJasyptEncryptorProperty(cpName)
                 || isSkippedSource(delegate, skipClasses)
+                || !isIncludedByFilter(filter, delegate, cpName)
                 || !filter.shouldInclude(delegate, propName)) {
             DefaultPropertyResolver.markNestedExcluded();
+            AliasTracking tracking = ALIAS_TRACKING.get();
+            if (tracking != null) {
+                tracking.excluded = true;
+            }
+            return value;
+        }
+        if (value instanceof String strValue) {
+            EncryptablePropertyResolver resolver = resolverRef.get();
+            if (resolver != null) {
+                String resolved = resolver.resolvePropertyValue(strValue);
+                if (resolved != null && !resolved.equals(strValue)) {
+                    DefaultPropertyResolver.markNestedDecryption();
+                    AliasTracking tracking = ALIAS_TRACKING.get();
+                    if (tracking != null) {
+                        tracking.decrypted = true;
+                    }
+                }
+                return resolved;
+            }
         }
         return value;
     }
@@ -369,30 +576,47 @@ final class EarlyEncryptablePropertiesBindHandler extends AbstractBindHandler {
         return current;
     }
 
+    private static final class AliasTracking {
+        private boolean decrypted;
+        private boolean excluded;
+    }
+
     private static final class CachedState {
         private final List<ConfigurationPropertySource> sources;
+        private final JasyptEncryptorConfigurationProperties configProps;
+        private final boolean decryptEmbedded;
+        private final List<String> skipClassNames;
         private final EncryptablePropertyResolver resolver;
         private final EncryptablePropertyFilter filter;
         private final List<Class<PropertySource<?>>> skipClasses;
-        private final boolean decryptEmbedded;
         private final ConfigurableEnvironment resolutionEnvironment;
 
         private CachedState(List<ConfigurationPropertySource> sources,
+                            JasyptEncryptorConfigurationProperties configProps,
+                            boolean decryptEmbedded,
+                            List<String> skipClassNames,
                             EncryptablePropertyResolver resolver,
                             EncryptablePropertyFilter filter,
                             List<Class<PropertySource<?>>> skipClasses,
-                            boolean decryptEmbedded,
                             ConfigurableEnvironment resolutionEnvironment) {
             this.sources = sources;
+            this.configProps = configProps;
+            this.decryptEmbedded = decryptEmbedded;
+            this.skipClassNames = skipClassNames;
             this.resolver = resolver;
             this.filter = filter;
             this.skipClasses = skipClasses;
-            this.decryptEmbedded = decryptEmbedded;
             this.resolutionEnvironment = resolutionEnvironment;
         }
 
-        private boolean matches(List<ConfigurationPropertySource> candidate) {
-            if (sources.size() != candidate.size()) {
+        private boolean matches(List<ConfigurationPropertySource> candidate,
+                                JasyptEncryptorConfigurationProperties candidateProps,
+                                boolean candidateDecryptEmbedded,
+                                List<String> candidateSkipClassNames) {
+            if (decryptEmbedded != candidateDecryptEmbedded
+                    || !Objects.equals(skipClassNames, candidateSkipClassNames)
+                    || !Objects.equals(configProps, candidateProps)
+                    || sources.size() != candidate.size()) {
                 return false;
             }
             for (int i = 0; i < sources.size(); i++) {

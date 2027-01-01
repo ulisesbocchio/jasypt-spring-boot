@@ -70,9 +70,9 @@ Final classes and command-line sources automatically fall back to wrappers.
 
 ---
 
-## 4. Early Property-Source Wrapping
+## 4. Early Property-Source Wrapping & Bootstrap ConfigData Binding
 
-If a third-party integration reads encrypted properties inside a `BeanDefinitionRegistryPostProcessor` (before Jasypt's normal `BeanFactoryPostProcessor` runs), enable early wrapping:
+If a third-party integration reads encrypted properties inside a `BeanDefinitionRegistryPostProcessor` (before Jasypt's normal `BeanFactoryPostProcessor` runs) or binds bootstrap configuration inside a `ConfigDataLocationResolver` (such as Nacos, Consul, or Vault via `BootstrapRegistry`'s `BindHandler`), enable early mode:
 
 ```yaml
 jasypt:
@@ -80,4 +80,4 @@ jasypt:
     early: true
 ```
 
-> Uses the built-in encryptor, detector, filter, and resolver during environment preparation (custom Jasypt beans are not yet available). Keep `false` (default) unless needed.
+> Uses the built-in encryptor, detector, filter, and resolver during bootstrap and environment preparation (custom Jasypt beans are not yet available). Keep `false` (default) unless needed. `EarlyEncryptablePropertiesBootstrapRegistryInitializer` registers the early `BindHandler` with `registerIfAbsent`, so user-supplied `BindHandler` registrations always take precedence.

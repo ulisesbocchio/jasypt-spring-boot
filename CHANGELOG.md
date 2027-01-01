@@ -10,6 +10,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Added
+- **Early vendor `ConfigData` bootstrap decryption (`jasypt.encryptor.early=true`):** Registered `EarlyEncryptablePropertiesBootstrapRegistryInitializer` and `EarlyEncryptablePropertiesBindHandler` via `META-INF/spring.factories` (`BootstrapRegistryInitializer`) so `ENC(...)` values are decrypted during Spring Boot `ConfigDataLocationResolver` binding (such as Nacos, Consul, and Vault) while respecting source precedence, `jasypt.encryptor.*` exclusion, `EncryptablePropertyFilter`, `skip-property-sources`, and `decrypt-embedded`.
+
 
 ---
 

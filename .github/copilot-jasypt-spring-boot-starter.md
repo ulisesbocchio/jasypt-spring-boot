@@ -11,7 +11,6 @@ This module is the “wiring” layer. Adding the starter to an application shou
 These files are part of the starter’s contract. If you rename/move classes, update them together.
 
 - `jasypt-spring-boot-starter/src/main/resources/META-INF/spring.factories`
-  - `EnableAutoConfiguration=com.ulisesbocchio.jasyptspringbootstarter.JasyptSpringBootAutoConfiguration`
   - `BootstrapConfiguration=com.ulisesbocchio.jasyptspringbootstarter.JasyptSpringCloudBootstrapConfiguration`
 
 - `jasypt-spring-boot-starter/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`

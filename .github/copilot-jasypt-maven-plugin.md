@@ -19,6 +19,8 @@ Goals (as documented in `jasypt-maven-plugin/README.md`):
 - `reencrypt`
 - `upgrade`
 - `load`
+- `inspect`
+- `keygen`
 
 Core parameters (from README + `@Parameter` declarations across mojos):
 - `jasypt.plugin.path`
